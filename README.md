@@ -1,8 +1,8 @@
 # ChiChi
 
-**AI-powered conversational commerce and customer service for any business.**
+**AI-powered omnichannel social media operator and conversational commerce for any business.**
 
-ChiChi is a self-hosted business assistant that connects WhatsApp conversations with published product and service catalogs, verified business knowledge and configurable AI providers.
+ChiChi is a self-hosted business assistant that connects customer conversations across social media and messaging gateways with published product and service catalogs, verified business knowledge and configurable AI providers.
 
 > Status: early development. Text-based customer service and read-only discovery are implemented; production deployment and external integrations require testing.
 
@@ -12,13 +12,13 @@ ChiChi is a self-hosted business assistant that connects WhatsApp conversations 
 - Business profile and published FAQs or policies.
 - AI-native tool calling with bounded execution and validated arguments.
 - OpenAI, Google Gemini and OpenRouter provider adapters; configure a compatible tool-calling model.
-- GOWA WhatsApp webhook with HMAC validation, sender permissions and duplicate detection.
+- Multi-gateway webhook engine with GOWA (WhatsApp), GramRift (Instagram), and a configurable generic gateway adapter; HMAC validation, account pinning, sender permissions and duplicate detection.
 - Database queue, encrypted conversation text, scoped recent history and conservative delivery handling.
 - Minimal authenticated operations dashboard and JSON import CLI.
 
 ## Quick start
 
-Requirements: PHP 8.2+, Composer, PDO SQLite or MySQL, mbstring, OpenSSL, and a configured GOWA instance for WhatsApp delivery.
+Requirements: PHP 8.2+, Composer, PDO SQLite or MySQL, mbstring, OpenSSL, and at least one configured messaging gateway for live delivery.
 
 ```bash
 git clone https://github.com/valentinohrynt/ChiChi.git
@@ -34,7 +34,7 @@ php artisan serve
 
 On Windows PowerShell use `Copy-Item .env.example .env` instead of `cp` if necessary.
 
-Configure the business name, AI provider and corresponding API key/model, GOWA URL and credentials, webhook secret (32+ characters), and allowed sender IDs in the environment. Sample catalog records are deliberately unpublished. Review and replace them before setting published to true and importing again. Keep `CHICHI_ENABLED=false` until testing is complete.
+Configure the business name, AI provider and corresponding API key/model, gateway connections, signing secrets (32+ characters), credentials and allowed sender IDs in the environment. See [Gateway setup and adapter contract](docs/GATEWAYS.md). Sample catalog records are deliberately unpublished. Review and replace them before setting published to true and importing again. Keep `CHICHI_ENABLED=false` until testing is complete.
 
 Run a separate worker:
 
@@ -42,7 +42,7 @@ Run a separate worker:
 php artisan queue:work database --queue=chatbot --timeout=150 --tries=10
 ```
 
-Use a shared database cache and a database queue with retry_after greater than the worker timeout (300 seconds recommended). Configure GOWA to send signed message webhooks to `POST /api/webhooks/gowa` with the `X-Hub-Signature-256` header. Set `CHICHI_ENABLED=true` for a sandbox number; restart workers after configuration changes. Do not expose the dashboard without HTTPS or a private network. Set admin username and a password of at least 16 characters to enable `/admin`.
+Use a shared database cache and a database queue with retry_after greater than the worker timeout (300 seconds recommended). Configure each gateway to send signed message webhooks to `POST /api/webhooks/{connection-id}` with the `X-Hub-Signature-256` header. Legacy `/api/webhooks/gowa` remains supported. Set `CHICHI_ENABLED=true` for a sandbox number; restart workers after configuration changes. Do not expose the dashboard without HTTPS or a private network. Set admin username and a password of at least 16 characters to enable `/admin`.
 
 ```bash
 php artisan chichi:status
@@ -53,19 +53,19 @@ SQLite is the default development database. MySQL-compatible and PostgreSQL conf
 
 ## Architecture
 
-GOWA → authenticated webhook → durable inbox/database queue → scoped conversation agent → validated read-only tools → durable reply → GOWA.
+GOWA / GramRift / compatible gateways → authenticated connection-specific webhook → normalized durable inbox/database queue → scoped conversation agent → validated read-only tools → durable reply → originating gateway adapter.
 
 The model does not receive database credentials or arbitrary SQL/write capabilities. Business results are rendered from published data; free-form general replies are model-generated and are not verified business facts. Do not use unpublished/private information in public catalog descriptions or knowledge. Conversation content is sent to the selected model provider; review provider privacy terms and applicable consent requirements.
 
-A send interrupted after entering sending state may have reached WhatsApp. Never blindly retry sending or delivery_unknown messages. Reconcile against the gateway first. Back up the database and application encryption key securely; establish retention and deletion procedures before production.
+A send interrupted after entering sending state may have reached the external channel. Never blindly retry sending or delivery_unknown messages. Reconcile against the gateway first. Back up the database and application encryption key securely; establish retention and deletion procedures before production.
 
 ## Roadmap
 
 - Business configuration and catalog/knowledge management UI, conversation inbox and provider controls.
 - Generic catalog adapters (ERP/POS/API/CSV), semantic retrieval, image/PDF support and vector search.
 - Quote, checkout, booking and handoff workflows with explicit customer consent and idempotent business adapters.
-- Optional additional channels and tenant isolation; current deployment is one business per installation.
-- Live-provider/GOWA integration tests, recovery tooling and production deployment hardening.
+- Additional native adapters, media, human takeover, publishing/comment workflows and tenant isolation; current deployment is one business per installation with multiple gateway connections.
+- Live-provider and gateway integration tests, recovery tooling and production deployment hardening.
 
 ChiChi does not currently execute real orders, bookings, payments or arbitrary database mutations through AI. No live external service validation has been completed.
 

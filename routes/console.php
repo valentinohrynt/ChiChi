@@ -18,5 +18,5 @@ Artisan::command('chichi:import {file}',function(){
 })->purpose('Import reviewed public catalog and business knowledge from JSON');
 
 Artisan::command('chichi:status',function(){
-    $this->table(['State','Count'],DB::table('chat_messages')->selectRaw('status, count(*) as total')->groupBy('status')->get()->map(fn($r)=>[$r->status,$r->total])->all());
+    $this->table(['Gateway','State','Count'],DB::table('chat_messages')->selectRaw('gateway_id, status, count(*) as total')->groupBy('gateway_id','status')->get()->map(fn($r)=>[$r->gateway_id,$r->status,$r->total])->all());
 })->purpose('Inspect message delivery states without exposing customer data');

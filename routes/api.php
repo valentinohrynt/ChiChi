@@ -1,6 +1,5 @@
 <?php
-use App\Http\Controllers\GowaWebhookController;
-use App\Http\Middleware\VerifyGowaSignature;
+use App\Http\Controllers\GatewayWebhookController;
 use Illuminate\Support\Facades\Route;
 
-Route::post('/webhooks/gowa', GowaWebhookController::class)->middleware(VerifyGowaSignature::class);
+Route::post('/webhooks/{gateway}',GatewayWebhookController::class)->where('gateway','[a-z0-9][a-z0-9_-]{0,63}');
