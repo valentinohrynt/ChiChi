@@ -135,7 +135,7 @@ func(c Config) Snapshot(ctx context.Context)([]byte,error){
  e:=c.read(ctx,func(ctx context.Context,tx *sql.Tx)error{
   views,e:=c.views(ctx,tx);if e!=nil{return e};allowed:=map[string]bool{}
   for _,v:=range views{if v.Name==c.View{for _,col:=range v.Columns{allowed[col.Name]=true}}}
-  m:=c.Mapping;fields:=[]string{m.SKU,m.Name,m.Category,m.Description,m.Price,m.Stock,m.Currency,m.Kind};parts:=[]string{}
+  m:=c.Mapping;fields:=[]string{m.SKU,m.Name,m.Category,m.Description,m.Price,m.Stock,m.Currency,m.Kind,m.Image};parts:=[]string{}
   for _,x:=range fields{if x==""{parts=append(parts,"NULL");continue};if !allowed[x]{return errors.New("mapped view or column no longer exists")};parts=append(parts,c.quote(x))}
   if c.Driver=="sqlserver"{var n int;if tx.QueryRowContext(ctx,"select count(*) from fn_my_permissions(@p1, 'OBJECT') where permission_name in ('INSERT','UPDATE','DELETE','ALTER','CONTROL','EXECUTE')",c.Schema+"."+c.View).Scan(&n)!=nil||n!=0{return errors.New("SQL Server view is not read-only")}}
   relation:=c.quote(c.View);if c.Driver=="postgres"||c.Driver=="oracle"||c.Driver=="sqlserver"{relation=c.quote(c.Schema)+"."+relation}

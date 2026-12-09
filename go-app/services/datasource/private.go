@@ -27,7 +27,7 @@ func Eligible(ctx context.Context,gateway string,g gateways.Connection,m gateway
 }
 type PrivateResult struct{Text,Source,Revision string}
 func Lookup(ctx context.Context,gateway string,g gateways.Connection,m gateways.Message,ref string)(PrivateResult,error){
- if !referencePattern.MatchString(ref){return PrivateResult{Text:"Please provide an exact order or booking reference."},nil}
+ if !referencePattern.MatchString(ref)||!containsReference(m.Text,ref){return PrivateResult{Text:"Please provide an exact order or booking reference."},nil}
  rows,e:=list(ctx);if e!=nil{return PrivateResult{},e}
  matches:=[]PrivateResult{}
  for _,r:=range rows{c,e:=decode(ctx,r);if e!=nil{return PrivateResult{},e};identity,ok:=c.identity(gateway,g,m);if !ok{continue}
@@ -51,3 +51,10 @@ func(c Config) lookup(ctx context.Context,identity,ref string)(string,error){
  });return result,e
 }
 func PrivateStillAllowed(ctx context.Context,source,revision,gateway string,g gateways.Connection,m gateways.Message)bool{r,c,e:=Get(ctx,source);if e!=nil||r.Revision!=revision{return false};_,ok:=c.identity(gateway,g,m);return ok}
+
+func containsReference(text,ref string)bool{
+ // The model cannot invent a reference; the exact reference must occur as a
+ // complete token in the current inbound message.
+ for _,v:=range strings.FieldsFunc(text,func(r rune)bool{return !(r>='A'&&r<='Z'||r>='a'&&r<='z'||r>='0'&&r<='9'||r=='.'||r=='_'||r=='/'||r=='-')}){if strings.Trim(v,".")==ref{return true}}
+ return false
+}

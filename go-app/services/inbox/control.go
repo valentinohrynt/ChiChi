@@ -28,6 +28,7 @@ func control(ctx context.Context,id int64,action,text string,cutoff *time.Time)e
    if r.RemoteChange!=nil||r.Status!="human_pending"||strings.TrimSpace(text)==""||utf8.RuneCountInString(text)>2000{return errors.New("invalid manual reply")}
    n,e:=db.SelectOne[int64](ctx,"select count(*) from chichi_controls where scope=? and paused=?",r.Scope,true);if e!=nil{return e};if n!=1{return errors.New("pause the conversation first")}
    sealed,e:=crypt.EncryptString(ctx,text);if e!=nil{return e}
+   if r.PrivateSource!=nil{return errors.New("dismiss revoked private response; do not reuse its row for manual delivery")}
    changed,e:=Set(ctx,r.EventKey,"human_pending","manual_ready",&sealed,nil);dispatch=changed;return e
   case "dismiss":
    if r.Status!="human_pending"{return errors.New("only held messages may be dismissed")}
