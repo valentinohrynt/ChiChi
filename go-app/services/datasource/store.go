@@ -52,3 +52,15 @@ func Schedule(ctx context.Context)error{
  if _,e:=db.Exec(ctx,"update chichi_data_sources set status='interrupted',updated_at=? where status='queued' and updated_at<?",now,now.Add(-2*time.Hour));e!=nil{return e}
  rows,e:=list(ctx);if e!=nil{return e};for _,r:=range rows{c,e:=decode(ctx,r);if e!=nil||!c.Enabled||!c.Approved||c.Interval<5||r.Status=="queued"||r.Status=="running"{continue};if r.LastAttempt==nil||now.Sub(*r.LastAttempt)>=time.Duration(c.Interval)*time.Minute{_ = Enqueue(ctx,r.ID)}};return nil
 }
+
+func Disable(ctx context.Context,id,rev string)error{
+ acquired,e:=cache.Lock("chichi:source:"+id,90*time.Second).Run(ctx,func(ctx context.Context)error{
+  r,c,e:=Get(ctx,id);if e!=nil{return e};if r.Revision!=rev||r.Status=="running"||r.Status=="queued"{return errors.New("source busy or revision changed")}
+  c.Enabled=false;c.Approved=false;c.Interval=0
+  raw,e:=json.Marshal(c);if e!=nil{return e};sealed,e:=crypt.EncryptString(ctx,string(raw));if e!=nil{return e};b:=make([]byte,16);if _,e=rand.Read(b);e!=nil{return e};now:=time.Now().UTC()
+  return db.Transaction(ctx,func(ctx context.Context)error{
+   res,e:=db.Exec(ctx,"update chichi_data_sources set ciphertext=?,revision=?,status='disabled',updated_at=? where id=? and revision=?",sealed,hex.EncodeToString(b),now,id,rev);if e!=nil{return e};n,e:=res.RowsAffected();if e!=nil||n!=1{return errors.New("source revision changed")}
+   _,e=db.Exec(ctx,"update chichi_offerings set published=?,updated_at=? where source_id=?",false,now,id);return e
+  })
+ });if e!=nil{return e};if !acquired{return errors.New("source busy")};return nil
+}

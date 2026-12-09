@@ -10,3 +10,5 @@ Business sources support MySQL/MariaDB, TiDB-compatible MySQL, PostgreSQL and an
 4. Successful complete snapshots update only the source's own SKUs and unpublish missing source records. A manual or other source SKU conflict aborts the transaction. Empty/oversize/invalid snapshots fail rather than unpublish an entire catalog accidentally. Editing a source revokes its published records until another successful sync. Failed sync status indicates prior catalog data may be stale; verify before live use.
 
 Maximum 32 sources, 200 discoverable views/columns, 20,000 rows and bounded snapshot size. SQL statements use discovered, validated identifiers and read-only transactions. Admin should grant read-only credentials at the database itself; the transaction mode is additional protection, not a substitute for grants. No live customer data is used for CI. Internal switching/migration and private per-customer policies remain unfinished.
+
+Disable a source from its list without reconnecting to the external server. It revokes publication of that source's records; this is available even when credentials expire or the server is unreachable, provided no sync is queued/running.
