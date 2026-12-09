@@ -3,7 +3,7 @@ namespace App\Services\Gateways;
 
 use App\Models\ChatMessage;
 
-final class GramRiftAdapter extends EnvelopeAdapter implements PhotoSender, InboundMediaReader
+final class GramRiftAdapter extends EnvelopeAdapter implements PhotoSender, InboundMediaReader, OperatorMediaSender
 {
     public function normalize(array $event,array $s): ?InboundMessage
     {
@@ -46,6 +46,17 @@ final class GramRiftAdapter extends EnvelopeAdapter implements PhotoSender, Inbo
             if(!$img||$img[0]*$img[1]>16000000||$mime!==($img['mime']??null)||!in_array($mime,['image/jpeg','image/png','image/webp'],true))return null;
             return ['type'=>'input_image','image_url'=>'data:'.$mime.';base64,'.base64_encode($bytes)];
         }catch(\Throwable $e){return null;}finally{@unlink($tmp);}
+    }
+    public function sendOperatorMedia(ChatMessage $m,array $s,array $media): string
+    {
+        $kind=$media['kind'];
+        if(!in_array($kind,['image','audio','video'],true)||!GatewayCapabilities::allows($s,$kind==='image'?'operator_image':'send_'.$kind))throw new \RuntimeException('Media capability disabled.');
+        $req=$this->request($s)->timeout(35);
+        if(($s['profile']??'default')!=='default')$req=$req->withHeaders(['X-GramRift-Profile'=>$s['profile']]);
+        $body=['thread_fbid'=>$m->chat,'voice'=>'false'];
+        if(str_starts_with($m->remote_id,'mid.'))$body['reply_to_message_id']=$m->remote_id;
+        $r=$req->attach('file',$media['bytes'],$media['filename'],['Content-Type'=>$media['mime']])->post($this->endpoint($s,'/send/media'),$body);
+        return $this->confirmed($r,'message_id');
     }
     public function sendPhoto(ChatMessage $m,array $s,array $image,string $caption): string
     {

@@ -14,6 +14,7 @@ final class ConversationRetention
                 $q=ChatMessage::where('scope',$scope)->where('status','!=','erased');
                 if((clone $q)->whereIn('status',['pending','ready','sending','human_pending','delivery_unknown'])->exists()
                     ||(clone $q)->whereIn('photo_status',['sending','unknown'])->exists()
+                    ||DB::table('operator_media')->where('scope',$scope)->whereIn('status',['queued','sending','unknown'])->exists()
                     ||DB::table('business_requests')->where('scope',$scope)->whereIn('status',['draft','processing','unknown','received'])->exists())return 0;
                 if($before!==null&&(clone $q)->where('created_at','>=',$before)->exists())return 0;
                 $max=(clone $q)->max('id');if(!$max||(clone $q)->where('id','<=',$max)->count()>5000)return 0;
@@ -27,6 +28,7 @@ final class ConversationRetention
                         $count++;
                     }
                 });
+                DB::table('operator_media')->where('scope',$scope)->delete();
                 DB::table('conversation_memories')->where('scope',$scope)->delete();
                 DB::table('conversation_controls')->where('scope',$scope)->delete();
                 return $count;

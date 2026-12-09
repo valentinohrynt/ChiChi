@@ -3,7 +3,7 @@ namespace App\Services\Gateways;
 
 use App\Models\ChatMessage;
 
-final class GowaAdapter extends EnvelopeAdapter implements PhotoSender, InboundMediaReader
+final class GowaAdapter extends EnvelopeAdapter implements PhotoSender, InboundMediaReader, OperatorMediaSender
 {
     public function normalize(array $event,array $s): ?InboundMessage
     {
@@ -55,6 +55,16 @@ final class GowaAdapter extends EnvelopeAdapter implements PhotoSender, InboundM
         if($action==='typing')$body['action']=$value;
         $r=$this->request($s)->withHeaders(['X-Device-Id'=>$m->device])->post($this->endpoint($s,$path),$body);
         return $r->status()===200&&$r->json('code')==='SUCCESS';
+    }
+    public function sendOperatorMedia(ChatMessage $m,array $s,array $media): string
+    {
+        $kind=$media['kind'];
+        if(!in_array($kind,['image','audio','video'],true)||!GatewayCapabilities::allows($s,$kind==='image'?'operator_image':'send_'.$kind))throw new \RuntimeException('Media capability disabled.');
+        $body=['phone'=>$m->target??$m->chat,'reply_message_id'=>$m->remote_id];
+        if($kind==='audio')$body['ptt']='false';
+        if($kind==='video'){$body['hd']='false';$body['compress']='false';}
+        $r=$this->request($s)->timeout(35)->withHeaders(['X-Device-Id'=>$m->device])->attach($kind,$media['bytes'],$media['filename'],['Content-Type'=>$media['mime']])->post($this->endpoint($s,'/send/'.$kind),$body);
+        return $this->confirmed($r,'results.message_id','code','SUCCESS');
     }
     public function sendPhoto(ChatMessage $m,array $s,array $image,string $caption): string
     {

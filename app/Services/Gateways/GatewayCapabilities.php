@@ -7,7 +7,7 @@ namespace App\Services\Gateways;
  */
 final class GatewayCapabilities
 {
-    public const FEATURES=['receive_text','send_text','quoted_reply','receive_image','receive_pdf','receive_audio','send_image','send_video','send_audio','reaction','typing','mark_read','read_receipt','receive_comment','reply_comment','publish_text','publish_story','publish_reels'];
+    public const FEATURES=['receive_text','send_text','quoted_reply','receive_image','receive_pdf','receive_audio','send_image','operator_image','send_video','send_audio','reaction','typing','mark_read','read_receipt','receive_comment','reply_comment','publish_text','publish_story','publish_reels'];
 
     public static function describe(array $s): array
     {
@@ -34,13 +34,14 @@ final class GatewayCapabilities
                 config('chichi.recommendation_photos')===true&&($s['outbound_photos']??false)===true&&($type!=='gramrift'||($s['allow_experimental_media']??false)===true));
         }
         if($type==='gramrift'){
-            foreach(['send_video','send_audio','reaction','typing','mark_read'] as $feature)$add($feature,'upstream_only',false);
+            foreach(['reaction','typing','mark_read'] as $feature)$add($feature,'upstream_only',false);
             // The profile-scoped send key cannot call mutation endpoints except text/media.
         }
         if($type==='gowa'){
             foreach(['reaction','typing','mark_read'] as $feature)$add($feature,'native',($s['operator_actions']??false)===true);
-            foreach(['send_video','send_audio'] as $feature)$add($feature,'upstream_only',false);
+
         }
+        if($native)foreach(['operator_image','send_video','send_audio'] as $feature)$add($feature,$type==='gowa'?'native':'experimental',($s['operator_media']??false)===true&&($type!=='gramrift'||($s['allow_experimental_media']??false)===true));
         if($native)$add('read_receipt',$type==='gowa'?'native':'experimental',($s['observe_receipts']??false)===true);
         if($generic&&is_array($s['social']??null)){
             if(($s['social']['comments']??false)===true)$add('receive_comment','adapter');

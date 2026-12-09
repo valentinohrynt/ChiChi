@@ -24,7 +24,7 @@ final class GatewayCapabilitiesTest extends TestCase
         $caps=GatewayCapabilities::describe($s);
         $this->assertSame(['contract'=>'native','enabled'=>true],$caps['send_text']);
         $this->assertSame(['contract'=>'experimental','enabled'=>false],$caps['send_image']);
-        $this->assertSame(['contract'=>'upstream_only','enabled'=>false],$caps['send_audio']);
+        $this->assertSame(['contract'=>'experimental','enabled'=>false],$caps['send_audio']);
         $this->assertSame(['contract'=>'experimental','enabled'=>false],$caps['receive_image']);
         foreach(['receive_pdf','receive_comment','reply_comment','publish_text','publish_story','publish_reels'] as $name)$this->assertSame(['contract'=>'unsupported','enabled'=>false],$caps[$name]);
         $this->assertTrue(GatewayCapabilities::allows($this->ig(['allow_experimental_media'=>true]),'send_image'));

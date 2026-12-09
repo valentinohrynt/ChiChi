@@ -42,7 +42,8 @@ final class InboxController
             $stored=DB::table('conversation_memories')->where('scope',$message->scope)->first();
             if($stored&&$stored->ai_summary)$memory=['text'=>\Illuminate\Support\Facades\Crypt::decryptString($stored->ai_summary),'updated'=>$stored->summarized_at];
         }
-        return view('message',compact('message','paused','history','capabilities','memory'));
+        $operatorMedia=DB::table('operator_media')->where('scope',$message->scope)->latest('created_at')->limit(30)->get(['id','kind','status','created_at','message_id']);
+        return view('message',compact('message','paused','history','capabilities','memory','operatorMedia'));
     }
     public function action(Request $r,int $id)
     {
@@ -62,6 +63,15 @@ final class InboxController
             return $ok?redirect('/admin/messages/'.$id):response('Gateway did not confirm. Check remotely before repeating.',502);
         }catch(\Throwable $e){return response('Gateway outcome uncertain; do not blindly repeat.',502);}
         finally{$lock->release();}
+    }
+    public function upload(Request $r,int $id)
+    {
+        abort_unless(in_array($r->attributes->get('operator_role'),['admin','support'],true),403);
+        $r->validate(['upload_id'=>'required|uuid','file'=>'required|file|max:4096']);
+        $m=ChatMessage::where('status','!=','erased')->findOrFail($id);
+        try{app(\App\Services\Gateways\OperatorMedia::class)->queue($m,$r->file('file'),$r->input('upload_id'),$r->attributes->get('operator'));}
+        catch(\InvalidArgumentException $e){return response($e->getMessage(),422);}
+        return redirect('/admin/messages/'.$id);
     }
     public function erase(Request $r,int $id)
     {
