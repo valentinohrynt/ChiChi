@@ -13,3 +13,8 @@
 
 *.chichi-transfer
 *.transfer-key
+
+/.env.next
+/.env.*.backup
+/storage/internal/
+/storage/imports/
