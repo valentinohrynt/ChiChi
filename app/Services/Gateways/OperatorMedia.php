@@ -47,7 +47,7 @@ final class OperatorMedia
     }
     private function allowed(ChatMessage $m,?array $s,GatewayRegistry $reg,string $kind): bool
     {
-        if(!config('chichi.enabled')||!$s||!$m->route_fingerprint||!hash_equals($m->route_fingerprint,$reg->fingerprint($s))||$m->account_id!==($s['account']??null)||!in_array($m->status,['human_pending','sent'],true)||($m->remote_change??null)==='deleted')return false;
+        if(!config('chichi.enabled')||!$s||!$m->route_fingerprint||!hash_equals($m->route_fingerprint,$reg->fingerprint($s))||$m->account_id!==($s['account']??null)||!in_array($m->status,['human_pending','sent'],true)||$m->remote_change!==null)return false;
         if(!GatewayCapabilities::allows($s,$kind==='image'?'operator_image':'send_'.$kind)||!($reg->adapter($s) instanceof OperatorMediaSender))return false;
         if(!DB::table('conversation_controls')->where('scope',$m->scope)->where('paused',true)->exists())return false;
         $aliases=[$m->sender_id];if($s['type']==='gowa'&&is_string($m->sender_id)&&str_ends_with($m->sender_id,'@s.whatsapp.net'))$aliases[]=strstr($m->sender_id,'@',true);

@@ -24,6 +24,10 @@ final class GatewayWebhookController
         if(!is_array($event)) return response()->json(['error'=>'Invalid envelope'],400);
         if (($event['event']??null)==='webhook.test') return response()->json(['status'=>'verified']);
         if (!config('chichi.enabled')) return response()->json(['status'=>'disabled']);
+        if(in_array($event['event']??null,['message.edited','message.deleted','message.revoked'],true)){
+            $state=app(\App\Services\Gateways\MessageLifecycle::class)->observe($gateway,$s,$event,$registry);
+            return response()->json(['status'=>$state],$state==='busy'?503:200);
+        }
         if(in_array($event['event']??null,['message.ack','message.read'],true)){
             $ok=app(\App\Services\Gateways\ReceiptObserver::class)->observe($gateway,$s,$event,$registry);
             return response()->json(['status'=>$ok?'observed':'ignored']);

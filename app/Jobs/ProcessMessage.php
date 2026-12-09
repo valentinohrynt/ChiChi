@@ -29,6 +29,7 @@ class ProcessMessage implements ShouldQueue
         try {
             $message->refresh();
             if(!in_array($message->status,['pending','ready'],true)) return;
+            if($message->remote_change!==null){$message->update(['status'=>'remote_changed']);return;}
             if(ChatMessage::where('scope',$message->scope)->where('id','<',$message->id)->whereIn('status',['pending','ready'])->exists()) {$this->release(15);return;}
             try {$settings=$gateways->get($message->gateway_id);} catch(\InvalidArgumentException $e) {$settings=null;}
             if(!$settings || (isset($settings['account']) && $settings['account']!==$message->account_id)

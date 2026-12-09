@@ -113,7 +113,7 @@ final class AdminOperationsController
         if(!$lock->get())return response('Conversation is processing; retry after current turn.',409);
         try{
             DB::transaction(function()use($m,$r,$action){
-                $m->refresh();if($m->status==='erased')throw new \RuntimeException('Conversation erased.');
+                $m->refresh();if($m->status==='erased'||$m->remote_change!==null)throw new \RuntimeException('Conversation erased.');
                 if($action==='reply'){
                     $m->refresh();
                     $text=$r->input('message');

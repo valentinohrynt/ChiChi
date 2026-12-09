@@ -16,7 +16,7 @@ final class ConversationContext
             $rows=ChatMessage::where('scope',$first->scope)->where('id','>',$first->id)->orderBy('id')->limit(5)->lockForUpdate()->get();
             $parts=[$first->question];$ids=[];
             foreach($rows as $row){
-                if($row->status!=='pending'||BusinessRequests::command($row->question)!==null||$row->quoted_id!==null||$row->media_type!==null||$row->route_fingerprint!==$first->route_fingerprint||$row->created_at->gt($first->created_at->copy()->addSeconds($seconds)))break;
+                if($row->status!=='pending'||$row->remote_change!==null||BusinessRequests::command($row->question)!==null||$row->quoted_id!==null||$row->media_type!==null||$row->route_fingerprint!==$first->route_fingerprint||$row->created_at->gt($first->created_at->copy()->addSeconds($seconds)))break;
                 $next=implode("\n",[...$parts,$row->question]);
                 if(mb_strlen($next)>2000)break;
                 $parts[]=$row->question;$ids[]=$row->id;
@@ -32,7 +32,7 @@ final class ConversationContext
     {
         $minutes=min(1440,max(1,(int)config('chichi.session_minutes',30)));
         $turns=min(20,max(1,(int)config('chichi.history_turns',10)));
-        return ChatMessage::where('scope',$message->scope)->where('id','<',$message->id)->where('status','sent')
+        return ChatMessage::where('scope',$message->scope)->where('id','<',$message->id)->where('status','sent')->whereNull('remote_change')->whereNull('outgoing_change')
             ->where('created_at','>=',$message->created_at->copy()->subMinutes($minutes))
             ->latest('id')->limit($turns)->get()->reverse()->values()
             ->map(fn($m)=>['customer'=>$m->transcript?($m->buffered_question??$m->question)."\n[Voice transcript: ".$m->transcript."]":($m->buffered_question??$m->question),'assistant'=>$m->answer])->all();
@@ -40,10 +40,10 @@ final class ConversationContext
     public function quoted(ChatMessage $message): ?array
     {
         if(!$message->quoted_id)return null;
-        $row=ChatMessage::where('scope',$message->scope)->where('id','<',$message->id)->where('status','sent')
+        $row=ChatMessage::where('scope',$message->scope)->where('id','<',$message->id)->where('status','sent')->whereNull('remote_change')->whereNull('outgoing_change')
             ->where(fn($q)=>$q->where('outgoing_id',$message->quoted_id)->orWhere('remote_id',$message->quoted_id))->latest('id')->first();
         if(!$row){
-            $candidates=ChatMessage::where('scope',$message->scope)->where('id','<',$message->id)->where('status','sent')->whereNotNull('photo_receipts')->latest('id')->limit(50)->get();
+            $candidates=ChatMessage::where('scope',$message->scope)->where('id','<',$message->id)->where('status','sent')->whereNull('remote_change')->whereNull('outgoing_change')->whereNotNull('photo_receipts')->latest('id')->limit(50)->get();
             foreach($candidates as $candidate)foreach($candidate->photo_receipts??[] as $receipt)if(($receipt['id']??null)===$message->quoted_id)return ['resolved'=>true,'customer'=>$candidate->question,'assistant'=>$candidate->answer,'quoted_sku'=>$receipt['sku']];
         }
         return $row?['resolved'=>true,'customer'=>$row->buffered_question??$row->question,'assistant'=>$row->answer]:['resolved'=>false];

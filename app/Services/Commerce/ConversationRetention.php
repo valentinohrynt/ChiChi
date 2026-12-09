@@ -23,7 +23,7 @@ final class ConversationRetention
                 $q->where('id','<=',$max)->chunkById(100,function($rows)use(&$count){
                     foreach($rows as $m){
                         $m->update(['question'=>'[Erased]','answer'=>null,'buffered_question'=>null,'transcript'=>null,'photo_plan'=>null,'photo_receipts'=>null,
-                            'preference_snapshot'=>null,'attachment_id'=>null,'quoted_id'=>null,'media_type'=>null,'photo_status'=>null,'remote_receipt'=>null,
+                            'preference_snapshot'=>null,'attachment_id'=>null,'quoted_id'=>null,'media_type'=>null,'photo_status'=>null,'remote_receipt'=>null,'remote_change'=>null,'outgoing_change'=>null,
                             'device'=>'erased','chat'=>'erased','remote_id'=>'erased','outgoing_id'=>null,'target'=>null,'sender_id'=>null,'account_id'=>null,'route_fingerprint'=>null,'status'=>'erased']);
                         $count++;
                     }

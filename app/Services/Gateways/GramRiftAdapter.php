@@ -3,7 +3,7 @@ namespace App\Services\Gateways;
 
 use App\Models\ChatMessage;
 
-final class GramRiftAdapter extends EnvelopeAdapter implements PhotoSender, InboundMediaReader, OperatorMediaSender
+final class GramRiftAdapter extends EnvelopeAdapter implements PhotoSender, InboundMediaReader, AttachmentReader, OperatorMediaSender
 {
     public function normalize(array $event,array $s): ?InboundMessage
     {
@@ -32,6 +32,10 @@ final class GramRiftAdapter extends EnvelopeAdapter implements PhotoSender, Inbo
     }
     public function media(ChatMessage $m,array $s): ?array
     {
+        return InboundAttachment::model($this->attachment($m,$s),(string)$m->media_type);
+    }
+    public function attachment(ChatMessage $m,array $s): ?array
+    {
         if(!in_array($m->media_type,['image','audio'],true)||!GatewayCapabilities::allows($s,'receive_'.$m->media_type)||!is_string($m->attachment_id)||!preg_match('/\A[a-f0-9]{64}\z/D',$m->attachment_id))return null;
         $tmp=tempnam(sys_get_temp_dir(),'chichi-ig-');if($tmp===false)return null;
         try{
@@ -40,11 +44,9 @@ final class GramRiftAdapter extends EnvelopeAdapter implements PhotoSender, Inbo
             $response=$request->withOptions(\App\Services\Chatbot\MediaDownloadLimits::options($tmp,5*1024*1024))->get($this->endpoint($s,'/media/'.$m->attachment_id));
             $size=filesize($tmp);
             if(!$response->successful()||$size===false||$size<1||$size>5*1024*1024)return null;
-            $bytes=file_get_contents($tmp);if(!is_string($bytes))return null;
-            if($m->media_type==='audio')return app(\App\Services\Commerce\AudioTranscriber::class)->transcribe($bytes);
-            $mime=(new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes);$img=@getimagesizefromstring($bytes);
-            if(!$img||$img[0]*$img[1]>16000000||$mime!==($img['mime']??null)||!in_array($mime,['image/jpeg','image/png','image/webp'],true))return null;
-            return ['type'=>'input_image','image_url'=>'data:'.$mime.';base64,'.base64_encode($bytes)];
+            $bytes=file_get_contents($tmp);
+            if(!is_string($bytes))return null;
+            return InboundAttachment::validate($bytes,(string)$m->media_type);
         }catch(\Throwable $e){return null;}finally{@unlink($tmp);}
     }
     public function sendOperatorMedia(ChatMessage $m,array $s,array $media): string

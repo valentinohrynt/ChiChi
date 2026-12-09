@@ -20,7 +20,7 @@ final class SummarizeConversation implements ShouldQueue
         try{
             $memory=DB::table('conversation_memories')->where('scope',$this->scope)->first();
             if(!$memory)return;
-            $rows=ChatMessage::where('scope',$this->scope)->where('status','sent')->where('created_at','>=',now()->subDays(30))->latest('id')->limit(30)->get()->reverse();
+            $rows=ChatMessage::where('scope',$this->scope)->where('status','sent')->whereNull('remote_change')->whereNull('outgoing_change')->where('created_at','>=',now()->subDays(30))->latest('id')->limit(30)->get()->reverse();
             if($rows->count()<3)return;
             $turns=[];
             foreach($rows as $m){

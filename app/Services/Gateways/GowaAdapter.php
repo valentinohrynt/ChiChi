@@ -3,7 +3,7 @@ namespace App\Services\Gateways;
 
 use App\Models\ChatMessage;
 
-final class GowaAdapter extends EnvelopeAdapter implements PhotoSender, InboundMediaReader, OperatorMediaSender
+final class GowaAdapter extends EnvelopeAdapter implements PhotoSender, InboundMediaReader, AttachmentReader, OperatorMediaSender
 {
     public function normalize(array $event,array $s): ?InboundMessage
     {
@@ -15,6 +15,10 @@ final class GowaAdapter extends EnvelopeAdapter implements PhotoSender, InboundM
         return new InboundMessage($account,$device,$jid,$jid,$p['from'],$p['id'],trim($p['body']), $this->quoteId($p),!empty($p['image'])?'image':(!empty($p['document'])?'document':(!empty($p['audio'])?'audio':null)));
     }
     public function media(ChatMessage $m,array $s): ?array
+    {
+        return InboundAttachment::model($this->attachment($m,$s),(string)$m->media_type);
+    }
+    public function attachment(ChatMessage $m,array $s): ?array
     {
         if (!GatewayCapabilities::allows($s,match($m->media_type){'image'=>'receive_image','document'=>'receive_pdf','audio'=>'receive_audio',default=>'unsupported'})) return null;
         $request=fn()=>$this->request($s)->withHeaders(['X-Device-Id'=>$m->device]);
@@ -33,15 +37,9 @@ final class GowaAdapter extends EnvelopeAdapter implements PhotoSender, InboundM
             $size=filesize($tmp);
             if(!$response->successful()||$size===false||$size<1||$size>$limit)return null;
             $bytes=file_get_contents($tmp);
+
             if(!is_string($bytes))return null;
-            if($m->media_type==='audio')return app(\App\Services\Commerce\AudioTranscriber::class)->transcribe($bytes);
-            $mime=(new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes);
-            if($m->media_type==='image'){
-                $img=@getimagesizefromstring($bytes);
-                if(!$img||$img[0]*$img[1]>25000000||$mime!==($img['mime']??null)||!in_array($mime,['image/jpeg','image/png','image/webp'],true))return null;
-            }elseif($mime!=='application/pdf'||!str_starts_with($bytes,'%PDF-'))return null;
-            $data='data:'.$mime.';base64,'.base64_encode($bytes);
-            return $mime==='application/pdf'?['type'=>'input_file','filename'=>'customer-document.pdf','file_data'=>$data]:['type'=>'input_image','image_url'=>$data];
+            return InboundAttachment::validate($bytes,(string)$m->media_type);
         }catch(\Throwable $e){return null;}finally{@unlink($tmp);}
     }
 

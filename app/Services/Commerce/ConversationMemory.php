@@ -18,7 +18,7 @@ final class ConversationMemory
     {
         if(!config('chichi.memory_enabled')||$m->status!=='sent')return;
         // Extractive summary, not a model-generated assertion. Never copy confirmation codes or transaction reviews.
-        $older=ChatMessage::where('scope',$m->scope)->where('status','sent')->where('id','<',$m->id)
+        $older=ChatMessage::where('scope',$m->scope)->where('status','sent')->whereNull('remote_change')->whereNull('outgoing_change')->where('id','<',$m->id)
             ->where('created_at','>=',now()->subDays(30))->latest('id')->skip(10)->take(12)->get()->reverse();
         $parts=[];
         foreach($older as $row){

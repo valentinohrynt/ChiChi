@@ -13,7 +13,7 @@ final class InboxController
         $q=ChatMessage::query()->where('status','!=','erased');
         $gateway=$r->query('gateway');$status=$r->query('status');
         if(is_string($gateway)&&preg_match('/\A[a-z0-9][a-z0-9_-]{0,63}\z/D',$gateway))$q->where('gateway_id',$gateway);
-        if(is_string($status)&&in_array($status,['pending','ready','sent','human_pending','delivery_unknown','failed','delivery_rejected','delivery_deferred'],true))$q->where('status',$status);
+        if(is_string($status)&&in_array($status,['pending','ready','sent','human_pending','delivery_unknown','failed','delivery_rejected','delivery_deferred','remote_changed'],true))$q->where('status',$status);
         return $q;
     }
     public function index(Request $r)
@@ -42,8 +42,9 @@ final class InboxController
             $stored=DB::table('conversation_memories')->where('scope',$message->scope)->first();
             if($stored&&$stored->ai_summary)$memory=['text'=>\Illuminate\Support\Facades\Crypt::decryptString($stored->ai_summary),'updated'=>$stored->summarized_at];
         }
+        $preview=($s['operator_preview']??false)===true&&$capabilities!==[];
         $operatorMedia=DB::table('operator_media')->where('scope',$message->scope)->latest('created_at')->limit(30)->get(['id','kind','status','created_at','message_id']);
-        return view('message',compact('message','paused','history','capabilities','memory','operatorMedia'));
+        return view('message',compact('message','paused','history','capabilities','memory','operatorMedia','preview'));
     }
     public function action(Request $r,int $id)
     {
@@ -55,7 +56,7 @@ final class InboxController
         if(!$lock->get())return response('Conversation busy.',409);
         try{
             $m->refresh();
-            if($m->status==='erased'||!config('chichi.enabled'))return response('Action unavailable.',409);
+            if($m->status==='erased'||$m->remote_change!==null||!config('chichi.enabled'))return response('Action unavailable.',409);
             $reg=app(GatewayRegistry::class);$s=$reg->get($m->gateway_id);
             if(!$s||!$m->route_fingerprint||!hash_equals($m->route_fingerprint,$reg->fingerprint($s))||$m->account_id!==($s['account']??null)||!($reg->adapter($s) instanceof GowaAdapter))return response('Action not supported by this connection.',422);
             if(!GatewayCapabilities::allows($s,match($action){'read'=>'mark_read','reaction'=>'reaction','typing'=>'typing'}))return response('Action disabled.',422);
@@ -63,6 +64,22 @@ final class InboxController
             return $ok?redirect('/admin/messages/'.$id):response('Gateway did not confirm. Check remotely before repeating.',502);
         }catch(\Throwable $e){return response('Gateway outcome uncertain; do not blindly repeat.',502);}
         finally{$lock->release();}
+    }
+    public function attachment(int $id)
+    {
+        $m=ChatMessage::where('status','!=','erased')->findOrFail($id);
+        abort_if($m->remote_change!==null,404);
+        $reg=app(GatewayRegistry::class);
+        try{
+            $s=$reg->get($m->gateway_id);
+            abort_unless($s&&$m->account_id===($s['account']??null)&&$m->route_fingerprint&&hash_equals($m->route_fingerprint,$reg->fingerprint($s)),404);
+            $adapter=$reg->adapter($s);
+            abort_unless(($s['operator_preview']??false)===true&&$adapter instanceof \App\Services\Gateways\AttachmentReader&&GatewayCapabilities::allows($s,match($m->media_type){'image'=>'receive_image','document'=>'receive_pdf','audio'=>'receive_audio',default=>'unsupported'}),404);
+            $file=$adapter->attachment($m,$s);
+        }catch(\InvalidArgumentException $e){abort(404);}
+        abort_unless($file,404);
+        $ext=match($file['mime']){'image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp','application/pdf'=>'pdf','audio/ogg'=>'ogg','audio/mp4'=>'m4a','audio/mpeg'=>'mp3','audio/webm'=>'webm',default=>'wav'};
+        return response($file['bytes'],200,['Content-Type'=>$file['mime'],'Content-Disposition'=>($ext==='pdf'?'attachment':'inline').'; filename="attachment.'.$ext.'"','Cache-Control'=>'no-store, private','X-Content-Type-Options'=>'nosniff','Content-Security-Policy'=>"default-src 'none'; sandbox"]);
     }
     public function upload(Request $r,int $id)
     {
