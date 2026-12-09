@@ -82,10 +82,11 @@ class ConversationParityTest extends TestCase
         $adapter=new GowaAdapter();
         $event=['event'=>'message','device_id'=>'device','payload'=>['id'=>'m1','chat_id'=>'123@s.whatsapp.net','from'=>'123@s.whatsapp.net','is_from_me'=>false,'image'=>['mime_type'=>'image/png']]];
         $this->assertNull($adapter->normalize($event,[]));
-        $this->assertSame('image',$adapter->normalize($event,['inbound_media'=>true])->mediaType);
+        $this->assertSame('image',$adapter->normalize($event,['type'=>'gowa','enabled'=>true,'inbound_media'=>true])->mediaType);
+        $this->assertNull($adapter->normalize($event,['type'=>'gowa','enabled'=>false,'inbound_media'=>true]));
         Http::fake(['*'=>Http::response(['code'=>'SUCCESS','results'=>['file_url'=>'http://evil.test/statics/media/../secret']])]);
         $m=$this->row(['media_type'=>'image']);
-        $this->assertNull($adapter->media($m,['inbound_media'=>true,'url'=>'http://gowa.test']));
+        $this->assertNull($adapter->media($m,['type'=>'gowa','enabled'=>true,'inbound_media'=>true,'url'=>'http://gowa.test']));
         Http::assertSentCount(1);
     }
 }

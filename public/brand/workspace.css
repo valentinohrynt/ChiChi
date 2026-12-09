@@ -1,0 +1,26 @@
+/* Shared monochrome workspace theme. Applied to every operation view. */
+:root{color-scheme:light;--surface:#fff;--canvas:#f7f7f5;--ink:#171717;--muted:#686868;--line:#e3e3df;--soft:#efefec}
+body{background:var(--canvas);color:var(--ink);font:14px/1.55 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:1180px;margin:1.5rem auto;padding:0 1.25rem 2rem}
+.workspace-header{min-height:64px;margin-bottom:1.15rem}
+.workspace-nav{gap:.25rem;background:var(--surface);border:1px solid var(--line);padding:.35rem;border-radius:12px;overflow-x:auto}
+.workspace-nav a{padding:.55rem .85rem;color:var(--muted);white-space:nowrap;font-weight:550;border-radius:7px}
+.workspace-nav a:hover{background:var(--soft);color:var(--ink)}
+.workspace-nav a[aria-current=page]{background:var(--ink);color:var(--surface)}
+section,form.panel{border-color:var(--line);background:var(--surface);border-radius:14px;padding:1.25rem}
+h1{font-size:1.85rem;font-weight:670;letter-spacing:-.05em;margin:1.65rem 0 1rem}
+h2{font-size:1.08rem;letter-spacing:-.025em;font-weight:650}
+a{color:var(--ink);text-underline-offset:.18em}
+small,.meta{color:var(--muted)}
+.primary,button{background:var(--ink);border:1px solid var(--ink);color:var(--surface);border-radius:8px;font-weight:550}
+button:disabled{opacity:.4;cursor:not-allowed}
+button:hover:not(:disabled),.primary:hover{background:#393939}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid #747474;outline-offset:3px}
+input:not([type=checkbox]),textarea,select{background:#fff;color:var(--ink);border-color:#cfcfca;border-radius:8px;padding:.65rem}
+td,th{border-color:var(--line);padding:.8rem .65rem}th{font-size:.73rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.pill,.notice{background:var(--soft);color:var(--ink)}
+.bubble{background:var(--soft);border-radius:15px 15px 15px 3px}
+.bubble.out{background:#202020;color:#fff;border-radius:15px 15px 3px 15px}
+.bubble.out .meta,.bubble.out a{color:#e5e5e5}
+.metric{font-variant-numeric:tabular-nums}
+@media(max-width:640px){main{margin:.5rem auto;padding:0 .8rem 1.5rem}.workspace-nav{flex-wrap:nowrap}.workspace-nav a{padding:.5rem .65rem}section,form.panel{padding:1rem}h1{font-size:1.5rem}td,th{padding:.6rem .45rem}}
