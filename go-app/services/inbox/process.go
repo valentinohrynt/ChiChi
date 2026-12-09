@@ -34,6 +34,9 @@ func(j Process) Handle(ctx context.Context)error{
   if err!=nil{return err};if paused>0&&r.Status!="manual_ready"{_,err=Set(ctx,r.EventKey,r.Status,"human_pending",nil,nil);return err}
   if m.MediaKind=="video"&&r.Status!="manual_ready"{_,err=Set(ctx,r.EventKey,r.Status,"human_pending",nil,nil);return err}
   if r.Status=="manual_ready"&&paused==0{return errors.New("manual reply requires paused conversation")}
+  // Activity is opt-in and best effort; do not mark held or rejected turns read.
+  if r.Status=="manual_ready"{return deliverPrepared(ctx,c,m,r)}
+  return withActivity(ctx,c,m,func(ctx context.Context)error{
   if r.Status=="pending"{
    if r.GenerationAttempts>=3{_,err=Set(ctx,r.EventKey,"pending","failed",nil,nil);return err}
    _,err=db.Exec(ctx,"update chichi_messages set generation_attempts=generation_attempts+1,updated_at=? where event_key=? and status=?",time.Now().UTC(),r.EventKey,"pending");if err!=nil{return err}
@@ -55,13 +58,20 @@ func(j Process) Handle(ctx context.Context)error{
      if s.Requests.Enabled&&m.MediaKind==""{options.Prepare=func(ctx context.Context,args agent.RequestArgs)(string,error){return s.Requests.Prepare(ctx,requestScope,args)}}
      options.Quoted,err=Quoted(ctx,r,m.QuoteID);if err!=nil{return err}
      agentCtx,cancel:=context.WithTimeout(ctx,65*time.Second);if m.MediaKind==""{cancel();agentCtx,cancel=context.WithTimeout(ctx,100*time.Second)};defer cancel()
-     answer,err=agent.Run(agentCtx,ai,question,hist,m.QuoteID,options);if err!=nil{return err}
+     stopTyping:=beginTyping(agentCtx,c,m)
+     answer,err=agent.Run(agentCtx,ai,question,hist,m.QuoteID,options);stopTyping();if err!=nil{return err}
     }
    }
    sealed,err:=crypt.EncryptString(ctx,answer);if err!=nil{return err}
    changed,err:=Set(ctx,r.EventKey,"pending","ready",&sealed,nil);if err!=nil||!changed{return err}
    r.Answer=&sealed;r.Status="ready"
   }
+  return deliverPrepared(ctx,c,m,r)
+  })
+ })
+ if err!=nil{return err};if !acquired{return errors.New("conversation busy")};return nil
+}
+func deliverPrepared(ctx context.Context,c gateways.Connection,m gateways.Message,r Row)error{
   if r.Answer==nil{return errors.New("missing prepared reply")}
   answer,err:=crypt.DecryptString(ctx,*r.Answer);if err!=nil{return err}
   changed,err:=Set(ctx,r.EventKey,r.Status,"sending",r.Answer,nil);if err!=nil||!changed{return err}
@@ -69,8 +79,6 @@ func(j Process) Handle(ctx context.Context)error{
   var remote *string;if result.RemoteID!=""{remote=&result.RemoteID}
   // If persistence fails after send, recovery marks sending as unknown, never retries it.
   _,err=Set(ctx,r.EventKey,"sending",result.State,r.Answer,remote);return err
- })
- if err!=nil{return err};if !acquired{return errors.New("conversation busy")};return nil
 }
 func History(ctx context.Context,r Row)([]agent.Turn,error){
  rows,err:=db.Select[Row](ctx,"select * from chichi_messages where scope=? and id<? and status='sent' and remote_change is null and outgoing_change is null and created_at>=? order by id desc limit 10",r.Scope,r.ID,r.CreatedAt.Add(-30*time.Minute))

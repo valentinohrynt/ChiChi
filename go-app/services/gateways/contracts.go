@@ -40,6 +40,9 @@ type Connection struct {
  OperatorPreview bool `json:"operator_preview"`
  OperatorMedia bool `json:"operator_media"`
  OperatorActions bool `json:"operator_actions"`
+ AutoRead bool `json:"auto_read"`
+ AutoTyping bool `json:"auto_typing"`
+ ActivePresence bool `json:"active_presence"`
  ExperimentalMedia bool `json:"allow_experimental_media"`
  MediaDownloadPath string `json:"media_download_path"`
  Allowed []string `json:"allowed"`
@@ -90,6 +93,8 @@ func (c Connection) Validate(id string) error {
 	}
 	if c.Type=="gramrift"&&(c.Auth!="bearer"||!numeric.MatchString(c.Account)||!profilePattern.MatchString(fallback(c.Profile,"default"))){return errors.New("GramRift requires a numeric account and scoped bearer key")}
 	if c.Type=="generic"{if !pathPattern.MatchString(c.SendPath)||!fieldPath.MatchString(c.IDPath)||(c.StatusPath!=""&&!fieldPath.MatchString(c.StatusPath)){return errors.New("invalid generic delivery contract")}; if _,err:=c.genericFields();err!=nil{return err}}
+ if (c.AutoRead||c.AutoTyping||c.ActivePresence)&&c.Type!="gowa"{return errors.New("automatic activity actions require GOWA; GramRift scoped keys do not authorize these actions")}
+ if c.ActivePresence&&c.Device==""{return errors.New("activity presence requires an explicitly pinned GOWA device")}
  if c.Social!=nil&&(c.Type!="generic"||(c.Social.PublishPath!=""&&!pathPattern.MatchString(c.Social.PublishPath))||(c.Social.ReplyPath!=""&&!pathPattern.MatchString(c.Social.ReplyPath))){return errors.New("invalid social contract")}
  if c.MediaDownloadPath!=""&&(c.Type!="generic"||!pathPattern.MatchString(c.MediaDownloadPath)){return errors.New("invalid media download path")}
  if c.Device!=""&&!idPattern.MatchString(c.Device){return errors.New("invalid device")}

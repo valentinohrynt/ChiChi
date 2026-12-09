@@ -41,3 +41,9 @@ Stop PHP workers and webhook delivery and disable messaging. Back up the origina
 ## Sandbox messaging
 
 Configure CHICHI_GATEWAYS_FILE with explicit test sender allowlists, AI_API_KEY, AI_MODEL and AI_PROVIDER. CHICHI_GO_LIVE=false is default. Do not redirect production webhooks until parity and live acceptance. Synthetic webhook.test is supported. With sandbox mode enabled, only explicitly allowed senders are accepted.
+
+## Conversation activity
+
+GOWA connection flags `auto_read`, `auto_typing`, and `active_presence` default to false. Read is sent only when an accepted turn is being processed. Typing starts immediately before actual AI generation and stops after it; activity failures never substitute for message delivery confirmation. Optional device-global presence follows actual processing and requires a pinned device. It can affect push notifications and linked clients; use only a dedicated bot device, disable conflicting GOWA presence pulse configuration, and keep global presence off on shared personal accounts. Crash cleanup is best effort; do not infer actual online visibility. No simulated human pauses, random activity or background online pulses.
+
+GramRift scoped send keys do not permit /chat/read or /chat/iris-action on main c1980b3 or develop/gramrift-next 81bc549. If needed, enable GramRift's own profile-specific server auto-read via its admin UI. Do not give ChiChi an administrator key. GramRift typing needs subscribed Iris and explicit authorized access; own online/last-active mutation is not established. The development presence snapshot concerns the other participant, not the bot account.
