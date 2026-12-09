@@ -57,48 +57,8 @@ jobs:
           ./chichi chichi:database-relocate --file relocated.sqlite --offline-confirmed
           test -s storage/internal/relocated.sqlite
           test -s storage/chichi-go.sqlite
-          grep -q '^DATABASE_URL=sqlite:storage/internal/relocated.sqlite
-        run: |
-          target=$(mktemp -d)
-          cp chichi "$target/"
-          cd "$target"
-          ./chichi init
-          test -s public/build/manifest.json
-          test -s public/brand/chichi-icon.svg
-          test -s .env
-
-      - name: Build portable targets
-        run: |
-          mkdir -p dist
-          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o dist/chichi-windows-amd64.exe .
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o dist/chichi-linux-amd64 .
-          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -o dist/chichi-darwin-arm64 .
-      - uses: actions/upload-artifact@v4
-        with:
-          name: chichi-go-preview
-          path: go-app/dist/
- .env.next
-          grep -q '^DATABASE_URL=sqlite:storage/chichi-go.sqlite
-        run: |
-          target=$(mktemp -d)
-          cp chichi "$target/"
-          cd "$target"
-          ./chichi init
-          test -s public/build/manifest.json
-          test -s public/brand/chichi-icon.svg
-          test -s .env
-
-      - name: Build portable targets
-        run: |
-          mkdir -p dist
-          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o dist/chichi-windows-amd64.exe .
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o dist/chichi-linux-amd64 .
-          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -o dist/chichi-darwin-arm64 .
-      - uses: actions/upload-artifact@v4
-        with:
-          name: chichi-go-preview
-          path: go-app/dist/
- .env
+          grep -q '^DATABASE_URL=sqlite:storage/internal/relocated.sqlite$' .env.next
+          grep -q '^DATABASE_URL=sqlite:storage/chichi-go.sqlite$' .env
           test "$(grep '^APP_KEY=' .env)" = "$(grep '^APP_KEY=' .env.next)"
           cp .env .env.ci-original
           cp .env.next .env
