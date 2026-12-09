@@ -35,6 +35,7 @@ jobs:
           cp .env.example .env
           ./chichi key:generate
           ./chichi migrate
+          export CHICHI_ADMIN_USERNAME=ci-admin CHICHI_ADMIN_PASSWORD=ci-only-test-password-2026
           ./chichi > /tmp/chichi-go.log 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; cat /tmp/chichi-go.log' EXIT
@@ -43,7 +44,11 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:8081/api/version | grep laravel-go
-          curl -fsS http://127.0.0.1:8081/ | grep ChiChi
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/admin)" = 401
+          curl -fsS -L -u "$CHICHI_ADMIN_USERNAME:$CHICHI_ADMIN_PASSWORD" http://127.0.0.1:8081/ | grep ChiChi
+          for section in conversations catalog knowledge indexing gateways behavior monitoring usage company security configuration; do
+            curl -fsS -u "$CHICHI_ADMIN_USERNAME:$CHICHI_ADMIN_PASSWORD" "http://127.0.0.1:8081/admin?section=$section" | grep -q ChiChi
+          done
           ./chichi schedule:list
           ./chichi chichi:import --file ../examples/business.json
       - name: Embedded asset smoke test

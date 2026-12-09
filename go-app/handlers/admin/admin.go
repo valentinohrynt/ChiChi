@@ -40,7 +40,7 @@ func Dashboard(r *web.Request)*web.Response{
  total,err:=db.SelectOne[int64](r,"select count(*) from chichi_offerings");if err!=nil{return web.Abort(503)};published,err:=db.SelectOne[int64](r,"select count(*) from chichi_offerings where published=?",true);if err!=nil{return web.Abort(503)};indexed,err:=db.SelectOne[int64](r,"select count(*) from chichi_vectors v join chichi_offerings o on o.id=v.offering_id where o.published=?",true);if err!=nil{return web.Abort(503)};knowledgeTotal,err:=db.SelectOne[int64](r,"select count(*) from chichi_knowledge");if err!=nil{return web.Abort(503)}
  section:=r.URL.Query().Get("section");if section==""{section="overview"}
  if role!="admin"{ai=agent.Config{};rev="";gateways=nil};if role!="admin"&&role!="viewer"&&role!="support"{counts=nil;rows=nil;usage=nil};if role!="admin"&&role!="catalog"{offerings=nil;knowledge=nil;total=0;published=0;indexed=0;knowledgeTotal=0}
- return inertia.Render("Dashboard",inertia.Props{"role":role,"section":section,"catalog_total":total,"published_total":published,"indexed_total":indexed,"knowledge_total":knowledgeTotal,"vector_enabled":s.Vector.Enabled,"memory_enabled":s.MemoryEnabled,"retention_days":s.RetentionDays,"requests_enabled":s.Requests.Enabled,"usage":usage,"live":s.LiveEnabled,"config_invalid":s.GatewayConfigInvalid,"counts":counts,"gateways":gateways,"rows":rows,"offerings":offerings,"knowledge":knowledge,"settings":map[string]any{"provider":ai.Provider,"model":ai.Model,"business":ai.Business,"has_key":ai.Key!="","revision":rev}}).WithHeader("Cache-Control","no-store, private")
+ return inertia.Render("Dashboard",inertia.Props{"role":role,"probe_status":r.URL.Query().Get("probe"),"section":section,"catalog_total":total,"published_total":published,"indexed_total":indexed,"knowledge_total":knowledgeTotal,"vector_enabled":s.Vector.Enabled,"memory_enabled":s.MemoryEnabled,"retention_days":s.RetentionDays,"requests_enabled":s.Requests.Enabled,"usage":usage,"live":s.LiveEnabled,"config_invalid":s.GatewayConfigInvalid,"counts":counts,"gateways":gateways,"rows":rows,"offerings":offerings,"knowledge":knowledge,"settings":map[string]any{"provider":ai.Provider,"model":ai.Model,"business":ai.Business,"has_key":ai.Key!="","revision":rev}}).WithHeader("Cache-Control","no-store, private")
 }
 func Detail(r *web.Request)*web.Response{
  id,err:=strconv.ParseInt(r.PathValue("id"),10,64);if err!=nil{return web.Abort(404)}
@@ -76,4 +76,14 @@ func Attachment(w http.ResponseWriter,r *http.Request){
  ext:=map[string]string{"image/jpeg":"jpg","image/png":"png","image/webp":"webp","application/pdf":"pdf","audio/mpeg":"mp3","audio/ogg":"ogg","audio/mp4":"m4a","audio/wave":"wav","audio/wav":"wav","video/mp4":"mp4"}[a.MIME]
  if ext==""{http.NotFound(w,r);return}
  w.Header().Set("Content-Type",a.MIME);w.Header().Set("Content-Disposition","attachment; filename=attachment."+ext);w.Header().Set("Content-Security-Policy","default-src 'none'; sandbox");w.Header().Set("Cache-Control","no-store, private");w.Header().Set("X-Content-Type-Options","nosniff");_,_=w.Write(a.Bytes)
+}
+
+func ProbeAI(r *web.Request)*web.Response{
+ var f struct{Provider string;Model string;Key string;Business string;Revision string}
+ if r.BindInto(&f)!=nil||len(f.Key)>4096||len(f.Business)>255{return web.Abort(422)}
+ prev,rev,e:=services.AIConfig(r);if e!=nil||rev!=f.Revision{return web.Redirect("/admin?section=configuration&probe=stale")}
+ if f.Key==""&&prev.Provider==f.Provider{f.Key=prev.Key}
+ c:=agent.Config{Provider:f.Provider,Model:f.Model,Key:f.Key,Business:f.Business}
+ if agent.Probe(r,c)!=nil{return web.Redirect("/admin?section=configuration&probe=failed")}
+ return web.Redirect("/admin?section=configuration&probe=ok")
 }
