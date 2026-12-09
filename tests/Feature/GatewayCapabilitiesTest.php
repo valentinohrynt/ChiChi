@@ -34,12 +34,11 @@ final class GatewayCapabilitiesTest extends TestCase
     public function test_photo_adapter_blocks_without_opt_in_without_http(): void
     {
         config(['chichi.recommendation_photos'=>true]);
-        Http::fake();
+        Http::fake(['http://ig.test/*'=>Http::response(['message_id'=>'mid.photo'])]);
         $m=new ChatMessage(['chat'=>'456','target'=>'456']);
         try{(new GramRiftAdapter())->sendPhoto($m,$this->ig(),['bytes'=>'synthetic','mime_type'=>'image/png'],'Photo');$this->fail('Expected rejection');}
         catch(\RuntimeException $e){$this->assertSame('Photo capability disabled.',$e->getMessage());}
         Http::assertNothingSent();
-        Http::fake(['http://ig.test/*'=>Http::response(['message_id'=>'mid.photo'])]);
         $this->assertSame('mid.photo',(new GramRiftAdapter())->sendPhoto($m,$this->ig(['allow_experimental_media'=>true]),['bytes'=>'synthetic','mime_type'=>'image/png'],'Photo'));
         Http::assertSentCount(1);
     }
