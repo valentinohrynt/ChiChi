@@ -8,6 +8,7 @@ import (
  "app/services"
  "app/services/agent"
  "app/services/gateways"
+ "app/services/requests"
  "go.laravel.com/cache"
  "go.laravel.com/crypt"
  "go.laravel.com/db"
@@ -46,7 +47,17 @@ func(j Process) Handle(ctx context.Context)error{
      transcript,e:=agent.Transcribe(ctx,s.TranscriptionKey,s.TranscriptionModel,a);if e!=nil{answer="Maaf, audio tidak dapat dibaca. Silakan kirim pesan teks."}else{question+="\n[Voice transcript: "+transcript+"]"}
     }else{attachments=append(attachments,a)}
    }
-   if answer==""{answer,err=agent.Run(ctx,ai,question,hist,m.QuoteID,attachments...);if err!=nil{return err}}
+   if answer==""{
+    requestScope:=requests.Scope{MessageID:r.ID,Scope:r.Scope,Gateway:r.GatewayID,Message:m}
+    action,code,isCommand:=requests.Command(m.Text)
+    if m.MediaKind==""&&isCommand{answer,err=s.Requests.Apply(ctx,requestScope,action,code);if err!=nil{return err}}else{
+     options:=agent.RunOptions{Attachments:attachments}
+     if s.Requests.Enabled&&m.MediaKind==""{options.Prepare=func(ctx context.Context,args agent.RequestArgs)(string,error){return s.Requests.Prepare(ctx,requestScope,args)}}
+     options.Quoted,err=Quoted(ctx,r,m.QuoteID);if err!=nil{return err}
+     agentCtx,cancel:=context.WithTimeout(ctx,65*time.Second);if m.MediaKind==""{cancel();agentCtx,cancel=context.WithTimeout(ctx,100*time.Second)};defer cancel()
+     answer,err=agent.Run(agentCtx,ai,question,hist,m.QuoteID,options);if err!=nil{return err}
+    }
+   }
    sealed,err:=crypt.EncryptString(ctx,answer);if err!=nil{return err}
    changed,err:=Set(ctx,r.EventKey,"pending","ready",&sealed,nil);if err!=nil||!changed{return err}
    r.Answer=&sealed;r.Status="ready"
@@ -67,4 +78,11 @@ func History(ctx context.Context,r Row)([]agent.Turn,error){
  result:=make([]agent.Turn,0,len(rows))
  for i:=len(rows)-1;i>=0;i--{x:=rows[i];if x.Answer==nil{continue};m,e:=x.Message(ctx);if e!=nil{return nil,e};a,e:=crypt.DecryptString(ctx,*x.Answer);if e!=nil{return nil,e};result=append(result,agent.Turn{Customer:m.Text,Assistant:a})}
  return result,nil
+}
+
+func Quoted(ctx context.Context,row Row,id string)(*agent.Turn,error){
+ if id==""{return nil,nil}
+ candidates,err:=db.Select[Row](ctx,"select * from chichi_messages where scope=? and id<? and status='sent' and remote_change is null and outgoing_change is null order by id desc limit 50",row.Scope,row.ID);if err!=nil{return nil,err}
+ for _,c:=range candidates{m,err:=c.Message(ctx);if err!=nil{return nil,err};if (m.ID==id||c.OutgoingID!=nil&&*c.OutgoingID==id)&&c.Answer!=nil{a,e:=crypt.DecryptString(ctx,*c.Answer);if e!=nil{return nil,e};return &agent.Turn{Customer:m.Text,Assistant:a},nil}}
+ return nil,nil
 }

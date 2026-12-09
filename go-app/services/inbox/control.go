@@ -36,6 +36,7 @@ func Control(ctx context.Context,id int64,action,text string)error{
   case "erase":
    if text!="ERASE"{return errors.New("type ERASE to confirm")}
    n,e:=db.SelectOne[int64](ctx,"select count(*) from chichi_messages where scope=? and status in ('pending','ready','manual_ready','sending','delivery_unknown','human_pending')",r.Scope);if e!=nil{return e};if n>0{return errors.New("unresolved conversation")}
+   n,e=db.SelectOne[int64](ctx,"select count(*) from chichi_requests where scope=? and status in ('draft','processing','unknown','received')",r.Scope);if e!=nil{return e};if n>0{return errors.New("unresolved business requests")}
    sealed,e:=crypt.EncryptString(ctx,"{}");if e!=nil{return e}
    return db.Transaction(ctx,func(ctx context.Context)error{
     _,e:=db.Exec(ctx,"update chichi_messages set payload=?,answer=null,outgoing_id=null,chat_key=null,remote_change=null,outgoing_change=null,receipt=null,status='erased',updated_at=? where scope=?",sealed,now,r.Scope);if e!=nil{return e}
