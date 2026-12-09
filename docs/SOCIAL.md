@@ -4,7 +4,7 @@
 
 ## Recommendation photos
 
-Set CHICHI_RECOMMENDATION_PHOTOS=true in .env, then enable outbound_photos=true in the individual GOWA, GramRift or compatible generic gateway definition. Clear config cache and restart workers after environment changes. Attach approved photos in /admin/catalog or with chichi:catalog-image SKU FILE. Qdrant is optional for photo delivery: ordinary catalog results can also include photos.
+Set CHICHI_RECOMMENDATION_PHOTOS=true in .env, then enable outbound_photos=true in the individual GOWA, GramRift or compatible generic gateway definition. For GramRift, additionally set allow_experimental_media=true; this is an explicit opt-in to an unverified experimental endpoint. See [capabilities](CAPABILITIES.md). Clear config cache and restart workers after environment changes. Attach approved photos in /admin/catalog or with chichi:catalog-image SKU FILE. Qdrant is optional for photo delivery: ordinary catalog results can also include photos.
 
 The agent selects verified catalog result IDs. Only published SKUs with an attached local image enter the plan (up to three). The text reply is confirmed first; a separate job rechecks the connection fingerprint, current publication, exact image path/checksum, pause state and whether a newer customer message arrived. It then sends bounded multipart requests. Each confirmed photo ID is stored separately; a quote referring to one of the last 50 photo-bearing delivered turns may resolve its SKU. If a photo send fails or the job is interrupted, the status is unknown/sending or partial; never replay automatically. An unavailable image does not replay the text. GOWA uses /send/image, GramRift uses /send/media (no caption). Live compatibility must be tested.
 

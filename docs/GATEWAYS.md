@@ -75,3 +75,7 @@ Implement App\\Services\\Gateways\\GatewayAdapter with normalize() and sendText(
 ## Operations and limitations
 
 /admin lists configured connections and delivery state counts, not live connection health or credentials. chichi:status groups by gateway. This version handles inbound text and outbound text replies, plus optional validated GOWA image/PDF input. The operations dashboard supports gateway overrides, held-message human takeover and manual replies through the originating gateway. Recommendation photos and optional generic image/PDF input are implemented. Compatible generic social gateways can ingest comments and publish approved text or replies. Native GramRift inbound attachment retrieval, audio/video and direct social publication adapters remain unsupported. See [media and social operations](SOCIAL.md). No native API adapter for other platforms is claimed. Real gateway sessions, identifier compatibility and LLM outputs must be verified in staging; the automated tests use synthetic payloads and mocked HTTP.
+
+## Capability registry
+
+See [CAPABILITIES.md](CAPABILITIES.md) for adapter-specific support, required flags and the distinction between configured support and verified live delivery. Run `php artisan chichi:capabilities CONNECTION_ID` and inspect `/admin/gateways`. GramRift photo delivery requires an additional explicit `allow_experimental_media: true` opt-in; text delivery is unchanged.

@@ -66,10 +66,12 @@ Message text, replies and buffered text are encrypted at rest with APP_KEY. Iden
 | External catalog and visual search | bounded HTTP/SQL sync, incremental Voyage/Qdrant text/image indexing and current publication checks |
 | Generic checkout, booking and quotation | explicit delivered-review confirmation; local staff queue or HTTP request adapter; external confirmation requires a reference |
 | Payment, inventory allocation, calendar availability and actual fulfillment | business-specific; not built in |
-| Photo delivery | GOWA, GramRift and generic media adapter; separate queued sends with receipts and quoted SKU lookup |
+| Photo delivery | GOWA, experimental opt-in GramRift and compatible generic media adapter; separate queued sends with receipts and quoted SKU lookup |
 | Role-based permissions | admin plus restricted viewer, support, catalog and publisher accounts |
 | Text publishing and comment replies | compatible generic social gateway with signed events and explicit admin approval |
 | Inbound media | GOWA and compatible generic image/PDF reader; GramRift inbound, audio/video processing and media-rich publication not implemented |
 | Tenant-wide isolation | separate Docker Compose projects per business; no shared-database SaaS or central tenant control plane |
 
 Domain-specific pricing, fixed external schemas, sector-specific education packs and write procedures are intentionally excluded. Reimplement the underlying universal capabilities through typed domain adapters rather than hardcoding sector rules. This matrix describes shipped code, not marketing promises.
+
+The GatewayCapabilities registry classifies adapter contracts separately from activation and external verification; see [CAPABILITIES.md](CAPABILITIES.md). AI receives a scoped capability list, and image similarity arguments are exposed only when an actual readable image is available. Worker and social-action boundaries enforce effective capabilities independently of model output.

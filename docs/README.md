@@ -25,3 +25,5 @@ This is the canonical developer and operator documentation. Start with Installat
 | [Media and social operations](SOCIAL.md) | Recommendation photos, generic media API, signed comments, publishing and approval |
 | [Conversation memory](MEMORY.md) | Persistent preferences, extractive summaries, expiry and clearing |
 | [Tenant deployment and permissions](TENANTS.md) | Isolated Compose projects and restricted operator roles |
+
+[Gateway capability registry and compatibility matrix](CAPABILITIES.md): contract classification, activation flags, inspection, and live verification boundaries.

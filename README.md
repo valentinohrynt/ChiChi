@@ -44,7 +44,7 @@ On Windows PowerShell use `Copy-Item .env.example .env` instead of `cp` if neces
 
 Configure the business name, AI provider and corresponding API key/model, gateway connections, signing secrets (32+ characters), credentials and allowed sender IDs in the environment. See [Gateway setup and adapter contract](docs/GATEWAYS.md). Sample catalog records are deliberately unpublished. Review and replace them before setting published to true and importing again. Keep `CHICHI_ENABLED=false` until testing is complete.
 
-Copy examples/gateways.example.json into storage/app/private/gateways.json, replace placeholders and set CHICHI_GATEWAYS_FILE=storage/app/private/gateways.json. Run chichi:gateways, chichi:webhook-test CONNECTION_ID and chichi:probe-ai before enabling the bot.
+Copy examples/gateways.example.json into storage/app/private/gateways.json, replace placeholders and set CHICHI_GATEWAYS_FILE=storage/app/private/gateways.json. Run chichi:gateways, chichi:capabilities, chichi:webhook-test CONNECTION_ID and chichi:probe-ai before enabling the bot.
 
 Run a separate worker:
 
@@ -73,7 +73,7 @@ A send interrupted after entering sending state may have reached the external ch
 
 ## Extended operations
 
-- Optional catalog recommendation photos with durable per-attachment receipts through GOWA, GramRift and compatible generic media gateways.
+- Optional catalog recommendation photos with durable per-attachment receipts through GOWA, experimental opt-in GramRift and compatible generic media gateways. See the [gateway capability matrix](docs/CAPABILITIES.md).
 - Optional scoped, encrypted preferences and rolling extractive memory.
 - Signed comment inbox, text publication and comment-reply drafts with explicit administrator approval through a compatible social API gateway.
 - Restricted operator roles and a Docker Compose deployment profile for separate business instances, with isolated application keys, databases, queues and storage.

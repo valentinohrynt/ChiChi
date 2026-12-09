@@ -93,3 +93,5 @@ Scheduled recovery considers ready rows older than five minutes only. It never r
 ## Release verification
 
 CI runs PHP lint and tests with SQLite/mocked providers. Before production, perform real staging checks on the intended database, one sandbox device per gateway, actual LLM model, webhook retries, account isolation, unknown send outcomes, media limits, customer context, access policy, backup and rollback. Passing CI alone is not production certification.
+
+Inspect configured gateway capabilities with `php artisan chichi:capabilities` (optionally add a connection ID). The output is a local contract/configuration report, not a live health check. See [CAPABILITIES.md](CAPABILITIES.md).

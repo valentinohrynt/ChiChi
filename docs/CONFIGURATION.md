@@ -89,4 +89,6 @@ See [external catalog/vector configuration](CATALOG.md) and [business requests](
 
 ## Extended options
 
-CHICHI_RECOMMENDATION_PHOTOS=false and CHICHI_MEMORY_ENABLED=false are optional feature flags. Per-connection outbound_photos=true enables supported catalog photo delivery; generic gateways may also configure photo_send_path, media_download_path and social capabilities. See [SOCIAL.md](SOCIAL.md) and [MEMORY.md](MEMORY.md). Keep all optional features disabled until validated on a sandbox account.
+CHICHI_RECOMMENDATION_PHOTOS=false and CHICHI_MEMORY_ENABLED=false are optional feature flags. Per-connection outbound_photos=true enables supported catalog photo delivery, subject to the global flag and, for GramRift, allow_experimental_media=true; generic gateways may also configure photo_send_path, media_download_path and social capabilities. See [SOCIAL.md](SOCIAL.md) and [MEMORY.md](MEMORY.md). Keep all optional features disabled until validated on a sandbox account.
+
+See [CAPABILITIES.md](CAPABILITIES.md) for the effective capability registry. No arbitrary native capability overrides are accepted.
