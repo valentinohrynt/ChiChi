@@ -35,14 +35,14 @@ final class GatewayWebhookController
         if (array_intersect($aliases,$blocked)||(($s['allow_all']??config('chichi.allow_all'))!==true&&!array_intersect($aliases,$allowed))) return response()->json(['status'=>'ignored']);
         if (config('queue.default')!=='database'||(config('queue.connections.database.connection')&&config('queue.connections.database.connection')!==config('database.default'))||config('queue.connections.database.after_commit')) return response()->json(['error'=>'Database queue required'],503);
         $legacy=($s['legacy']??false)&&$gateway==='gowa';
-        $scope=hash('sha256',json_encode($legacy?[$m->device,$m->chat]:[$gateway,$m->account,$m->chat],JSON_THROW_ON_ERROR));
+        $scope=hash('sha256',json_encode($legacy?[$m->device,$m->chat]:[$gateway,$m->account,$m->chat,$m->sender],JSON_THROW_ON_ERROR));
         $key=hash('sha256',json_encode($legacy?[$m->account,$m->chat,$m->messageId]:[$gateway,$m->account,$m->chat,$m->messageId],JSON_THROW_ON_ERROR));
         if(ChatMessage::where('event_key',$key)->exists()) return response()->json(['status'=>'duplicate']);
         if(!RateLimiter::attempt('chichi:'.$scope,20,fn()=>true,60)) return response()->json(['error'=>'Rate limited'],429);
         try {
             DB::transaction(function() use($m,$key,$scope,$gateway,$registry,$s){
-                $row=ChatMessage::create(['event_key'=>$key,'scope'=>$scope,'gateway_id'=>$gateway,'account_id'=>$m->account,'route_fingerprint'=>$registry->fingerprint($s),'device'=>$m->device,'chat'=>$m->chat,'target'=>$m->target,'remote_id'=>$m->messageId,'question'=>$m->text,'status'=>'pending']);
-                ProcessMessage::dispatch($row->id)->onQueue('chatbot')->beforeCommit();
+                $row=ChatMessage::create(['event_key'=>$key,'scope'=>$scope,'gateway_id'=>$gateway,'account_id'=>$m->account,'route_fingerprint'=>$registry->fingerprint($s),'device'=>$m->device,'chat'=>$m->chat,'target'=>$m->target,'remote_id'=>$m->messageId,'question'=>$m->text,'sender_id'=>$m->sender,'quoted_id'=>$m->quotedId,'media_type'=>$m->mediaType,'status'=>'pending']);
+                ProcessMessage::dispatch($row->id)->onQueue('chatbot')->delay(now()->addSeconds($m->quotedId===null && $m->mediaType===null ? min(5,max(0,(int)config('chichi.debounce_seconds',2))) : 0))->beforeCommit();
             });
         } catch(UniqueConstraintViolationException $e){
             if(!ChatMessage::where('event_key',$key)->exists()) throw $e;

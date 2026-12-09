@@ -1,10 +1,10 @@
 # Multi-gateway integration
 
-ChiChi is an omnichannel operator, not a gateway itself. It processes a common signed inbound envelope and sends the response through the connection that received the message. One installation shares a business profile and knowledge catalog across its connections, but conversation histories are isolated by connection, external account and conversation. No cross-platform identity matching is attempted.
+ChiChi is an omnichannel operator, not a gateway itself. It processes a common signed inbound envelope and sends the response through the connection that received the message. One installation shares a business profile and knowledge catalog across its connections, but conversation histories are isolated by connection, external account, conversation and sender. No cross-platform identity matching is attempted.
 
 ## Configure connections
 
-Set CHICHI_GATEWAYS in .env to a single-line JSON object (single-quoted in dotenv). Each key is a stable connection ID. Configure a distinct secret and the actual account identifier for each connection. The account ID must match the signed device_id field, not the local profile name.
+Recommended: copy [examples/gateways.example.json](../examples/gateways.example.json) to storage/app/private/gateways.json and set CHICHI_GATEWAYS_FILE=storage/app/private/gateways.json in .env. Alternatively set CHICHI_GATEWAYS to a single-line JSON object (single-quoted in dotenv). See [GOWA setup](GOWA.md) and [GramRift setup](GRAMRIFT.md). Each key is a stable connection ID. Configure a distinct secret and the actual account identifier for each connection. The account ID must match the signed device_id field, not the local profile name.
 
 Example structure (replace every placeholder; enabled=false is intentional):
 
@@ -62,7 +62,7 @@ Content-Type: application/json. X-Hub-Signature-256 must equal sha256= followed 
 {"event":"message","device_id":"account-1","session_id":"device-1","payload":{"id":"message-1","chat_id":"chat-1","from":"customer-1","is_from_me":false,"body":"Hello"}}
 ```
 
-Preserve identifiers as strings. A generic gateway must normalize its input to this envelope itself or implement a native adapter. ChiChi verifies the signature, source account, sender policy, and idempotency before queueing. Synthetic webhook.test is acknowledged without triggering the AI. Outgoing, explicit group, history recovery and unsupported media events are ignored. Some gateways do not expose group metadata; use a sender allowlist and verify behavior in a sandbox before enabling open access. Non-message social events are not handled by the AI yet.
+Preserve identifiers as strings. A generic gateway must normalize its input to this envelope itself or implement a native adapter. ChiChi verifies the signature, source account, sender policy, and idempotency before queueing. Synthetic webhook.test is acknowledged without triggering the AI. Outgoing, explicit group, history recovery and unsupported media events are ignored; GOWA image/PDF input can be enabled per connection. Some gateways do not expose group metadata; use a sender allowlist and verify behavior in a sandbox before enabling open access. Non-message social events are not handled by the AI yet.
 
 The generic outbound contract is a JSON POST to a configured fixed send_path. Map chat/text/reply/account/device fields; optional reply/account/device are omitted if not configured. A confirmed response must have HTTP 200 and a nonempty string identifier at id_path, plus an optional exact status field/value. Example: {"status":"sent","result":{"id":"outbound-1"}}. Do not map an asynchronous acknowledgement ID as a delivery confirmation.
 
@@ -74,4 +74,4 @@ Implement App\\Services\\Gateways\\GatewayAdapter with normalize() and sendText(
 
 ## Operations and limitations
 
-/admin lists configured connections and delivery state counts, not live connection health or credentials. chichi:status groups by gateway. This version handles inbound text and outbound text replies. Media, comments, posting, unified manual inbox and human takeover are future capabilities. No native API adapter for other platforms is claimed. Real gateway sessions, identifier compatibility and LLM outputs must be verified in staging; the automated tests use synthetic payloads and mocked HTTP.
+/admin lists configured connections and delivery state counts, not live connection health or credentials. chichi:status groups by gateway. This version handles inbound text and outbound text replies, plus optional validated GOWA image/PDF input. Media delivery, GramRift media input, comments, posting, unified manual inbox and human takeover are future capabilities. No native API adapter for other platforms is claimed. Real gateway sessions, identifier compatibility and LLM outputs must be verified in staging; the automated tests use synthetic payloads and mocked HTTP.

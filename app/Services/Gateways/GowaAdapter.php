@@ -7,13 +7,43 @@ final class GowaAdapter extends EnvelopeAdapter
 {
     public function normalize(array $event,array $s): ?InboundMessage
     {
-        if (!($p=$this->envelope($event))) return null;
+        if (!($p=$this->envelope($event,($s['inbound_media']??false)===true))) return null;
         $jid=$p['chat_id'];
         if (!preg_match('/\A[0-9]+@(s\.whatsapp\.net|lid)\z/D',$jid)||$p['from']!==$jid) return null;
         $account=$event['device_id'];
         $device=$this->identifier($s['device']??($event['session_id']??$account),'session_id');
-        return new InboundMessage($account,$device,$jid,$jid,$p['from'],$p['id'],trim($p['body']));
+        return new InboundMessage($account,$device,$jid,$jid,$p['from'],$p['id'],trim($p['body']), $this->quoteId($p),!empty($p['image'])?'image':(!empty($p['document'])?'document':null));
     }
+    public function media(ChatMessage $m,array $s): ?array
+    {
+        if (($s['inbound_media']??false)!==true || !in_array($m->media_type,['image','document'],true)) return null;
+        $request=fn()=>$this->request($s)->withHeaders(['X-Device-Id'=>$m->device]);
+        $metadata=$request()->get($this->endpoint($s,'/message/'.rawurlencode($m->remote_id).'/download'),['phone'=>$m->chat]);
+        if (!$metadata->successful()||$metadata->json('code')!=='SUCCESS') return null;
+        $url=$metadata->json('results.file_url');
+        $path=is_string($url)?parse_url($url,PHP_URL_PATH):null;
+        $decoded=is_string($path)?rawurldecode($path):'';
+        if (!str_starts_with($decoded,'/statics/media/')||str_contains($decoded,'\\')||preg_match('~(?:^|/)\.\.?(/|$)~',$decoded)||preg_match('/[\x00-\x20?#]/',$decoded)) return null;
+        $limit=5*1024*1024;
+        if ((int)$metadata->json('results.file_size')>$limit) return null;
+        $tmp=tempnam(sys_get_temp_dir(),'chichi-media-');
+        if($tmp===false)return null;
+        try{
+            $response=$request()->withOptions(\App\Services\Chatbot\MediaDownloadLimits::options($tmp,$limit))->get($this->endpoint($s,$path));
+            $size=filesize($tmp);
+            if(!$response->successful()||$size===false||$size<1||$size>$limit)return null;
+            $bytes=file_get_contents($tmp);
+            if(!is_string($bytes))return null;
+            $mime=(new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes);
+            if($m->media_type==='image'){
+                $img=@getimagesizefromstring($bytes);
+                if(!$img||$img[0]*$img[1]>25000000||$mime!==($img['mime']??null)||!in_array($mime,['image/jpeg','image/png','image/webp'],true))return null;
+            }elseif($mime!=='application/pdf'||!str_starts_with($bytes,'%PDF-'))return null;
+            $data='data:'.$mime.';base64,'.base64_encode($bytes);
+            return $mime==='application/pdf'?['type'=>'input_file','filename'=>'customer-document.pdf','file_data'=>$data]:['type'=>'input_image','image_url'=>$data];
+        }catch(\Throwable $e){return null;}finally{@unlink($tmp);}
+    }
+
     public function sendText(ChatMessage $m,array $s): string
     {
         $response=$this->request($s)->withHeaders(['X-Device-Id'=>$m->device])->post($this->endpoint($s,'/send/message'),[

@@ -11,5 +11,7 @@ final readonly class InboundMessage
         public string $sender,
         public string $messageId,
         public string $text,
+        public ?string $quotedId = null,
+        public ?string $mediaType = null,
     ) {}
 }

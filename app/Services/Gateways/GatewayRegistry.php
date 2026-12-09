@@ -15,7 +15,7 @@ final class GatewayRegistry
         }
         if (!array_key_exists('gowa',$connections) && config('chatbot.gowa.webhook_secret')) {
             $g=config('chatbot.gowa');
-            $connections['gowa']=['type'=>'gowa','channel'=>'whatsapp','enabled'=>true,'url'=>$g['url'],'secret'=>$g['webhook_secret'],'auth'=>$g['username']!==''?'basic':'none','username'=>$g['username'],'password'=>$g['password'],'legacy'=>true];
+            $connections['gowa']=['type'=>'gowa','channel'=>'whatsapp','enabled'=>true,'url'=>$g['url'],'secret'=>$g['webhook_secret'],'auth'=>$g['username']!==''?'basic':'none','username'=>$g['username'],'password'=>$g['password'],'legacy'=>true,'inbound_media'=>false];
             if ($g['device_id']!=='') $connections['gowa']['device']=$g['device_id'];
         }
         return $connections;

@@ -1,0 +1,63 @@
+# Architecture and capability matrix
+
+[Documentation index](README.md)
+
+```mermaid
+flowchart TD
+  G[GOWA / GramRift / Generic] --> W[Connection-specific signed webhook]
+  W --> V[Signature, account, sender policy, normalizer]
+  V --> I[Durable inbox and database queue]
+  I --> L[Scoped lock and bounded conversation context]
+  L --> A[AI-native conversation agent]
+  A --> M[Provider adapter]
+  M --> A
+  A --> T[Validated tools]
+  T --> C[(Published catalog and knowledge)]
+  A --> R[Verified result selection / prepared reply]
+  R --> D[Originating gateway adapter]
+  D --> G
+```
+
+## Directory map
+
+| Path | Responsibility |
+| --- | --- |
+| routes/api.php | dynamic connection webhook route |
+| app/Http/Controllers/GatewayWebhookController.php | signature, receiver, dedupe, access, queue |
+| app/Services/Gateways | adapter interface, transport normalization, registry, delivery |
+| app/Jobs/ProcessMessage.php | scoped locks, generation, durable delivery state |
+| app/Services/Commerce/ConversationContext.php | recent delivered turns, bounded debounce, quote lookup |
+| app/Services/Commerce/ConversationAgent.php | native function-call loop, contract validation, result selection |
+| app/Services/Commerce/*Provider.php | provider-specific transport and native replay |
+| app/Services/Commerce/BusinessCatalog.php | fixed read-only published queries and rendering |
+| database/migrations | application database schema |
+| config | environment-backed settings |
+| routes/console.php | import, diagnostics, recovery and probe commands |
+| resources/views/admin.blade.php | minimal operations dashboard |
+| tests/Feature | mocked gateway, agent, routing and application tests |
+
+## Data and boundaries
+
+Incoming requests are authenticated before processing. A connection pins source account and outbound credentials. Message identity is deduplicated within its gateway/account/chat; current non-legacy history includes sender identity. A conversation lock serializes turns. Text bursts up to six messages within a configurable 0–5-second window are combined if eligible and within 2,000 characters; original rows remain with merged links. Quotes and media are excluded. Only sent turns inside the configured session window enter prompt history; explicit scoped quoted references may reach older sent turns. Missing quotes are represented as unresolved. No global history summary is injected into a new conversation.
+
+A model proposes a single typed tool; the backend rejects unknown tools and invalid arguments, executes only bounded published queries, and sends verified results selected by ID. If no valid final selection is reached, fail rather than automatically choosing unrelated business results. General replies remain model-generated. Current behavior uses prompt instructions for some semantic safeguards; mocked tests do not establish real model accuracy. No arbitrary SQL or generic write tool exists.
+
+Message text, replies and buffered text are encrypted at rest with APP_KEY. Identifiers and operational states are stored as metadata; restrict DB access. No automatic cross-platform identity joining. The external provider receives permitted conversation context and optional validated media. Keep secrets out of logs. One installation is one business security boundary, not multi-tenant SaaS.
+
+## Feature coverage and deliberate exclusions
+
+| Capability | State |
+| --- | --- |
+| AI-native tool selection / OpenAI, Gemini, OpenRouter | implemented, live model evaluation required |
+| Welcome, category overview, keyword and structured price/stock search, exact SKU comparison and FAQ | implemented for generic published data |
+| Context, scoped quotes, debounce | implemented; no persistent typed preference state or full long-term summary |
+| Database queue, dedupe, locks, prepared-response recovery and unknown-outcome handling | implemented |
+| Multi-gateway text delivery | GOWA, GramRift, compatible generic adapter |
+| Incoming image/PDF | opt-in GOWA only; live compatibility required |
+| Provider model/key editing, full conversation inbox, data CRUD GUI, manual handoff | not equivalent to a full operational admin suite yet |
+| Visual catalog indexing, Qdrant, vector search, photo delivery, catalog sync | not implemented |
+| Generic checkout, reservation, quotation, payment, fulfillment adapters | not implemented |
+| Cross-platform posting, comments, audio/video, media sends | not implemented |
+| Tenant-wide isolation | one business per installation, multiple account connections |
+
+Domain-specific pricing, fixed external schemas, sector-specific education packs and write procedures are intentionally excluded. Reimplement the underlying universal capabilities through typed domain adapters rather than hardcoding sector rules. This matrix describes shipped code, not marketing promises.

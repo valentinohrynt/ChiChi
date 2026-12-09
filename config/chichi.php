@@ -2,6 +2,10 @@
 $csv = fn ($key) => array_values(array_filter(array_map('trim', explode(',', (string) env($key,'')))));
 return [
     'enabled'=>env('CHICHI_ENABLED',false),
+    'session_minutes'=>env('CHICHI_SESSION_MINUTES',30),
+    'history_turns'=>env('CHICHI_HISTORY_TURNS',10),
+    'debounce_seconds'=>env('CHICHI_DEBOUNCE_SECONDS',2),
+    'recover_ready'=>env('CHICHI_RECOVER_READY',true),
     'allow_all'=>env('CHICHI_ALLOW_ALL_SENDERS',false),
     'allowed'=>$csv('CHICHI_ALLOWED_SENDERS'),
     'blocked'=>$csv('CHICHI_BLOCKED_SENDERS'),

@@ -9,20 +9,29 @@ use Illuminate\Validation\ValidationException;
 
 abstract class EnvelopeAdapter implements GatewayAdapter
 {
-    protected function envelope(array $event): ?array
+    protected function envelope(array $event,bool $allowMedia=false): ?array
     {
         if (($event['event']??null)!=='message') return null;
         $p=$event['payload']??null;
         if (!is_array($p) || ($p['is_from_me']??null)!==false) return null;
         if (($p['recovered']??false)!==false || ($p['source']??null)==='history_recovery' || ($p['is_group']??false)!==false) return null;
         foreach (['image','document','audio','video','interactive_reply','selection','attachments'] as $key) {
-            if (!empty($p[$key])) return null;
+            if (!empty($p[$key]) && !($allowMedia && in_array($key,['image','document'],true))) return null;
         }
-        if (!is_string($p['body']??null) || trim($p['body'])==='') return null;
+        if (!is_string($p['body']??null) || trim($p['body'])==='') {
+            if (!$allowMedia || (empty($p['image']) && empty($p['document']))) return null;
+            $p['body']='[Customer sent an attachment without a caption]';
+        }
         foreach (['id','chat_id','from'] as $key) $this->identifier($p[$key]??null,$key);
         $this->identifier($event['device_id']??null,'device_id');
         if (mb_strlen($p['body'])>2000) throw ValidationException::withMessages(['body'=>'Message too long.']);
         return $p;
+    }
+
+    protected function quoteId(array $p): ?string
+    {
+        $id=$p['replied_to_id']??$p['reply_to_message_id']??null;
+        return is_string($id)&&preg_match('/\A[!-~]{1,191}\z/D',$id)?$id:null;
     }
 
     protected function identifier(mixed $id,string $key): string

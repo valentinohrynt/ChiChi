@@ -12,7 +12,7 @@ final class GramRiftAdapter extends EnvelopeAdapter
         $target=$this->identifier($p['thread_id']??$p['chat_id'],'thread_id');
         if (!preg_match('/\A[0-9]{1,191}\z/D',$target)) return null;
         // session_id is always "default" on normal GramRift events, not a profile ID.
-        return new InboundMessage($event['device_id'],$s['profile']??'default',$p['chat_id'],$target,$p['from'],$p['id'],trim($p['body']));
+        return new InboundMessage($event['device_id'],$s['profile']??'default',$p['chat_id'],$target,$p['from'],$p['id'],trim($p['body']), $this->quoteId($p));
     }
     public function sendText(ChatMessage $m,array $s): string
     {

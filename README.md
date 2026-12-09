@@ -6,14 +6,19 @@ ChiChi is a self-hosted business assistant that connects customer conversations 
 
 > Status: early development. Text-based customer service and read-only discovery are implemented; production deployment and external integrations require testing.
 
+## Documentation
+
+**[Complete developer documentation](docs/README.md)** — [Installation](docs/INSTALLATION.md) · [Configuration](docs/CONFIGURATION.md) · [GOWA](docs/GOWA.md) · [GramRift](docs/GRAMRIFT.md) · [Custom gateways](docs/GATEWAYS.md) · [Business data](docs/BUSINESS.md) · [Architecture](docs/ARCHITECTURE.md) · [Operations](docs/OPERATIONS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md).
+
 ## Capabilities
 
-- Industry-neutral product and service catalog, including optional price, stock and descriptions.
+- Industry-neutral product and service catalog, including typed price/stock filters, exact SKU comparisons and category discovery.
 - Business profile and published FAQs or policies.
 - AI-native tool calling with bounded execution and validated arguments.
 - OpenAI, Google Gemini and OpenRouter provider adapters; configure a compatible tool-calling model.
 - Multi-gateway webhook engine with GOWA (WhatsApp), GramRift (Instagram), and a configurable generic gateway adapter; HMAC validation, account pinning, sender permissions and duplicate detection.
-- Database queue, encrypted conversation text, scoped recent history and conservative delivery handling.
+- Database queue, encrypted conversation text, scoped recent history, quoted references, text debounce and conservative prepared-reply recovery.
+- Optional incoming image and PDF analysis through GOWA.
 - Minimal authenticated operations dashboard and JSON import CLI.
 
 ## Quick start
@@ -36,11 +41,15 @@ On Windows PowerShell use `Copy-Item .env.example .env` instead of `cp` if neces
 
 Configure the business name, AI provider and corresponding API key/model, gateway connections, signing secrets (32+ characters), credentials and allowed sender IDs in the environment. See [Gateway setup and adapter contract](docs/GATEWAYS.md). Sample catalog records are deliberately unpublished. Review and replace them before setting published to true and importing again. Keep `CHICHI_ENABLED=false` until testing is complete.
 
+Copy examples/gateways.example.json into storage/app/private/gateways.json, replace placeholders and set CHICHI_GATEWAYS_FILE=storage/app/private/gateways.json. Run chichi:gateways, chichi:webhook-test CONNECTION_ID and chichi:probe-ai before enabling the bot.
+
 Run a separate worker:
 
 ```bash
 php artisan queue:work database --queue=chatbot --timeout=150 --tries=10
 ```
+
+In another terminal run `php artisan schedule:work` for ready-reply recovery.
 
 Use a shared database cache and a database queue with retry_after greater than the worker timeout (300 seconds recommended). Configure each gateway to send signed message webhooks to `POST /api/webhooks/{connection-id}` with the `X-Hub-Signature-256` header. Legacy `/api/webhooks/gowa` remains supported. Set `CHICHI_ENABLED=true` for a sandbox number; restart workers after configuration changes. Do not expose the dashboard without HTTPS or a private network. Set admin username and a password of at least 16 characters to enable `/admin`.
 
@@ -62,7 +71,7 @@ A send interrupted after entering sending state may have reached the external ch
 ## Roadmap
 
 - Business configuration and catalog/knowledge management UI, conversation inbox and provider controls.
-- Generic catalog adapters (ERP/POS/API/CSV), semantic retrieval, image/PDF support and vector search.
+- Generic catalog adapters (ERP/POS/API/CSV), semantic retrieval, additional gateway media support and vector search.
 - Quote, checkout, booking and handoff workflows with explicit customer consent and idempotent business adapters.
 - Additional native adapters, media, human takeover, publishing/comment workflows and tenant isolation; current deployment is one business per installation with multiple gateway connections.
 - Live-provider and gateway integration tests, recovery tooling and production deployment hardening.

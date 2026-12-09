@@ -8,7 +8,7 @@ final class GenericWebhookAdapter extends EnvelopeAdapter
     public function normalize(array $event,array $s): ?InboundMessage
     {
         if (!($p=$this->envelope($event))) return null;
-        return new InboundMessage($event['device_id'],$this->identifier($event['session_id']??$event['device_id'],'session_id'),$p['chat_id'],$p['chat_id'],$p['from'],$p['id'],trim($p['body']));
+        return new InboundMessage($event['device_id'],$this->identifier($event['session_id']??$event['device_id'],'session_id'),$p['chat_id'],$p['chat_id'],$p['from'],$p['id'],trim($p['body']), $this->quoteId($p));
     }
     public function sendText(ChatMessage $m,array $s): string
     {

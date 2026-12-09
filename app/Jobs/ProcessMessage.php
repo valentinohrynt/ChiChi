@@ -2,7 +2,7 @@
 namespace App\Jobs;
 
 use App\Models\ChatMessage;
-use App\Services\Commerce\ConversationAgent;
+use App\Services\Commerce\{ConversationAgent,ConversationContext};
 use App\Services\Gateways\{GatewayRegistry,GatewayDeliveryException};
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -37,8 +37,16 @@ class ProcessMessage implements ShouldQueue
                 $message->update(['status'=>'gateway_unavailable']);return;
             }
             if($message->status==='pending'){
-                $history=ChatMessage::where('scope',$message->scope)->where('id','<',$message->id)->where('status','sent')->where('created_at','>=',now()->subHours(2))->latest('id')->limit(10)->get()->reverse()->values()->map(fn($m)=>['customer'=>$m->question,'assistant'=>$m->answer])->all();
-                try {$answer=$agent->run($message->question,$history);} catch(Throwable $e) {
+                $context=app(ConversationContext::class);
+                $context->collect($message);
+                $history=$context->history($message);
+                try {
+                    $adapter=$gateways->adapter($settings);
+                    $media=$message->media_type!==null && $adapter instanceof \App\Services\Gateways\GowaAdapter ? $adapter->media($message,$settings) : null;
+                    $answer=$message->media_type!==null && $media===null
+                        ? 'Maaf, lampiran tidak dapat dibaca. Silakan kirim keterangan teks. / Sorry, the attachment could not be read. Please send a text description.'
+                        : $agent->run($message->buffered_question??$message->question,$history,$context->quoted($message),$media);
+                } catch(Throwable $e) {
                     Log::warning('ChiChi generation failed',['message_id'=>$message->id,'exception'=>get_class($e)]);
                     if($this->attempts()<3){$this->release(15);return;}
                     $answer='Maaf, layanan sedang mengalami kendala. Silakan coba lagi nanti. / Sorry, the service is temporarily unavailable.';

@@ -1,0 +1,17 @@
+# ChiChi documentation
+
+This is the canonical developer and operator documentation. Start with Installation, then configure a model and one gateway. The system is self-hosted; no hosted ChiChi service or external account is created automatically.
+
+| Guide | Contents |
+| --- | --- |
+| [Installation](INSTALLATION.md) | Prerequisites, Windows/Linux, database, workers, upgrade |
+| [Configuration](CONFIGURATION.md) | Environment variables, private gateway files, provider test |
+| [GOWA / WhatsApp](GOWA.md) | Account discovery, signed per-device webhooks, text and media |
+| [GramRift / Instagram](GRAMRIFT.md) | Profiles, account IDs, scoped keys, signed webhooks |
+| [Gateway contract](GATEWAYS.md) | Multiple connections, custom adapters and payload examples |
+| [Business data](BUSINESS.md) | Catalog, services, FAQ, structured search and limits |
+| [Architecture](ARCHITECTURE.md) | Internals, isolation, tool calling and capability matrix |
+| [Deployment and operations](OPERATIONS.md) | Production process, security, backups, recovery |
+| [Troubleshooting](TROUBLESHOOTING.md) | Diagnose each layer, status codes, test checklist |
+
+[Return to project README](../README.md)
