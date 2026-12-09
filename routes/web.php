@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/',fn()=>view('welcome'));
+Route::get('/docs/{page?}',[\App\Http\Controllers\DocumentationController::class,'show'])->where('page','[A-Z]+\\.md');
 Route::middleware([AdminAccess::class,'throttle:20,1'])->group(function(){
     Route::get('/admin',function(){
         $v=RuntimeConfiguration::publicView()['values'];

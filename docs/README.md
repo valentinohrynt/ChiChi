@@ -29,3 +29,5 @@ This is the canonical developer and operator documentation. Start with Installat
 [Gateway capability registry and compatibility matrix](CAPABILITIES.md): contract classification, activation flags, inspection, and live verification boundaries.
 
 [Workspace operations](WORKSPACE.md): inbox, media transcription, receipts, operator actions, AI summary, retention and analytics.
+
+When running ChiChi, visit `/docs` for the same Markdown guides in a responsive browser interface. Release changes are tracked in [CHANGELOG.md](../CHANGELOG.md). A version tag can create a draft GitHub release; it is not automatically published.

@@ -46,15 +46,17 @@ class ProcessMessage implements ShouldQueue
                 $history=$context->history($message);
                 try {
                     $adapter=$gateways->adapter($settings);
-                    $media=$message->media_type==='audio'&&$message->transcript!==null ? ['type'=>'transcript','text'=>$message->transcript] : ($message->media_type!==null && GatewayCapabilities::allows($settings,match($message->media_type){'image'=>'receive_image','audio'=>'receive_audio',default=>'receive_pdf'}) && $adapter instanceof \App\Services\Gateways\InboundMediaReader ? $adapter->media($message,$settings) : null);
+                    $media=$message->media_type==='audio'&&$message->transcript!==null&&GatewayCapabilities::allows($settings,'receive_audio') ? ['type'=>'transcript','text'=>$message->transcript] : ($message->media_type!==null && GatewayCapabilities::allows($settings,match($message->media_type){'image'=>'receive_image','audio'=>'receive_audio',default=>'receive_pdf'}) && $adapter instanceof \App\Services\Gateways\InboundMediaReader ? $adapter->media($message,$settings) : null);
                     $question=$message->buffered_question??$message->question;
+                    $transcribed=false;
                     if(($media['type']??null)==='transcript'){
+                        $transcribed=true;
                         $message->update(['transcript'=>$media['text']]);
                         $question.="\n[Transcribed customer voice note: ".$media['text']."]";
                         $media=null;
                     }
                     $command=$message->media_type===null?BusinessRequests::command($message->question):null;
-                    $answer=$command!==null ? app(BusinessRequests::class)->apply($message,$command) : ($message->media_type!==null && $media===null && !($message->media_type==='audio'&&$message->transcript!==null)
+                    $answer=$command!==null ? app(BusinessRequests::class)->apply($message,$command) : ($message->media_type!==null && $media===null && !$transcribed
                         ? 'Maaf, lampiran tidak dapat dibaca. Silakan kirim keterangan teks. / Sorry, the attachment could not be read. Please send a text description.'
                         : $agent->run($question,$history,$context->quoted($message),$media,$message));
                 } catch(Throwable $e) {

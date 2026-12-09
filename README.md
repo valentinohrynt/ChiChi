@@ -8,6 +8,8 @@ ChiChi is a self-hosted business assistant that connects customer conversations 
 
 ## Documentation
 
+The running application serves a searchable developer documentation workspace at `/docs`, rendered from the same canonical Markdown files below. No duplicate content or frontend build is required.
+
 **[Complete developer documentation](docs/README.md)** — [Installation](docs/INSTALLATION.md) · [Configuration](docs/CONFIGURATION.md) · [GOWA](docs/GOWA.md) · [GramRift](docs/GRAMRIFT.md) · [Custom gateways](docs/GATEWAYS.md) · [Business data](docs/BUSINESS.md) · [External catalog & vectors](docs/CATALOG.md) · [Checkout & booking](docs/REQUESTS.md) · [Architecture](docs/ARCHITECTURE.md) · [Operations](docs/OPERATIONS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md).
 
 ## Capabilities
@@ -18,7 +20,7 @@ ChiChi is a self-hosted business assistant that connects customer conversations 
 - OpenAI, Google Gemini and OpenRouter provider adapters; configure a compatible tool-calling model.
 - Multi-gateway webhook engine with GOWA (WhatsApp), GramRift (Instagram), and a configurable generic gateway adapter; HMAC validation, account pinning, sender permissions and duplicate detection.
 - Database queue, encrypted conversation text, scoped recent history, quoted references, text debounce and conservative prepared-reply recovery.
-- Optional incoming image and PDF analysis through GOWA.
+- Optional incoming image/PDF analysis through GOWA and experimental image/audio input through GramRift schema v2, plus opt-in voice transcription.
 - Authenticated operations dashboard: encrypted AI/business and gateway configuration, catalog and knowledge editing, conversation takeover/manual replies, request review, sync and index metrics.
 - Optional external catalog sync from bounded HTTP feeds or SELECT-only database views.
 - Optional versioned Voyage multimodal embeddings and Qdrant visual/semantic retrieval.

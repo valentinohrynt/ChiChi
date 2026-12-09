@@ -16,7 +16,7 @@ final class ConversationRetention
                     ||(clone $q)->whereIn('photo_status',['sending','unknown'])->exists()
                     ||DB::table('business_requests')->where('scope',$scope)->whereIn('status',['draft','processing','unknown','received'])->exists())return 0;
                 if($before!==null&&(clone $q)->where('created_at','>=',$before)->exists())return 0;
-                $max=(clone $q)->max('id');if(!$max)return 0;
+                $max=(clone $q)->max('id');if(!$max||(clone $q)->where('id','<=',$max)->count()>5000)return 0;
                 $count=0;
                 // Preserve deduplication keys, scope hash and record IDs. Never replay erased webhooks.
                 $q->where('id','<=',$max)->chunkById(100,function($rows)use(&$count){
