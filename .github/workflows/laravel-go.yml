@@ -44,3 +44,25 @@ jobs:
           done
           curl -fsS http://127.0.0.1:8081/api/version | grep laravel-go
           curl -fsS http://127.0.0.1:8081/ | grep ChiChi
+          ./chichi schedule:list
+          ./chichi chichi:import --file ../examples/business.json
+      - name: Embedded asset smoke test
+        run: |
+          target=$(mktemp -d)
+          cp chichi "$target/"
+          cd "$target"
+          ./chichi init
+          test -s public/build/manifest.json
+          test -s public/brand/chichi-icon.svg
+          test -s .env
+
+      - name: Build portable targets
+        run: |
+          mkdir -p dist
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o dist/chichi-windows-amd64.exe .
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o dist/chichi-linux-amd64 .
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -o dist/chichi-darwin-arm64 .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chichi-go-preview
+          path: go-app/dist/

@@ -1,0 +1,9 @@
+.env
+node_modules
+public/build
+public/hot
+storage
+chichi
+chichi.exe
+*.chichi-transfer
+*.transfer-key
