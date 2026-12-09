@@ -13,5 +13,6 @@ final readonly class InboundMessage
         public string $text,
         public ?string $quotedId = null,
         public ?string $mediaType = null,
+        public ?string $attachmentId = null,
     ) {}
 }

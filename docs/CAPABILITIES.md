@@ -22,16 +22,19 @@ The registry also exposes a separate enabled flag. Enabled means the connection 
 |---|---|---|---|
 | Receive/send text | native | native | adapter |
 | Quoted reply | native | experimental (known mid.* for outbound quote) | adapter if reply field mapped |
-| Receive image/PDF | native, inbound_media | unsupported | adapter, inbound_media + media_download_path |
+| Receive image | native, inbound_media | experimental, schema v2 + opt-in | adapter, inbound_media + media_download_path |
+| Receive PDF | native, inbound_media | unsupported | adapter, inbound_media + media_download_path |
+| Receive audio/transcribe | native download + separate transcription | experimental schema v2 download + separate transcription | unsupported |
 | Send catalog image | native | experimental | adapter, photo_send_path |
-| Send video/audio | unsupported | upstream_only | unsupported |
-| Reaction/typing/read receipt | unsupported | upstream_only | unsupported |
+| Send video/audio | upstream_only | upstream_only | unsupported |
+| Operator reaction/typing/mark-read | native, operator_actions | upstream_only; scoped key denies | unsupported |
+| Observe read/delivery receipts | native, observe_receipts | experimental, observe_receipts; exact matching IDs only | unsupported |
 | Receive comment | unsupported | unsupported | adapter, social.comments |
 | Reply comment | unsupported | unsupported | adapter, social.reply_path |
 | Publish text | unsupported | unsupported | adapter, social.publish_path |
 | Publish Story/Reels | unsupported | unsupported | unsupported |
 
-GramRift's contract was reviewed against repository main at commit c710d46684bdd4461fe201f419cacfed3ac97aa5, including docs/API.md and cmd/gramrift/openapi.json. Its signed webhook uses chat_id derived from thread_fbid. Text sending uses thread_id when present, and media uses thread_fbid. Feed/Story/Reels publishing and comment operations are not exposed by the reviewed API. No arbitrary native feature override is supported.
+GramRift's contract was reviewed against repository main at commit c1980b3e7b75e9ad561ae609b3c10a90fb104205, including docs/API.md and cmd/gramrift/openapi.json. Its signed webhook uses chat_id derived from thread_fbid. Text sending uses thread_id when present, and media uses thread_fbid. Schema v2 provides account-scoped /media/{id} downloads. The scoped integration key allows GET media/messages and POST send/message or send/media, not reaction, typing or mark-read mutations. Feed/Story/Reels publishing and comment operations are not exposed by the reviewed API. No arbitrary native feature override is supported.
 
 ## Enable experimental GramRift photos
 
@@ -67,3 +70,5 @@ GatewayCapabilities::describe exposes contract and activation, and allows checks
 5. For social operations, deploy a compatible authorized adapter first; verify its own contract, scopes, idempotency and external confirmation.
 
 CI uses mocked HTTP and SQLite. This guide does not assert that a real Instagram account or media upload was tested.
+
+GOWA contract reviewed at upstream commit a85de9e05fd0828f54b0c86d2ca811ab0129f6e2 (docs/openapi.yaml and docs/webhook-payload.md). See [WORKSPACE.md](WORKSPACE.md) for the latest opt-ins. These are code/contract assessments, not live acceptance.

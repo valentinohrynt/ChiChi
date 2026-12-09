@@ -15,7 +15,10 @@
     ],
     "blocked": [],
     "inbound_media": false,
-    "outbound_photos": false
+    "outbound_photos": false,
+    "inbound_audio": false,
+    "observe_receipts": false,
+    "operator_actions": false
   },
   "ig-shop": {
     "type": "gramrift",
@@ -32,7 +35,10 @@
     ],
     "blocked": [],
     "outbound_photos": false,
-    "allow_experimental_media": false
+    "allow_experimental_media": false,
+    "inbound_audio": false,
+    "observe_receipts": false,
+    "inbound_media": false
   },
   "custom-support": {
     "type": "generic",

@@ -46,11 +46,17 @@ class ProcessMessage implements ShouldQueue
                 $history=$context->history($message);
                 try {
                     $adapter=$gateways->adapter($settings);
-                    $media=$message->media_type!==null && GatewayCapabilities::allows($settings,$message->media_type==='image'?'receive_image':'receive_pdf') && $adapter instanceof \App\Services\Gateways\InboundMediaReader ? $adapter->media($message,$settings) : null;
+                    $media=$message->media_type==='audio'&&$message->transcript!==null ? ['type'=>'transcript','text'=>$message->transcript] : ($message->media_type!==null && GatewayCapabilities::allows($settings,match($message->media_type){'image'=>'receive_image','audio'=>'receive_audio',default=>'receive_pdf'}) && $adapter instanceof \App\Services\Gateways\InboundMediaReader ? $adapter->media($message,$settings) : null);
+                    $question=$message->buffered_question??$message->question;
+                    if(($media['type']??null)==='transcript'){
+                        $message->update(['transcript'=>$media['text']]);
+                        $question.="\n[Transcribed customer voice note: ".$media['text']."]";
+                        $media=null;
+                    }
                     $command=$message->media_type===null?BusinessRequests::command($message->question):null;
-                    $answer=$command!==null ? app(BusinessRequests::class)->apply($message,$command) : ($message->media_type!==null && $media===null
+                    $answer=$command!==null ? app(BusinessRequests::class)->apply($message,$command) : ($message->media_type!==null && $media===null && !($message->media_type==='audio'&&$message->transcript!==null)
                         ? 'Maaf, lampiran tidak dapat dibaca. Silakan kirim keterangan teks. / Sorry, the attachment could not be read. Please send a text description.'
-                        : $agent->run($message->buffered_question??$message->question,$history,$context->quoted($message),$media,$message));
+                        : $agent->run($question,$history,$context->quoted($message),$media,$message));
                 } catch(Throwable $e) {
                     Log::warning('ChiChi generation failed',['message_id'=>$message->id,'exception'=>get_class($e)]);
                     if($this->attempts()<3){$this->release(15);return;}

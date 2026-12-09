@@ -21,10 +21,10 @@ final class GatewayConfiguration
     public function save(string $id,string $revision,array $data): void
     {
         if(!preg_match('/\A[a-z0-9][a-z0-9_-]{0,63}\z/D',$id))throw new RuntimeException('Invalid connection ID.');
-        $allowed=['type','channel','enabled','url','account','device','profile','secret','auth','username','password','token','allowed','blocked','allow_all','inbound_media','outbound_photos','allow_experimental_media','social','media_download_path','photo_send_path','send_path','id_path','status_path','status_value','fields'];
+        $allowed=['type','channel','enabled','url','account','device','profile','secret','auth','username','password','token','allowed','blocked','allow_all','inbound_media','inbound_audio','outbound_photos','allow_experimental_media','operator_actions','observe_receipts','social','media_download_path','photo_send_path','send_path','id_path','status_path','status_value','fields'];
         if(array_diff(array_keys($data),$allowed)||!is_bool($data['enabled']??null))throw new RuntimeException('Invalid gateway keys.');
         foreach(['allowed','blocked'] as $k)if(isset($data[$k])&&(!is_array($data[$k])||!array_is_list($data[$k])||count($data[$k])>1000||array_filter($data[$k],fn($v)=>!is_string($v)||strlen($v)>191)))throw new RuntimeException('Invalid sender list.');
-        foreach(['allow_all','inbound_media','outbound_photos','allow_experimental_media'] as $k)if(isset($data[$k])&&!is_bool($data[$k]))throw new RuntimeException('Invalid boolean.');
+        foreach(['allow_all','inbound_media','inbound_audio','outbound_photos','allow_experimental_media','operator_actions','observe_receipts'] as $k)if(isset($data[$k])&&!is_bool($data[$k]))throw new RuntimeException('Invalid boolean.');
         app(GatewayRegistry::class)->validate(array_replace($data,['enabled'=>true,'legacy'=>false]));
         DB::transaction(function()use($id,$revision,$data){
             $row=DB::table('gateway_overrides')->where('connection_id',$id)->lockForUpdate()->first();

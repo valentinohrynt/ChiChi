@@ -91,3 +91,7 @@ Outbound text uses POST /send/message with phone, message, reply_message_id and 
 ## Optional recommendation photo delivery
 
 Set CHICHI_RECOMMENDATION_PHOTOS=true and outbound_photos=true for the explicit connection. ChiChi sends approved catalog photos via multipart POST /send/image (image, phone, caption, reply_message_id, X-Device-Id). The text result is delivered first; each confirmed photo gets a separate recorded message ID. See [media and social operations](SOCIAL.md).
+
+## Voice notes and operator actions
+
+Set inbound_audio=true on an explicit connection and enable the separate transcription configuration. GOWA uses the existing message download endpoint for audio. Set operator_actions=true for manual mark-read, reaction and typing start/stop in the inbox. Set observe_receipts=true and subscribe to message.ack to observe exact matching remote IDs. See [WORKSPACE.md](WORKSPACE.md).

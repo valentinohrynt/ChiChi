@@ -27,3 +27,5 @@ This is the canonical developer and operator documentation. Start with Installat
 | [Tenant deployment and permissions](TENANTS.md) | Isolated Compose projects and restricted operator roles |
 
 [Gateway capability registry and compatibility matrix](CAPABILITIES.md): contract classification, activation flags, inspection, and live verification boundaries.
+
+[Workspace operations](WORKSPACE.md): inbox, media transcription, receipts, operator actions, AI summary, retention and analytics.

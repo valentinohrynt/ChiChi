@@ -9,17 +9,18 @@ use Illuminate\Validation\ValidationException;
 
 abstract class EnvelopeAdapter implements GatewayAdapter
 {
-    protected function envelope(array $event,bool $allowMedia=false): ?array
+    protected function envelope(array $event,bool $allowMedia=false,bool $allowAudio=false): ?array
     {
         if (($event['event']??null)!=='message') return null;
         $p=$event['payload']??null;
         if (!is_array($p) || ($p['is_from_me']??null)!==false) return null;
         if (($p['recovered']??false)!==false || ($p['source']??null)==='history_recovery' || ($p['is_group']??false)!==false) return null;
+        if(($p['view_once']??false)===true||($p['ephemeral']??false)===true)return null;
         foreach (['image','document','audio','video','interactive_reply','selection','attachments'] as $key) {
-            if (!empty($p[$key]) && !($allowMedia && in_array($key,['image','document'],true))) return null;
+            if (!empty($p[$key]) && !($allowMedia && in_array($key,['image','document'],true)) && !($allowAudio && $key==='audio')) return null;
         }
         if (!is_string($p['body']??null) || trim($p['body'])==='') {
-            if (!$allowMedia || (empty($p['image']) && empty($p['document']))) return null;
+            if (!(($allowMedia && (!empty($p['image'])||!empty($p['document'])))||($allowAudio&&!empty($p['audio'])))) return null;
             $p['body']='[Customer sent an attachment without a caption]';
         }
         foreach (['id','chat_id','from'] as $key) $this->identifier($p[$key]??null,$key);
@@ -30,7 +31,7 @@ abstract class EnvelopeAdapter implements GatewayAdapter
 
     protected function quoteId(array $p): ?string
     {
-        $id=$p['replied_to_id']??$p['reply_to_message_id']??null;
+        $id=$p['replied_to_id']??$p['reply_to_message_id']??($p['reply_to']['message_id']??$p['reply_to']['id']??null);
         return is_string($id)&&preg_match('/\A[!-~]{1,191}\z/D',$id)?$id:null;
     }
 

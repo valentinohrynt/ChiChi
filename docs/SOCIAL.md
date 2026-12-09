@@ -41,7 +41,7 @@ Use a distinct secret and scoped gateway credential. Paths are fixed operator-co
 
 ## Comments and publication
 
-The generic social capability is separate from direct messaging. Native GOWA and GramRift connections do not claim feed publication or comment support. Build or deploy a compliant platform adapter (such as a service using the appropriate authorized platform API) implementing the contract below. The existing gateway secret authenticates the envelope.
+The generic social capability is separate from direct messaging. Native GOWA and GramRift connections do not claim feed publication or comment support. GramRift schema v2 now supports opt-in incoming images/audio, and GOWA audio uses the native download endpoint; see [workspace operations](WORKSPACE.md). Build or deploy a compliant platform adapter (such as a service using the appropriate authorized platform API) implementing the contract below. The existing gateway secret authenticates the envelope.
 
 POST /api/webhooks/CONNECTION_ID with X-Hub-Signature-256 equal to sha256= plus HMAC-SHA256 over the exact raw body:
 

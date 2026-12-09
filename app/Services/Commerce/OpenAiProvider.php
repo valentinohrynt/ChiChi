@@ -37,6 +37,7 @@ final class OpenAiProvider implements ModelProvider
         } catch (ConnectionException $error) {
             throw new ChatbotException(ChatbotError::OpenAiTimeout, 'Commerce model connection timed out.', true, $error);
         }
+        UsageMetrics::record('openai',$model,$response->status(),(int)((hrtime(true)-$started)/1_000_000),$response->json('usage.input_tokens'),$response->json('usage.output_tokens'));
         Log::info('Commerce model call', [
             'provider' => 'openai', 'model' => $model, 'effort' => AgentLimits::effort(),
             'http_status' => $response->status(),

@@ -7,16 +7,16 @@ final class GowaAdapter extends EnvelopeAdapter implements PhotoSender, InboundM
 {
     public function normalize(array $event,array $s): ?InboundMessage
     {
-        if (!($p=$this->envelope($event,($s['inbound_media']??false)===true))) return null;
+        if (!($p=$this->envelope($event,GatewayCapabilities::allows($s,'receive_image'),GatewayCapabilities::allows($s,'receive_audio')))) return null;
         $jid=$p['chat_id'];
         if (!preg_match('/\A[0-9]+@(s\.whatsapp\.net|lid)\z/D',$jid)||$p['from']!==$jid) return null;
         $account=$event['device_id'];
         $device=$this->identifier($s['device']??($event['session_id']??$account),'session_id');
-        return new InboundMessage($account,$device,$jid,$jid,$p['from'],$p['id'],trim($p['body']), $this->quoteId($p),!empty($p['image'])?'image':(!empty($p['document'])?'document':null));
+        return new InboundMessage($account,$device,$jid,$jid,$p['from'],$p['id'],trim($p['body']), $this->quoteId($p),!empty($p['image'])?'image':(!empty($p['document'])?'document':(!empty($p['audio'])?'audio':null)));
     }
     public function media(ChatMessage $m,array $s): ?array
     {
-        if (($s['inbound_media']??false)!==true || !in_array($m->media_type,['image','document'],true)) return null;
+        if (!GatewayCapabilities::allows($s,match($m->media_type){'image'=>'receive_image','document'=>'receive_pdf','audio'=>'receive_audio',default=>'unsupported'})) return null;
         $request=fn()=>$this->request($s)->withHeaders(['X-Device-Id'=>$m->device]);
         $metadata=$request()->get($this->endpoint($s,'/message/'.rawurlencode($m->remote_id).'/download'),['phone'=>$m->chat]);
         if (!$metadata->successful()||$metadata->json('code')!=='SUCCESS') return null;
@@ -34,6 +34,7 @@ final class GowaAdapter extends EnvelopeAdapter implements PhotoSender, InboundM
             if(!$response->successful()||$size===false||$size<1||$size>$limit)return null;
             $bytes=file_get_contents($tmp);
             if(!is_string($bytes))return null;
+            if($m->media_type==='audio')return app(\App\Services\Commerce\AudioTranscriber::class)->transcribe($bytes);
             $mime=(new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes);
             if($m->media_type==='image'){
                 $img=@getimagesizefromstring($bytes);
@@ -44,6 +45,17 @@ final class GowaAdapter extends EnvelopeAdapter implements PhotoSender, InboundM
         }catch(\Throwable $e){return null;}finally{@unlink($tmp);}
     }
 
+    public function operatorAction(ChatMessage $m,array $s,string $action,?string $value): bool
+    {
+        $feature=match($action){'read'=>'mark_read','reaction'=>'reaction','typing'=>'typing',default=>'unsupported'};
+        if(!GatewayCapabilities::allows($s,$feature))return false;
+        $path=match($action){'read'=>'/message/'.rawurlencode($m->remote_id).'/read','reaction'=>'/message/'.rawurlencode($m->remote_id).'/reaction','typing'=>'/send/chat-presence'};
+        $body=['phone'=>$m->chat];
+        if($action==='reaction')$body['emoji']=$value;
+        if($action==='typing')$body['action']=$value;
+        $r=$this->request($s)->withHeaders(['X-Device-Id'=>$m->device])->post($this->endpoint($s,$path),$body);
+        return $r->status()===200&&$r->json('code')==='SUCCESS';
+    }
     public function sendPhoto(ChatMessage $m,array $s,array $image,string $caption): string
     {
         if(!GatewayCapabilities::allows($s,'send_image'))throw new \RuntimeException('Photo capability disabled.');

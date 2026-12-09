@@ -127,3 +127,18 @@ Artisan::command('chichi:capabilities {gateway?}',function(){
     $this->table(['Gateway','Capability','Contract','Enabled'],$rows);
     return $failed?1:0;
 })->purpose('Inspect per-connection capabilities without exposing credentials');
+
+
+Artisan::command('chichi:retention-prune',function(){
+    $days=(int)config('chichi.retention_days',0);
+    if($days<1||$days>3650){$this->info('Retention disabled or invalid.');return 0;}
+    $this->info('Erased message rows: '.app(\App\Services\Commerce\ConversationRetention::class)->prune($days));
+})->purpose('Erase inactive resolved conversations under the configured retention policy');
+
+Artisan::command('chichi:summarize {message_id}',function(){
+    if(!config('chichi.memory_enabled')||!config('chichi.ai_summary_enabled')){$this->error('AI summary is disabled.');return 1;}
+    $m=\App\Models\ChatMessage::where('status','!=','erased')->find($this->argument('message_id'));
+    if(!$m){$this->error('Message not found.');return 1;}
+    \App\Jobs\SummarizeConversation::dispatch($m->scope)->onQueue('chatbot');
+    $this->info('Summary queued for this conversation.');
+})->purpose('Queue an opt-in AI summary using the selected conversation provider');

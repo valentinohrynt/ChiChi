@@ -72,6 +72,7 @@ final class OpenRouterProvider implements ModelProvider
             ]);
             throw new ChatbotException(ChatbotError::OpenAiTimeout, 'OpenRouter connection timed out.', true, $error);
         }
+        UsageMetrics::record('openrouter',$model,$response->status(),(int)((hrtime(true)-$started)/1_000_000),$response->json('usage.prompt_tokens'),$response->json('usage.completion_tokens'),$response->json('usage.cost'));
         Log::info('Commerce model call', [
             'provider' => 'openrouter', 'model' => $model, 'effort' => AgentLimits::effort(),
             'inference_provider' => $response->json('provider'),

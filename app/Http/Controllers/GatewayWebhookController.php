@@ -24,13 +24,17 @@ final class GatewayWebhookController
         if(!is_array($event)) return response()->json(['error'=>'Invalid envelope'],400);
         if (($event['event']??null)==='webhook.test') return response()->json(['status'=>'verified']);
         if (!config('chichi.enabled')) return response()->json(['status'=>'disabled']);
+        if(in_array($event['event']??null,['message.ack','message.read'],true)){
+            $ok=app(\App\Services\Gateways\ReceiptObserver::class)->observe($gateway,$s,$event,$registry);
+            return response()->json(['status'=>$ok?'observed':'ignored']);
+        }
         if(($event['event']??null)==='comment'){
             $state=app(\App\Services\Gateways\SocialOperations::class)->ingest($gateway,$s,$event,$registry);
             return response()->json(['status'=>$state],match($state){'account_mismatch'=>403,'invalid'=>422,default=>200});
         }
         $m=$registry->adapter($s)->normalize($event,$s);
         if (!$m) return response()->json(['status'=>'ignored']);
-        if(!GatewayCapabilities::allows($s,$m->mediaType===null?'receive_text':($m->mediaType==='image'?'receive_image':'receive_pdf')))return response()->json(['status'=>'ignored']);
+        if(!GatewayCapabilities::allows($s,$m->mediaType===null?'receive_text':match($m->mediaType){'image'=>'receive_image','audio'=>'receive_audio',default=>'receive_pdf'}))return response()->json(['status'=>'ignored']);
         if (isset($s['account']) && $s['account']!==$m->account) return response()->json(['error'=>'Account mismatch'],403);
         $aliases=[$m->sender];
         if ($s['type']==='gowa'&&str_ends_with($m->sender,'@s.whatsapp.net')) $aliases[]=strstr($m->sender,'@',true);
@@ -46,7 +50,7 @@ final class GatewayWebhookController
         if(!RateLimiter::attempt('chichi:'.$scope,20,fn()=>true,60)) return response()->json(['error'=>'Rate limited'],429);
         try {
             DB::transaction(function() use($m,$key,$scope,$gateway,$registry,$s){
-                $row=ChatMessage::create(['event_key'=>$key,'scope'=>$scope,'gateway_id'=>$gateway,'account_id'=>$m->account,'route_fingerprint'=>$registry->fingerprint($s),'device'=>$m->device,'chat'=>$m->chat,'target'=>$m->target,'remote_id'=>$m->messageId,'question'=>$m->text,'sender_id'=>$m->sender,'quoted_id'=>$m->quotedId,'media_type'=>$m->mediaType,'status'=>'pending']);
+                $row=ChatMessage::create(['event_key'=>$key,'scope'=>$scope,'gateway_id'=>$gateway,'account_id'=>$m->account,'route_fingerprint'=>$registry->fingerprint($s),'device'=>$m->device,'chat'=>$m->chat,'target'=>$m->target,'remote_id'=>$m->messageId,'question'=>$m->text,'sender_id'=>$m->sender,'quoted_id'=>$m->quotedId,'media_type'=>$m->mediaType,'attachment_id'=>$m->attachmentId,'status'=>'pending']);
                 ProcessMessage::dispatch($row->id)->onQueue('chatbot')->delay(now()->addSeconds($m->quotedId===null && $m->mediaType===null && \App\Services\Commerce\BusinessRequests::command($m->text)===null ? min(5,max(0,(int)config('chichi.debounce_seconds',2))) : 0))->beforeCommit();
             });
         } catch(UniqueConstraintViolationException $e){

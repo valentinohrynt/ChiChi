@@ -106,13 +106,14 @@ final class AdminOperationsController
     }
     public function conversationControl(Request $r,int $id)
     {
-        $m=ChatMessage::findOrFail($id);
+        $m=ChatMessage::where('status','!=','erased')->findOrFail($id);
         $action=$r->input('action');
         if(!in_array($action,['pause','resume','reply'],true))return response('Invalid action.',422);
         $lock=Cache::lock('chichi:conversation:'.$m->scope,200);
         if(!$lock->get())return response('Conversation is processing; retry after current turn.',409);
         try{
             DB::transaction(function()use($m,$r,$action){
+                $m->refresh();if($m->status==='erased')throw new \RuntimeException('Conversation erased.');
                 if($action==='reply'){
                     $m->refresh();
                     $text=$r->input('message');

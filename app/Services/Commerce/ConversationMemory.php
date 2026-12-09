@@ -11,7 +11,8 @@ final class ConversationMemory
         $r=DB::table('conversation_memories')->where('scope',$m->scope)->first();
         if(!$r||$r->last_message_id >= $m->id||now()->diffInDays(\Illuminate\Support\Carbon::parse($r->updated_at),true)>30)return [];
         return ['preferences'=>$r->preferences?json_decode(Crypt::decryptString($r->preferences),true,16,JSON_THROW_ON_ERROR):[],
-            'older_context'=>$r->summary?Crypt::decryptString($r->summary):''];
+            'older_context'=>$r->summary?Crypt::decryptString($r->summary):'',
+            'ai_summary'=>config('chichi.ai_summary_enabled')&&$r->ai_summary&&$r->summary_message_id<$m->id&&$r->summarized_at&&\Illuminate\Support\Carbon::parse($r->summarized_at)->gte(now()->subDays(30))?Crypt::decryptString($r->ai_summary):''];
     }
     public function remember(ChatMessage $m): void
     {

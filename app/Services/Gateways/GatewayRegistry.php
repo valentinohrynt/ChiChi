@@ -53,7 +53,7 @@ final class GatewayRegistry
             if(isset($s[$key])&&($type!=='generic'||!is_string($s[$key])||!preg_match('~\A/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\z~D',$s[$key])))throw new InvalidArgumentException('Invalid generic media endpoint.');
         }
         if($type==='generic'&&($s['outbound_photos']??false)===true&&!isset($s['photo_send_path']))throw new InvalidArgumentException('Generic photo send path required.');
-        foreach(['inbound_media','outbound_photos','allow_experimental_media'] as $flag)if(isset($s[$flag])&&!is_bool($s[$flag]))throw new InvalidArgumentException('Invalid media capability flag.');
+        foreach(['inbound_media','inbound_audio','outbound_photos','allow_experimental_media','operator_actions','observe_receipts'] as $flag)if(isset($s[$flag])&&!is_bool($s[$flag]))throw new InvalidArgumentException('Invalid media capability flag.');
         SocialOperations::validate($s);
         $s['channel']=$s['channel']??match($type){'gowa'=>'whatsapp','gramrift'=>'instagram',default=>'custom'};
         return $s;

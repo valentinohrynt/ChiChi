@@ -15,3 +15,7 @@ To clear the persisted snapshot for a conversation:
 php artisan chichi:memory-clear MESSAGE_ID
 ```
 The command acquires the conversation lock. It does not delete original chat history, and subsequent activity may rebuild a snapshot from retained messages. For actual erasure, disable memory, stop processing and follow a controlled data retention/deletion procedure for source messages, backups and provider data as well.
+
+## Optional AI summary
+
+Enable CHICHI_AI_SUMMARY_ENABLED=true together with CHICHI_MEMORY_ENABLED=true. An administrator can queue a bounded summary from the conversation detail or `php artisan chichi:summarize MESSAGE_ID`. It uses the selected provider and a dedicated summary-only tool on customer excerpts from up to 30 sent turns in the past 30 days; no transaction review or confirmation commands. The summary is encrypted, treated as historical untrusted context, and expires from context after 30 days. It is generated on demand, not on every message. See [WORKSPACE.md](WORKSPACE.md).

@@ -35,7 +35,7 @@ final class ConversationContext
         return ChatMessage::where('scope',$message->scope)->where('id','<',$message->id)->where('status','sent')
             ->where('created_at','>=',$message->created_at->copy()->subMinutes($minutes))
             ->latest('id')->limit($turns)->get()->reverse()->values()
-            ->map(fn($m)=>['customer'=>$m->buffered_question??$m->question,'assistant'=>$m->answer])->all();
+            ->map(fn($m)=>['customer'=>$m->transcript?($m->buffered_question??$m->question)."\n[Voice transcript: ".$m->transcript."]":($m->buffered_question??$m->question),'assistant'=>$m->answer])->all();
     }
     public function quoted(ChatMessage $message): ?array
     {

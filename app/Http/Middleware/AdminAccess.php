@@ -22,8 +22,8 @@ final class AdminAccess
         $path=$request->path();$read=in_array($request->method(),['GET','HEAD'],true);
         $allowed=match($role){
             'admin'=>true,
-            'viewer'=>$read&&($path==='admin'||$path==='admin/messages'||preg_match('~\Aadmin/messages/\d+\z~D',$path)),
-            'support'=>$path==='admin'||$path==='admin/messages'||preg_match('~\Aadmin/messages/\d+(?:/control)?\z~D',$path)||$path==='admin/requests'||preg_match('~\Aadmin/requests/[a-f0-9-]{36}\z~D',$path),
+            'viewer'=>$read&&($path==='admin'||$path==='admin/analytics'||$path==='admin/messages'||($read&&$path==='admin/messages/poll')||preg_match('~\Aadmin/messages/\d+\z~D',$path)),
+            'support'=>$path==='admin'||$path==='admin/messages'||($read&&$path==='admin/messages/poll')||preg_match('~\Aadmin/messages/\d+(?:/control|/action)?\z~D',$path)||$path==='admin/requests'||preg_match('~\Aadmin/requests/[a-f0-9-]{36}\z~D',$path),
             'catalog'=>$path==='admin'||$path==='admin/catalog'||$path==='admin/knowledge'||preg_match('~\Aadmin/catalog/\d+/image\z~D',$path),
             'publisher'=>$path==='admin'||$path==='admin/social',
             default=>false,

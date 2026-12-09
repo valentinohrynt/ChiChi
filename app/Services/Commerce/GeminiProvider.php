@@ -53,6 +53,7 @@ final class GeminiProvider implements ModelProvider
             ]);
             throw new ChatbotException(ChatbotError::OpenAiTimeout, 'Gemini connection timed out.', true, $error);
         }
+        UsageMetrics::record('gemini',$model,$response->status(),(int)((hrtime(true)-$started)/1_000_000),$response->json('usageMetadata.promptTokenCount'),$response->json('usageMetadata.candidatesTokenCount'));
         Log::info('Commerce model call', [
             'provider' => 'gemini', 'model' => $model, 'effort' => AgentLimits::effort(),
             'http_status' => $response->status(), 'request_timeout_seconds' => $seconds,

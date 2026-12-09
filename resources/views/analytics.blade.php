@@ -1,0 +1,6 @@
+@extends('layout-operations')
+@section('title','Analytics')
+@section('content')
+<section><h2>AI model usage · last 30 days</h2><p>Provider-reported tokens and cost, not estimated billing. Missing usage is not zero; voice transcription and embeddings are excluded.</p><div class="table"><table><tr><th>Provider / model</th><th>Calls</th><th>Input tokens</th><th>Output tokens</th><th>Mean HTTP latency</th><th>Reported USD</th></tr>@forelse($usage as $u)<tr><td>{{ $u->provider }} / {{ $u->model }}</td><td>{{ $u->calls }}</td><td>{{ $u->inputs??'—' }}</td><td>{{ $u->outputs??'—' }}</td><td>{{ round($u->latency) }} ms</td><td>{{ $u->cost===null?'—':number_format($u->cost,6) }} ({{ $u->cost_samples }}/{{ $u->calls }} calls)</td></tr>@empty<tr><td colspan="6">No usage recorded yet.</td></tr>@endforelse</table></div></section>
+<section><h2>Message states · last 30 days</h2><table><tr><th>Gateway</th><th>State</th><th>Messages</th></tr>@foreach($messages as $m)<tr><td>{{ $m->gateway_id }}</td><td>{{ $m->status }}</td><td>{{ $m->total }}</td></tr>@endforeach</table></section>
+@endsection

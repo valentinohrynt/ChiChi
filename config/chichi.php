@@ -3,6 +3,9 @@ $csv = fn ($key) => array_values(array_filter(array_map('trim', explode(',', (st
 return [
     'enabled'=>env('CHICHI_ENABLED',false),
     'recommendation_photos'=>env('CHICHI_RECOMMENDATION_PHOTOS',false),
+    'transcription'=>['enabled'=>env('CHICHI_TRANSCRIPTION_ENABLED',false),'key'=>env('CHICHI_TRANSCRIPTION_API_KEY'),'model'=>env('CHICHI_TRANSCRIPTION_MODEL','gpt-4o-mini-transcribe')],
+    'ai_summary_enabled'=>env('CHICHI_AI_SUMMARY_ENABLED',false),
+    'retention_days'=>env('CHICHI_RETENTION_DAYS',0),
     'memory_enabled'=>env('CHICHI_MEMORY_ENABLED',false),
     'session_minutes'=>env('CHICHI_SESSION_MINUTES',30),
     'history_turns'=>env('CHICHI_HISTORY_TURNS',10),

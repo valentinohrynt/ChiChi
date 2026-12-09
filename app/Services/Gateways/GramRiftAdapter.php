@@ -3,16 +3,49 @@ namespace App\Services\Gateways;
 
 use App\Models\ChatMessage;
 
-final class GramRiftAdapter extends EnvelopeAdapter implements PhotoSender
+final class GramRiftAdapter extends EnvelopeAdapter implements PhotoSender, InboundMediaReader
 {
     public function normalize(array $event,array $s): ?InboundMessage
     {
-        if (!($p=$this->envelope($event))) return null;
+        // v2 media is account-scoped. Never use source_url or arbitrary download_url.
+        $p=$event['payload']??null;$attachment=null;$kind=null;
+        if(!is_array($p))return null;
+        if(isset($event['profile_id'])&&$event['profile_id']!==($s['profile']??'default'))return null;
+        if(($p['schema_version']??null)===2){
+            if(in_array($p['type']??null,['ephemeral','unknown'],true)||($p['view_once']??false)===true)return null;
+            $attachments=$p['attachments']??[];
+            if(!is_array($attachments)||!array_is_list($attachments))return null;
+            if($attachments!==[]){
+                if(count($attachments)!==1||!is_array($attachments[0]))return null;
+                $a=$attachments[0];$kind=$a['type']??null;$attachment=$a['id']??null;
+                if(!in_array($kind,['image','audio'],true)||($p['type']??null)!==$kind||!is_string($attachment)||!preg_match('/\A[a-f0-9]{64}\z/D',$attachment)||($a['download_url']??null)!=='/media/'.$attachment||!GatewayCapabilities::allows($s,'receive_'.$kind))return null;
+                unset($p['attachments']);$p[$kind]=true;$event['payload']=$p;
+            }elseif(in_array($p['type']??null,['image','audio','video','gif','sticker'],true))return null;
+        }
+        if (!($p=$this->envelope($event,GatewayCapabilities::allows($s,'receive_image'),GatewayCapabilities::allows($s,'receive_audio')))) return null;
+        if($attachment===null&&(!empty($p['image'])||!empty($p['audio'])||!empty($p['document'])))return null;
         foreach ([$event['device_id'],$p['chat_id'],$p['from']] as $id) if (!preg_match('/\A[0-9]{1,191}\z/D',$id)) return null;
         $target=$this->identifier($p['thread_id']??$p['chat_id'],'thread_id');
         if (!preg_match('/\A[0-9]{1,191}\z/D',$target)) return null;
         // session_id is always "default" on normal GramRift events, not a profile ID.
-        return new InboundMessage($event['device_id'],$s['profile']??'default',$p['chat_id'],$target,$p['from'],$p['id'],trim($p['body']), $this->quoteId($p));
+        return new InboundMessage($event['device_id'],$s['profile']??'default',$p['chat_id'],$target,$p['from'],$p['id'],trim($p['body']), $this->quoteId($p),$kind,$attachment);
+    }
+    public function media(ChatMessage $m,array $s): ?array
+    {
+        if(!in_array($m->media_type,['image','audio'],true)||!GatewayCapabilities::allows($s,'receive_'.$m->media_type)||!is_string($m->attachment_id)||!preg_match('/\A[a-f0-9]{64}\z/D',$m->attachment_id))return null;
+        $tmp=tempnam(sys_get_temp_dir(),'chichi-ig-');if($tmp===false)return null;
+        try{
+            $request=$this->request($s);
+            if(($s['profile']??'default')!=='default')$request=$request->withHeaders(['X-GramRift-Profile'=>$s['profile']]);
+            $response=$request->withOptions(\App\Services\Chatbot\MediaDownloadLimits::options($tmp,5*1024*1024))->get($this->endpoint($s,'/media/'.$m->attachment_id));
+            $size=filesize($tmp);
+            if(!$response->successful()||$size===false||$size<1||$size>5*1024*1024)return null;
+            $bytes=file_get_contents($tmp);if(!is_string($bytes))return null;
+            if($m->media_type==='audio')return app(\App\Services\Commerce\AudioTranscriber::class)->transcribe($bytes);
+            $mime=(new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes);$img=@getimagesizefromstring($bytes);
+            if(!$img||$img[0]*$img[1]>16000000||$mime!==($img['mime']??null)||!in_array($mime,['image/jpeg','image/png','image/webp'],true))return null;
+            return ['type'=>'input_image','image_url'=>'data:'.$mime.';base64,'.base64_encode($bytes)];
+        }catch(\Throwable $e){return null;}finally{@unlink($tmp);}
     }
     public function sendPhoto(ChatMessage $m,array $s,array $image,string $caption): string
     {

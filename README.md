@@ -80,10 +80,14 @@ A send interrupted after entering sending state may have reached the external ch
 
 See [Media and social operations](docs/SOCIAL.md), [Conversation memory](docs/MEMORY.md), and [Tenant deployment and permissions](docs/TENANTS.md).
 
+## Workspace and operations
+
+The unified inbox refreshes local message metadata every eight seconds without querying the gateway. The workspace includes optional incoming image and voice-note processing, observed receipts, operator actions where permitted, AI summary generation, local conversation erasure and retention, and provider-reported token analytics. See [workspace operations](docs/WORKSPACE.md) and the [capability matrix](docs/CAPABILITIES.md).
+
 ## Remaining scope
 
-- Additional native social publishing adapters, GramRift inbound attachment retrieval, audio/video processing, media-rich posts and richer inbox UI.
-- Model-generated abstractive summaries, full retention/deletion UI and shared SaaS tenant control plane. The supplied multi-business deployment uses separate instances rather than a shared database.
+- Additional native social publishing adapters, video processing, media-rich posts and richer inbox UI.
+- Shared SaaS tenant control plane and native social publishing. The supplied multi-business deployment uses separate instances rather than a shared database.
 - Specialized POS/ERP writes, inventory allocation, calendar availability and payment adapters depend on the business integration.
 - Live model, gateway, Qdrant/Voyage and external business-system validation, recovery tooling and deployment hardening.
 

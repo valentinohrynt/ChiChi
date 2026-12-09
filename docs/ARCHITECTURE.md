@@ -56,7 +56,7 @@ Message text, replies and buffered text are encrypted at rest with APP_KEY. Iden
 | --- | --- |
 | AI-native tool selection / OpenAI, Gemini, OpenRouter | implemented, live model evaluation required |
 | Welcome, category overview, keyword and structured price/stock search, exact SKU comparison and FAQ | implemented for generic published data |
-| Context, scoped quotes, debounce and persistent memory | implemented; optional typed filters and bounded extractive summary, not an abstractive model-generated summary |
+| Context, scoped quotes, debounce and persistent memory | implemented; optional typed filters and bounded extractive summary, plus optional on-demand AI summary |
 | Database queue, dedupe, locks, prepared-response recovery and unknown-outcome handling | implemented |
 | Multi-gateway text delivery | GOWA, GramRift, compatible generic adapter |
 | Incoming image/PDF | opt-in GOWA only; live compatibility required |
@@ -69,9 +69,11 @@ Message text, replies and buffered text are encrypted at rest with APP_KEY. Iden
 | Photo delivery | GOWA, experimental opt-in GramRift and compatible generic media adapter; separate queued sends with receipts and quoted SKU lookup |
 | Role-based permissions | admin plus restricted viewer, support, catalog and publisher accounts |
 | Text publishing and comment replies | compatible generic social gateway with signed events and explicit admin approval |
-| Inbound media | GOWA and compatible generic image/PDF reader; GramRift inbound, audio/video processing and media-rich publication not implemented |
+| Inbound media | GOWA image/PDF/audio; GramRift experimental schema v2 image/audio; compatible generic image/PDF; video processing and media-rich publication not implemented |
 | Tenant-wide isolation | separate Docker Compose projects per business; no shared-database SaaS or central tenant control plane |
 
 Domain-specific pricing, fixed external schemas, sector-specific education packs and write procedures are intentionally excluded. Reimplement the underlying universal capabilities through typed domain adapters rather than hardcoding sector rules. This matrix describes shipped code, not marketing promises.
 
 The GatewayCapabilities registry classifies adapter contracts separately from activation and external verification; see [CAPABILITIES.md](CAPABILITIES.md). AI receives a scoped capability list, and image similarity arguments are exposed only when an actual readable image is available. Worker and social-action boundaries enforce effective capabilities independently of model output.
+
+The inbox polls local journal metadata; receipt observation is strictly scoped, and GOWA operator actions are explicit. Separate transcription, AI summary, retention and analytics services do not depend on a publishing API. See [WORKSPACE.md](WORKSPACE.md).
