@@ -43,7 +43,7 @@ final class InboxController
             if($stored&&$stored->ai_summary)$memory=['text'=>\Illuminate\Support\Facades\Crypt::decryptString($stored->ai_summary),'updated'=>$stored->summarized_at];
         }
         $preview=($s['operator_preview']??false)===true&&$capabilities!==[];
-        $operatorMedia=DB::table('operator_media')->where('scope',$message->scope)->latest('created_at')->limit(30)->get(['id','kind','status','created_at','message_id']);
+        $operatorMedia=DB::table('operator_media')->where('scope',$message->scope)->latest('created_at')->limit(30)->get(['id','kind','status','receipt','created_at','message_id','reconciled_at']);
         return view('message',compact('message','paused','history','capabilities','memory','operatorMedia','preview'));
     }
     public function action(Request $r,int $id)
@@ -74,11 +74,11 @@ final class InboxController
             $s=$reg->get($m->gateway_id);
             abort_unless($s&&$m->account_id===($s['account']??null)&&$m->route_fingerprint&&hash_equals($m->route_fingerprint,$reg->fingerprint($s)),404);
             $adapter=$reg->adapter($s);
-            abort_unless(($s['operator_preview']??false)===true&&$adapter instanceof \App\Services\Gateways\AttachmentReader&&GatewayCapabilities::allows($s,match($m->media_type){'image'=>'receive_image','document'=>'receive_pdf','audio'=>'receive_audio',default=>'unsupported'}),404);
+            abort_unless(($s['operator_preview']??false)===true&&$adapter instanceof \App\Services\Gateways\AttachmentReader&&GatewayCapabilities::allows($s,match($m->media_type){'image'=>'receive_image','document'=>'receive_pdf','audio'=>'receive_audio','video'=>'receive_video',default=>'unsupported'}),404);
             $file=$adapter->attachment($m,$s);
         }catch(\InvalidArgumentException $e){abort(404);}
         abort_unless($file,404);
-        $ext=match($file['mime']){'image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp','application/pdf'=>'pdf','audio/ogg'=>'ogg','audio/mp4'=>'m4a','audio/mpeg'=>'mp3','audio/webm'=>'webm',default=>'wav'};
+        $ext=match($file['mime']){'image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp','application/pdf'=>'pdf','audio/ogg'=>'ogg','audio/mp4'=>'m4a','audio/mpeg'=>'mp3','audio/webm'=>'webm','video/mp4'=>'mp4',default=>'wav'};
         return response($file['bytes'],200,['Content-Type'=>$file['mime'],'Content-Disposition'=>($ext==='pdf'?'attachment':'inline').'; filename="attachment.'.$ext.'"','Cache-Control'=>'no-store, private','X-Content-Type-Options'=>'nosniff','Content-Security-Policy'=>"default-src 'none'; sandbox"]);
     }
     public function upload(Request $r,int $id)
@@ -89,6 +89,14 @@ final class InboxController
         try{app(\App\Services\Gateways\OperatorMedia::class)->queue($m,$r->file('file'),$r->input('upload_id'),$r->attributes->get('operator'));}
         catch(\InvalidArgumentException $e){return response($e->getMessage(),422);}
         return redirect('/admin/messages/'.$id);
+    }
+    public function reconcileMedia(Request $r,int $id,string $upload)
+    {
+        abort_unless($r->attributes->get('operator_role')==='admin',403);
+        $r->validate(['confirmation'=>'required|in:VERIFIED','outcome'=>'required|in:sent,rejected','remote_id'=>'nullable|string|max:191']);
+        $m=ChatMessage::where('status','!=','erased')->findOrFail($id);
+        $ok=app(\App\Services\Gateways\OperatorMedia::class)->reconcile($m,$upload,$r->input('outcome'),$r->input('remote_id'),$r->attributes->get('operator'));
+        return $ok?redirect('/admin/messages/'.$id):response('Reconciliation unavailable. Verify the remote outcome first.',409);
     }
     public function erase(Request $r,int $id)
     {

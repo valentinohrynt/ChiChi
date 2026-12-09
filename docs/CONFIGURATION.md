@@ -94,3 +94,5 @@ CHICHI_RECOMMENDATION_PHOTOS=false and CHICHI_MEMORY_ENABLED=false are optional 
 See [CAPABILITIES.md](CAPABILITIES.md) for the effective capability registry. No arbitrary native capability overrides are accepted.
 
 Workspace flags: CHICHI_TRANSCRIPTION_ENABLED, CHICHI_TRANSCRIPTION_API_KEY, CHICHI_TRANSCRIPTION_MODEL, CHICHI_AI_SUMMARY_ENABLED and CHICHI_RETENTION_DAYS. Connection flags inbound_audio, observe_receipts and operator_actions are described in [WORKSPACE.md](WORKSPACE.md). Optional features default off.
+
+Connection flags `operator_media`, `operator_preview`, `inbound_video`, `observe_changes` are optional booleans, disabled by default. For GramRift media, `allow_experimental_media` remains mandatory. See [MESSAGING.md](MESSAGING.md). For manual uploads allow at least 4 MiB files in PHP and reverse proxy (e.g. upload_max_filesize=4M, post_max_size=8M); ensure database packet limits accommodate encrypted payloads. Apply migrations before starting workers.

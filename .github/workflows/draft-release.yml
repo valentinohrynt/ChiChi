@@ -1,5 +1,11 @@
 name: Draft release
 on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version tag (e.g. v1.0.0); creates draft only'
+        required: true
+        type: string
   push:
     tags:
       - 'v*'
@@ -13,7 +19,7 @@ jobs:
       - name: Create draft for semantic version tag
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ inputs.version || github.ref_name }}
         run: |
           if ! printf '%s' "$RELEASE_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
             echo "Not a semantic version tag; refusing release"
@@ -23,4 +29,8 @@ jobs:
             echo "Release already exists; no changes made"
             exit 0
           fi
-          gh release create "$RELEASE_TAG" --verify-tag --draft --title "ChiChi $RELEASE_TAG" --generate-notes
+          if [ "${GITHUB_EVENT_NAME}" = workflow_dispatch ]; then
+            gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --draft --title "ChiChi $RELEASE_TAG" --generate-notes
+          else
+            gh release create "$RELEASE_TAG" --verify-tag --draft --title "ChiChi $RELEASE_TAG" --generate-notes
+          fi

@@ -38,3 +38,7 @@ php artisan chichi:retention-prune
 
 ## Activation
 Merge new flags into private configuration, run migrations and restart workers/scheduler after changes. Keep optional features off until ready. Use chichi:capabilities to see local configuration. Do not use a gateway or account outside its authorized permissions.
+
+## Extended messaging
+
+See [MESSAGING.md](MESSAGING.md) for operator attachments, incoming attachment preview, video review, lifecycle events and manual reconciliation of uncertain sends. All are opt-in. The inbox does not import historical remote messages or poll gateway accounts automatically.

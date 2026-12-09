@@ -38,7 +38,7 @@ final class GatewayWebhookController
         }
         $m=$registry->adapter($s)->normalize($event,$s);
         if (!$m) return response()->json(['status'=>'ignored']);
-        if(!GatewayCapabilities::allows($s,$m->mediaType===null?'receive_text':match($m->mediaType){'image'=>'receive_image','audio'=>'receive_audio',default=>'receive_pdf'}))return response()->json(['status'=>'ignored']);
+        if(!GatewayCapabilities::allows($s,$m->mediaType===null?'receive_text':match($m->mediaType){'image'=>'receive_image','audio'=>'receive_audio','video'=>'receive_video',default=>'receive_pdf'}))return response()->json(['status'=>'ignored']);
         if (isset($s['account']) && $s['account']!==$m->account) return response()->json(['error'=>'Account mismatch'],403);
         $aliases=[$m->sender];
         if ($s['type']==='gowa'&&str_ends_with($m->sender,'@s.whatsapp.net')) $aliases[]=strstr($m->sender,'@',true);

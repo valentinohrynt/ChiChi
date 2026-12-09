@@ -18,7 +18,11 @@
     "outbound_photos": false,
     "inbound_audio": false,
     "observe_receipts": false,
-    "operator_actions": false
+    "operator_actions": false,
+    "operator_media": false,
+    "operator_preview": false,
+    "inbound_video": false,
+    "observe_changes": false
   },
   "ig-shop": {
     "type": "gramrift",
@@ -38,7 +42,11 @@
     "allow_experimental_media": false,
     "inbound_audio": false,
     "observe_receipts": false,
-    "inbound_media": false
+    "inbound_media": false,
+    "operator_media": false,
+    "operator_preview": false,
+    "inbound_video": false,
+    "observe_changes": false
   },
   "custom-support": {
     "type": "generic",

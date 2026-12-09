@@ -90,9 +90,13 @@ See [Media and social operations](docs/SOCIAL.md), [Conversation memory](docs/ME
 
 The unified inbox refreshes local message metadata every eight seconds without querying the gateway. The workspace includes optional incoming image and voice-note processing, observed receipts, operator actions where permitted, AI summary generation, local conversation erasure and retention, and provider-reported token analytics. See [workspace operations](docs/WORKSPACE.md) and the [capability matrix](docs/CAPABILITIES.md).
 
+## Extended messaging
+
+Operator image/audio/video sends, incoming attachment previews, video review, exact-ID edit/delete observations, and manual reconciliation are available as opt-in capabilities. See [Messaging and media](docs/MESSAGING.md). No automatic retry of uncertain media sends or privileged Instagram mutation bypass is included.
+
 ## Remaining scope
 
-- Additional native social publishing adapters, video processing, media-rich posts and richer inbox UI.
+- Additional native social publishing adapters, AI video inference, media-rich feed posts and remote-history synchronization.
 - Shared SaaS tenant control plane and native social publishing. The supplied multi-business deployment uses separate instances rather than a shared database.
 - Specialized POS/ERP writes, inventory allocation, calendar availability and payment adapters depend on the business integration.
 - Live model, gateway, Qdrant/Voyage and external business-system validation, recovery tooling and deployment hardening.

@@ -7,7 +7,7 @@ namespace App\Services\Gateways;
  */
 final class GatewayCapabilities
 {
-    public const FEATURES=['receive_text','send_text','quoted_reply','receive_image','receive_pdf','receive_audio','send_image','operator_image','send_video','send_audio','reaction','typing','mark_read','read_receipt','observe_changes','receive_comment','reply_comment','publish_text','publish_story','publish_reels'];
+    public const FEATURES=['receive_text','send_text','quoted_reply','receive_image','receive_pdf','receive_audio','receive_video','send_image','operator_image','send_video','send_audio','reaction','typing','mark_read','read_receipt','observe_changes','receive_comment','reply_comment','publish_text','publish_story','publish_reels'];
 
     public static function describe(array $s): array
     {
@@ -28,6 +28,7 @@ final class GatewayCapabilities
             foreach(['receive_image','receive_pdf'] as $feature)$add($feature,$type==='gowa'?'native':'adapter',($s['inbound_media']??false)===true);
         }
         if($type==='gramrift')$add('receive_image','experimental',($s['inbound_media']??false)===true&&($s['allow_experimental_media']??false)===true);
+        if($native)$add('receive_video',$type==='gowa'?'native':'experimental',($s['inbound_video']??false)===true&&($s['operator_preview']??false)===true&&($type!=='gramrift'||($s['allow_experimental_media']??false)===true));
         if($native)$add('receive_audio',$type==='gowa'?'native':'experimental',($s['inbound_audio']??false)===true&&config('chichi.transcription.enabled')===true&&filled(config('chichi.transcription.key'))&&($type!=='gramrift'||($s['allow_experimental_media']??false)===true));
         if($type==='gowa'||$type==='gramrift'||($generic&&isset($s['photo_send_path']))){
             $add('send_image',match($type){'gowa'=>'native','gramrift'=>'experimental',default=>'adapter'},

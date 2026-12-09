@@ -30,6 +30,7 @@ final class OperatorMedia
     public function queue(ChatMessage $m,UploadedFile $file,string $id,string $actor): void
     {
         if(!\Illuminate\Support\Str::isUuid($id))throw new InvalidArgumentException('Invalid upload key.');
+        if(config('queue.default')!=='database'||(config('queue.connections.database.connection')&&config('queue.connections.database.connection')!==config('database.default'))||config('queue.connections.database.after_commit'))throw new InvalidArgumentException('Database queue required.');
         $media=self::inspect($file);
         $lock=Cache::lock('chichi:conversation:'.$m->scope,200);
         if(!$lock->get())throw new InvalidArgumentException('Conversation busy.');
@@ -71,6 +72,18 @@ final class OperatorMedia
                 $this->finish($id,'sent',$remote);
             }catch(GatewayDeliveryException $e){$this->finish($id,$e->failure->value==='rejected'?'rejected':'unknown');}
             catch(\Throwable $e){$this->finish($id,'unknown');}
+        }finally{$lock->release();}
+    }
+    public function reconcile(ChatMessage $message,string $id,string $outcome,?string $remote,string $actor): bool
+    {
+        if(!in_array($outcome,['sent','rejected'],true)||($outcome==='sent'&&(!is_string($remote)||!preg_match('/\A[!-~]{1,191}\z/D',$remote))))return false;
+        $lock=Cache::lock('chichi:conversation:'.$message->scope,200);
+        if(!$lock->get())return false;
+        try{
+            $row=DB::table('operator_media')->where('scope',$message->scope)->where('id',$id)->first();
+            if(!$row||!in_array($row->status,['unknown','sending'],true)||($row->status==='sending'&&\Illuminate\Support\Carbon::parse($row->updated_at)->gt(now()->subMinutes(5))))return false;
+            if($outcome==='sent'&&DB::table('operator_media')->where('scope',$message->scope)->where('remote_id',$remote)->where('id','!=',$id)->exists())return false;
+            return DB::table('operator_media')->where('id',$id)->where('status',$row->status)->update(['status'=>$outcome,'remote_id'=>$outcome==='sent'?$remote:null,'ciphertext'=>null,'reconciled_by'=>$actor,'reconciled_at'=>now(),'updated_at'=>now()])===1;
         }finally{$lock->release();}
     }
     private function finish(string $id,string $status,?string $remote=null): void

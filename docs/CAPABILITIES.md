@@ -26,7 +26,10 @@ The registry also exposes a separate enabled flag. Enabled means the connection 
 | Receive PDF | native, inbound_media | unsupported | adapter, inbound_media + media_download_path |
 | Receive audio/transcribe | native download + separate transcription | experimental schema v2 download + separate transcription | unsupported |
 | Send catalog image | native | experimental | adapter, photo_send_path |
-| Send video/audio | upstream_only | upstream_only | unsupported |
+| Send video/audio manually | native, operator_media | experimental, operator_media + opt-in | unsupported |
+| Send operator-selected image | native, operator_media | experimental, operator_media + opt-in | unsupported |
+| Receive video for operator review | native, inbound_video + operator_preview | experimental, schema v2 + opt-in | unsupported |
+| Observe edits/deletions | native, observe_changes | experimental, observe_changes | unsupported |
 | Operator reaction/typing/mark-read | native, operator_actions | upstream_only; scoped key denies | unsupported |
 | Observe read/delivery receipts | native, observe_receipts | experimental, observe_receipts; exact matching IDs only | unsupported |
 | Receive comment | unsupported | unsupported | adapter, social.comments |
@@ -72,3 +75,5 @@ GatewayCapabilities::describe exposes contract and activation, and allows checks
 CI uses mocked HTTP and SQLite. This guide does not assert that a real Instagram account or media upload was tested.
 
 GOWA contract reviewed at upstream commit a85de9e05fd0828f54b0c86d2ca811ab0129f6e2 (docs/openapi.yaml and docs/webhook-payload.md). See [WORKSPACE.md](WORKSPACE.md) for the latest opt-ins. These are code/contract assessments, not live acceptance.
+
+Manual attachment delivery is separate from AI recommendations. See [MESSAGING.md](MESSAGING.md) for per-account opt-ins, operator review, receipts, file limits and reconciliation. Exact-ID edits/deletions are observed, not replayed as new AI messages. Video input is for operator review only.

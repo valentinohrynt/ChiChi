@@ -18,12 +18,12 @@ final class GramRiftAdapter extends EnvelopeAdapter implements PhotoSender, Inbo
             if($attachments!==[]){
                 if(count($attachments)!==1||!is_array($attachments[0]))return null;
                 $a=$attachments[0];$kind=$a['type']??null;$attachment=$a['id']??null;
-                if(!in_array($kind,['image','audio'],true)||($p['type']??null)!==$kind||!is_string($attachment)||!preg_match('/\A[a-f0-9]{64}\z/D',$attachment)||($a['download_url']??null)!=='/media/'.$attachment||!GatewayCapabilities::allows($s,'receive_'.$kind))return null;
+                if(!in_array($kind,['image','audio','video'],true)||($p['type']??null)!==$kind||!is_string($attachment)||!preg_match('/\A[a-f0-9]{64}\z/D',$attachment)||($a['download_url']??null)!=='/media/'.$attachment||!GatewayCapabilities::allows($s,'receive_'.$kind))return null;
                 unset($p['attachments']);$p[$kind]=true;$event['payload']=$p;
             }elseif(in_array($p['type']??null,['image','audio','video','gif','sticker'],true))return null;
         }
-        if (!($p=$this->envelope($event,GatewayCapabilities::allows($s,'receive_image'),GatewayCapabilities::allows($s,'receive_audio')))) return null;
-        if($attachment===null&&(!empty($p['image'])||!empty($p['audio'])||!empty($p['document'])))return null;
+        if (!($p=$this->envelope($event,GatewayCapabilities::allows($s,'receive_image'),GatewayCapabilities::allows($s,'receive_audio'),GatewayCapabilities::allows($s,'receive_video')))) return null;
+        if($attachment===null&&(!empty($p['image'])||!empty($p['audio'])||!empty($p['document'])||!empty($p['video'])))return null;
         foreach ([$event['device_id'],$p['chat_id'],$p['from']] as $id) if (!preg_match('/\A[0-9]{1,191}\z/D',$id)) return null;
         $target=$this->identifier($p['thread_id']??$p['chat_id'],'thread_id');
         if (!preg_match('/\A[0-9]{1,191}\z/D',$target)) return null;
@@ -36,7 +36,7 @@ final class GramRiftAdapter extends EnvelopeAdapter implements PhotoSender, Inbo
     }
     public function attachment(ChatMessage $m,array $s): ?array
     {
-        if(!in_array($m->media_type,['image','audio'],true)||!GatewayCapabilities::allows($s,'receive_'.$m->media_type)||!is_string($m->attachment_id)||!preg_match('/\A[a-f0-9]{64}\z/D',$m->attachment_id))return null;
+        if(!in_array($m->media_type,['image','audio','video'],true)||!GatewayCapabilities::allows($s,'receive_'.$m->media_type)||!is_string($m->attachment_id)||!preg_match('/\A[a-f0-9]{64}\z/D',$m->attachment_id))return null;
         $tmp=tempnam(sys_get_temp_dir(),'chichi-ig-');if($tmp===false)return null;
         try{
             $request=$this->request($s);

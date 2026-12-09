@@ -9,7 +9,7 @@ final class DocumentationController
         'README'=>'Overview','INSTALLATION'=>'Installation','CONFIGURATION'=>'Configuration',
         'GOWA'=>'GOWA / WhatsApp','GRAMRIFT'=>'GramRift / Instagram','GATEWAYS'=>'Gateway contract',
         'CAPABILITIES'=>'Capability matrix','BUSINESS'=>'Business data','CATALOG'=>'Catalog & visual search',
-        'REQUESTS'=>'Checkout & booking','WORKSPACE'=>'Workspace operations','MEMORY'=>'Conversation memory',
+        'REQUESTS'=>'Checkout & booking','WORKSPACE'=>'Workspace operations','MESSAGING'=>'Messaging & media','MEMORY'=>'Conversation memory',
         'SOCIAL'=>'Social adapters','TENANTS'=>'Tenants & permissions','ARCHITECTURE'=>'Architecture',
         'OPERATIONS'=>'Operations','TROUBLESHOOTING'=>'Troubleshooting',
     ];

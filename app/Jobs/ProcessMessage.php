@@ -40,6 +40,10 @@ class ProcessMessage implements ShouldQueue
             if(!$message->manual_reply && \Illuminate\Support\Facades\DB::table('conversation_controls')->where('scope',$message->scope)->where('paused',true)->exists()){
                 $message->update(['status'=>'human_pending','answer'=>null]);return;
             }
+            if($message->status==='pending'&&$message->media_type==='video'){
+                // Video is available to an operator, not an AI vision inference.
+                $message->update(['status'=>'human_pending','answer'=>null]);return;
+            }
             if($message->status==='pending'){
                 $message->update(['photo_plan'=>null,'preference_snapshot'=>null]);
                 $context=app(ConversationContext::class);

@@ -24,6 +24,7 @@ Route::middleware([AdminAccess::class,'throttle:20,1'])->group(function(){
     Route::get('/admin/messages/poll',[\App\Http\Controllers\InboxController::class,'poll']);
     Route::get('/admin/messages/{id}',[\App\Http\Controllers\InboxController::class,'detail'])->whereNumber('id');
     Route::get('/admin/messages/{id}/attachment',[\App\Http\Controllers\InboxController::class,'attachment'])->whereNumber('id');
+    Route::post('/admin/messages/{id}/media/{upload}/reconcile',[\App\Http\Controllers\InboxController::class,'reconcileMedia'])->whereNumber('id')->whereUuid('upload');
     Route::post('/admin/messages/{id}/upload',[\App\Http\Controllers\InboxController::class,'upload'])->whereNumber('id');
     Route::post('/admin/messages/{id}/action',[\App\Http\Controllers\InboxController::class,'action'])->whereNumber('id');
     Route::post('/admin/messages/{id}/erase',[\App\Http\Controllers\InboxController::class,'erase'])->whereNumber('id');

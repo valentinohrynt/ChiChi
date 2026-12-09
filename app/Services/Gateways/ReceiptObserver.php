@@ -31,5 +31,10 @@ final class ReceiptObserver
         if($state==='delivered')$q->whereNull('remote_receipt');
         elseif($state==='read')$q->where(fn($q)=>$q->whereNull('remote_receipt')->orWhere('remote_receipt','delivered'));
         $q->update(['remote_receipt'=>$state,'updated_at'=>now()]);
+        // Operator media has independent receipts; it is never treated as a text reply.
+        $media=DB::table('operator_media')->where('remote_id',$remote)->where('status','sent')->whereIn('message_id',DB::table('chat_messages')->select('id')->where('gateway_id',$gateway)->where('account_id',$s['account'])->where('route_fingerprint',$registry->fingerprint($s))->where('chat',$chat)->where('sender_id',$sender??$chat)->where('status','!=','erased'));
+        if($state==='delivered')$media->whereNull('receipt');
+        elseif($state==='read')$media->where(fn($q)=>$q->whereNull('receipt')->orWhere('receipt','delivered'));
+        $media->update(['receipt'=>$state,'updated_at'=>now()]);
     }
 }

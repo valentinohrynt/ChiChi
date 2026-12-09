@@ -95,3 +95,7 @@ Set CHICHI_RECOMMENDATION_PHOTOS=true and outbound_photos=true for the explicit 
 ## Voice notes and operator actions
 
 Set inbound_audio=true on an explicit connection and enable the separate transcription configuration. GOWA uses the existing message download endpoint for audio. Set operator_actions=true for manual mark-read, reaction and typing start/stop in the inbox. Set observe_receipts=true and subscribe to message.ack to observe exact matching remote IDs. See [WORKSPACE.md](WORKSPACE.md).
+
+## Extended messaging
+
+Enable operator_media for manual attachment sends using /send/image, /send/audio or /send/video; enable operator_preview and inbound_video for video review. Set observe_changes and subscribe to message.edited, message.deleted and message.revoked to observe exact matching messages. See [MESSAGING.md](MESSAGING.md).

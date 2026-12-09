@@ -16,12 +16,14 @@ final class InboundAttachment
             if($mime==='application/ogg')$mime='audio/ogg';
             if($mime==='video/mp4'||$mime==='audio/x-m4a')$mime='audio/mp4';
             if($mime==='video/webm')$mime='audio/webm';
+        }elseif($kind==='video'){
+            if($mime!=='video/mp4'||substr($bytes,4,4)!=='ftyp')return null;
         }else return null;
         return ['bytes'=>$bytes,'mime'=>$mime];
     }
     public static function model(?array $file,string $kind): ?array
     {
-        if(!$file)return null;
+        if(!$file||$kind==='video')return null;
         if($kind==='audio')return app(\App\Services\Commerce\AudioTranscriber::class)->transcribe($file['bytes']);
         $data='data:'.$file['mime'].';base64,'.base64_encode($file['bytes']);
         return $kind==='document'?['type'=>'input_file','filename'=>'customer-document.pdf','file_data'=>$data]:['type'=>'input_image','image_url'=>$data];

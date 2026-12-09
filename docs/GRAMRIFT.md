@@ -70,3 +70,7 @@ Set CHICHI_RECOMMENDATION_PHOTOS=true in ChiChi and both outbound_photos=true an
 ## Schema v2 incoming attachments
 
 Use GramRift version containing commit c1980b3e7b75e9ad561ae609b3c10a90fb104205 or compatible later release. Enable inbound_media and allow_experimental_media for images; inbound_audio additionally requires the configured transcription service. ChiChi accepts one recognized image/audio attachment with a validated 64-hex ID and retrieves only /media/ID on the configured gateway, preserving scoped Bearer credentials and profile. No CDN URLs, view-once, arbitrary links or video downloads. Enable observe_receipts for exact outgoing-ID matching and configure message.read webhook events. Scoped keys cannot invoke typing, reaction or mark-read mutations. See [WORKSPACE.md](WORKSPACE.md).
+
+## Extended messaging (experimental)
+
+Enable operator_media plus allow_experimental_media for manual image, audio and MP4 delivery through the existing scoped send key. Enable operator_preview for permitted incoming attachments, inbound_video for manual review of supported schema v2 video, and observe_changes for exact-ID edit/delete observation. Configure the upstream webhook event filters accordingly. See [MESSAGING.md](MESSAGING.md). Scoped mutation permissions remain unchanged.
