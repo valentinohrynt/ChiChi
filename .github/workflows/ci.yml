@@ -16,3 +16,46 @@ jobs:
       - run: find app config database routes bootstrap tests -name '*.php' -print0 | xargs -0 -n1 php -l
       - run: cp .env.example .env
       - run: php artisan test --fail-on-warning
+
+  prepare-release-candidate:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'valentinohrynt/ChiChi'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check explicit release candidate
+        id: candidate
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ ! -f RELEASE_CANDIDATE ]; then exit 0; fi
+          if git cat-file -e "$BEFORE^{commit}" 2>/dev/null && git diff --quiet "$BEFORE" "$GITHUB_SHA" -- RELEASE_CANDIDATE; then exit 0; fi
+          version="$(tr -d '\r\n' < RELEASE_CANDIDATE)"
+          printf '%s' "$version" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Render social preview PNG
+        if: steps.candidate.outputs.version != ''
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq librsvg2-bin
+          rsvg-convert -w 1280 -h 640 public/brand/social-preview.svg -o chichi-social-preview.png
+      - uses: actions/upload-artifact@v4
+        if: steps.candidate.outputs.version != ''
+        with:
+          name: chichi-social-preview
+          path: chichi-social-preview.png
+      - name: Create versioned draft only
+        if: steps.candidate.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.candidate.outputs.version }}
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release already exists; no changes made"
+            exit 0
+          fi
+          gh release create "$RELEASE_TAG" --draft --target "$GITHUB_SHA" --title "ChiChi $RELEASE_TAG" --notes-file docs/RELEASE-CANDIDATE.md chichi-social-preview.png

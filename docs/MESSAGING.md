@@ -48,3 +48,5 @@ Back up the database and APP_KEY. Pull the version, run php artisan migrate --fo
 ## Branding and release
 
 The original monochrome (CHI2) mark is stored in public/brand/chichi-icon.svg and chichi-wordmark.svg. The workspace uses a rounded icon and shared monochrome stylesheet. The 1280x640 social preview source is public/brand/social-preview.svg. Export it to a PNG at 1280x640 and upload under GitHub repository Settings > General > Social preview (repository admin access required). A version tag triggers the draft-release workflow; no automatic public release.
+
+The explicit RELEASE_CANDIDATE file also permits the main-branch CI to generate a PNG preview artifact and create a draft release after automated tests pass. This does not upload the repository social preview or publish the release.

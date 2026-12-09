@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.0.0 (draft candidate)
 - Add opt-in operator image/audio/video uploads, bounded authenticated incoming media previews, manual video review, exact-ID edit/delete observation and separate media receipts/reconciliation.
 - Apply a shared responsive monochrome workspace theme with role-aware navigation.
 - Adopt the original monochrome (CHI2) wordmark as scalable vector branding, rounded app icon and browser favicon.
