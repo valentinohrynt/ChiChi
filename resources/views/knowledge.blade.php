@@ -1,0 +1,6 @@
+@extends('layout-operations')
+@section('title','Knowledge base')
+@section('content')
+<section><table><tr><th>Slug</th><th>Title</th><th>Publication</th></tr>@foreach($rows as $row)<tr><td><a href="/admin/knowledge?edit={{ $row->id }}">{{ $row->slug }}</a></td><td>{{ $row->title }}</td><td>{{ $row->published?'Published':'Hidden' }}</td></tr>@endforeach</table>@if($rows->previousPageUrl())<a href="{{ $rows->previousPageUrl() }}">Previous</a>@endif · {{ $rows->currentPage() }} / {{ $rows->lastPage() }} · @if($rows->nextPageUrl())<a href="{{ $rows->nextPageUrl() }}">Next</a>@endif</section>
+<form class="panel" method="post" action="/admin/knowledge">@csrf<label>Slug<input name="slug" maxlength="100" required value="{{ $edit->slug??'' }}" @readonly($edit!==null)></label><label>Title<input name="title" maxlength="255" required value="{{ $edit->title??'' }}"></label><label>Approved facts<textarea name="body" rows="7" maxlength="3000" required>{{ $edit->body??'' }}</textarea></label><label>Publication<select name="published"><option value="0" @selected(!($edit->published??false))>Hidden</option><option value="1" @selected($edit->published??false)>Published</option></select></label><button>Save knowledge</button> <a href="/admin/knowledge">New entry</a></form>
+@endsection

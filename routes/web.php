@@ -1,5 +1,5 @@
 <?php
-use App\Http\Controllers\AdminSettingsController;
+use App\Http\Controllers\{AdminSettingsController,AdminOperationsController};
 use App\Http\Middleware\AdminAccess;
 use App\Models\ChatMessage;
 use App\Services\Commerce\RuntimeConfiguration;
@@ -23,5 +23,19 @@ Route::middleware([AdminAccess::class,'throttle:20,1'])->group(function(){
         // Metadata only in the listing. Decrypt content only on an explicit detail request.
         return view('messages',['rows'=>$q->latest('id')->paginate(30,['id','gateway_id','status','created_at'])->withQueryString()]);
     });
-    Route::get('/admin/messages/{id}',fn(int $id)=>view('message',['message'=>ChatMessage::findOrFail($id)]))->whereNumber('id');
+    Route::get('/admin/messages/{id}',function(int $id){
+        $m=ChatMessage::findOrFail($id);
+        return view('message',['message'=>$m,'paused'=>DB::table('conversation_controls')->where('scope',$m->scope)->where('paused',true)->exists()]);
+    })->whereNumber('id');
+    Route::post('/admin/messages/{id}/control',[AdminOperationsController::class,'conversationControl'])->whereNumber('id');
+    Route::get('/admin/catalog',[AdminOperationsController::class,'catalog']);
+    Route::post('/admin/catalog',[AdminOperationsController::class,'saveOffering']);
+    Route::post('/admin/catalog/{id}/image',[AdminOperationsController::class,'attachImage'])->whereNumber('id');
+    Route::get('/admin/knowledge',[AdminOperationsController::class,'knowledge']);
+    Route::post('/admin/knowledge',[AdminOperationsController::class,'saveKnowledge']);
+    Route::get('/admin/requests',[AdminOperationsController::class,'requests']);
+    Route::get('/admin/requests/{id}',[AdminOperationsController::class,'requestDetail'])->whereUuid('id');
+    Route::post('/admin/requests/{id}',[AdminOperationsController::class,'reviewRequest'])->whereUuid('id');
+    Route::get('/admin/gateways',[AdminOperationsController::class,'gatewayList']);
+    Route::post('/admin/gateways',[AdminOperationsController::class,'saveGateway']);
 });

@@ -2,7 +2,7 @@
 namespace App\Jobs;
 
 use App\Models\ChatMessage;
-use App\Services\Commerce\{ConversationAgent,ConversationContext};
+use App\Services\Commerce\{ConversationAgent,ConversationContext,BusinessRequests};
 use App\Services\Gateways\{GatewayRegistry,GatewayDeliveryException};
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -36,6 +36,9 @@ class ProcessMessage implements ShouldQueue
                 || ($message->route_fingerprint===null && !($settings['legacy']??false))) {
                 $message->update(['status'=>'gateway_unavailable']);return;
             }
+            if(!$message->manual_reply && \Illuminate\Support\Facades\DB::table('conversation_controls')->where('scope',$message->scope)->where('paused',true)->exists()){
+                $message->update(['status'=>'human_pending','answer'=>null]);return;
+            }
             if($message->status==='pending'){
                 $context=app(ConversationContext::class);
                 $context->collect($message);
@@ -43,9 +46,10 @@ class ProcessMessage implements ShouldQueue
                 try {
                     $adapter=$gateways->adapter($settings);
                     $media=$message->media_type!==null && $adapter instanceof \App\Services\Gateways\GowaAdapter ? $adapter->media($message,$settings) : null;
-                    $answer=$message->media_type!==null && $media===null
+                    $command=$message->media_type===null?BusinessRequests::command($message->question):null;
+                    $answer=$command!==null ? app(BusinessRequests::class)->apply($message,$command) : ($message->media_type!==null && $media===null
                         ? 'Maaf, lampiran tidak dapat dibaca. Silakan kirim keterangan teks. / Sorry, the attachment could not be read. Please send a text description.'
-                        : $agent->run($message->buffered_question??$message->question,$history,$context->quoted($message),$media);
+                        : $agent->run($message->buffered_question??$message->question,$history,$context->quoted($message),$media,$message));
                 } catch(Throwable $e) {
                     Log::warning('ChiChi generation failed',['message_id'=>$message->id,'exception'=>get_class($e)]);
                     if($this->attempts()<3){$this->release(15);return;}
@@ -53,6 +57,12 @@ class ProcessMessage implements ShouldQueue
                 }
                 $message->update(['answer'=>mb_substr($answer,0,12000),'status'=>'ready']);
             }
+            // Runtime gateway edits can occur during a model call. Recheck routing before send.
+            try{$current=$gateways->get($message->gateway_id);}catch(\Throwable $e){$current=null;}
+            if(!$current||!hash_equals($gateways->fingerprint($settings),$gateways->fingerprint($current))){
+                $message->update(['status'=>'gateway_unavailable']);return;
+            }
+            $settings=$current;
             // Persist before remote send. An ambiguous result is never retried automatically.
             $message->update(['status'=>'sending']);
             try {

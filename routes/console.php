@@ -6,15 +6,9 @@ use Illuminate\Support\Facades\Validator;
 Artisan::command('chichi:import {file}',function(){
     $raw=file_get_contents($this->argument('file'));
     $data=json_decode($raw,true,32,JSON_THROW_ON_ERROR);
-    $validated=Validator::make($data,[
-        'offerings'=>'sometimes|array','offerings.*.sku'=>'required|string|max:100','offerings.*.kind'=>'required|in:product,service','offerings.*.name'=>'required|string|max:255','offerings.*.category'=>'required|string|max:255','offerings.*.description'=>'nullable|string|max:2000','offerings.*.price'=>'nullable|numeric|min:0|max:999999999999','offerings.*.currency'=>'required|regex:/^[A-Z]{3}$/','offerings.*.stock'=>'nullable|integer|min:0|max:2147483647','offerings.*.published'=>'required|boolean',
-        'knowledge'=>'sometimes|array','knowledge.*.slug'=>'required|string|max:100','knowledge.*.title'=>'required|string|max:255','knowledge.*.body'=>'required|string|max:3000','knowledge.*.published'=>'required|boolean',
-    ])->validate();
-    DB::transaction(function() use($validated){
-        foreach($validated['offerings']??[] as $row) DB::table('offerings')->updateOrInsert(['sku'=>$row['sku']],array_intersect_key($row,array_flip(['kind','name','category','description','price','currency','stock','published']))+['updated_at'=>now()]);
-        foreach($validated['knowledge']??[] as $row) DB::table('knowledge_entries')->updateOrInsert(['slug'=>$row['slug']],array_intersect_key($row,array_flip(['title','body','published']))+['updated_at'=>now()]);
-    });
-    $this->info('Import complete.');
+    if(!is_array($data))throw new \InvalidArgumentException('Invalid import.');
+    $count=app(\App\Services\Catalog\CatalogImporter::class)->import($data);
+    $this->info('Imported offerings: '.$count);
 })->purpose('Import reviewed public catalog and business knowledge from JSON');
 
 Artisan::command('chichi:status',function(){
@@ -65,3 +59,34 @@ Artisan::command('chichi:probe-ai',function(){
         $this->info('AI provider returned the expected tool call.');return 0;
     }catch(\Throwable $e){$this->error('AI probe failed. Check model, credentials, compatibility and provider logs.');return 1;}
 })->purpose('Test live model tool calling with synthetic text only');
+
+
+Artisan::command('chichi:catalog-sync {source?} {--dry-run}',function(){
+    $ids=$this->argument('source')?[$this->argument('source')]:array_keys(array_filter(config('catalog.sources',[]),fn($s)=>is_array($s)&&($s['enabled']??false)===true));
+    $failed=false;
+    foreach($ids as $id){
+        try{$n=app(\App\Services\Catalog\ExternalCatalog::class)->sync($id,$this->option('dry-run'));$this->info($id.': '.$n.' rows');}
+        catch(\Throwable $e){$this->error($id.': sync failed ('.class_basename($e).')');$failed=true;}
+    }
+    return $failed?1:0;
+})->purpose('Import a configured external catalog via a bounded HTTP feed or SELECT-only database view');
+
+
+Artisan::command('chichi:vector-setup',function(){
+    app(\App\Services\Catalog\VectorCatalog::class)->setup();
+    $this->info('Versioned vector collection ready.');
+})->purpose('Create or validate the Qdrant collection');
+
+Artisan::command('chichi:vector-index {--limit=100} {--force}',function(){
+    $result=app(\App\Services\Catalog\VectorCatalog::class)->index((int)$this->option('limit'),$this->option('force'));
+    $this->table(['Indexed','Skipped','Failed'],[array_values($result)]);
+    return $result['failed']?1:0;
+})->purpose('Incrementally index approved catalog images or descriptions');
+
+Artisan::command('chichi:catalog-image {sku} {file}',function(){
+    $id=DB::table('offerings')->where('sku',$this->argument('sku'))->value('id');
+    $file=$this->argument('file');
+    if(!$id||!is_file($file)||filesize($file)>5*1024*1024){$this->error('Invalid SKU or image file.');return 1;}
+    app(\App\Services\Catalog\VectorCatalog::class)->saveImage((int)$id,file_get_contents($file));
+    $this->info('Image saved privately. Run vector-index.');
+})->purpose('Attach an operator-approved local image to a catalog SKU');

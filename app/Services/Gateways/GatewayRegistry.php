@@ -8,6 +8,7 @@ final class GatewayRegistry
     public function connections(): array
     {
         $connections=config('gateways.connections',[]);
+        $connections=is_array($connections)?array_replace($connections,app(GatewayConfiguration::class)->all()):$connections;
         if (!is_array($connections)) throw new InvalidArgumentException('Invalid gateway configuration.');
         foreach($connections as $id=>$connection) {
             if (!is_array($connection)) throw new InvalidArgumentException('Invalid connection definition.');
@@ -25,6 +26,10 @@ final class GatewayRegistry
         if (!preg_match('/\A[a-z0-9][a-z0-9_-]{0,63}\z/D',$id)) return null;
         $s=$this->connections()[$id]??null;
         if (!is_array($s)||($s['enabled']??false)!==true) return null;
+        return $this->validate($s);
+    }
+    public function validate(array $s): array
+    {
         $type=$s['type']??null;
         if (!in_array($type,['gowa','gramrift','generic'],true)) throw new InvalidArgumentException('Unsupported gateway type.');
         $url=$s['url']??'';

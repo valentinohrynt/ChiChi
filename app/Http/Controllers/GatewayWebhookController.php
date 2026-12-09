@@ -42,7 +42,7 @@ final class GatewayWebhookController
         try {
             DB::transaction(function() use($m,$key,$scope,$gateway,$registry,$s){
                 $row=ChatMessage::create(['event_key'=>$key,'scope'=>$scope,'gateway_id'=>$gateway,'account_id'=>$m->account,'route_fingerprint'=>$registry->fingerprint($s),'device'=>$m->device,'chat'=>$m->chat,'target'=>$m->target,'remote_id'=>$m->messageId,'question'=>$m->text,'sender_id'=>$m->sender,'quoted_id'=>$m->quotedId,'media_type'=>$m->mediaType,'status'=>'pending']);
-                ProcessMessage::dispatch($row->id)->onQueue('chatbot')->delay(now()->addSeconds($m->quotedId===null && $m->mediaType===null ? min(5,max(0,(int)config('chichi.debounce_seconds',2))) : 0))->beforeCommit();
+                ProcessMessage::dispatch($row->id)->onQueue('chatbot')->delay(now()->addSeconds($m->quotedId===null && $m->mediaType===null && \App\Services\Commerce\BusinessRequests::command($m->text)===null ? min(5,max(0,(int)config('chichi.debounce_seconds',2))) : 0))->beforeCommit();
             });
         } catch(UniqueConstraintViolationException $e){
             if(!ChatMessage::where('event_key',$key)->exists()) throw $e;
