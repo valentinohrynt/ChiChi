@@ -16,6 +16,7 @@ func DatabaseAction(r *web.Request)*web.Response{
  switch f.Action{case "save":e=datasource.Save(r,f.ID,f.Revision,f.Config)
  case "test":_,c,x:=datasource.Get(r,f.ID);e=x;if e==nil{e=c.Test(r)};result="tested"
  case "sync":e=datasource.Enqueue(r,f.ID);result="queued"
+ case "images":e=datasource.EnqueueImages(r,f.ID);result="images_queued"
  case "disable":e=datasource.Disable(r,f.ID,f.Revision);result="disabled"
  case "test_candidate":e=f.Config.Test(r);result="tested"
  default:return web.Abort(422)}

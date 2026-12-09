@@ -31,7 +31,7 @@ func Options() laravel.Options {
 		Views: resources.Views,
 		Drivers: []db.Driver{sqlite.Driver, mysql.Driver, postgres.Driver},
 		Migrations: migrations.All,
-        Jobs: []any{inbox.Process{},social.Execute{},indexworker.Run{},datasource.SyncJob{}},
+        Jobs: []any{inbox.Process{},social.Execute{},indexworker.Run{},datasource.SyncJob{},datasource.ImageJob{}},
         Schedule: commands.Schedule,
         Commands: []laravel.Command{&commands.ImportCatalog{},&commands.VectorIndex{},&commands.CatalogImage{},&commands.Operator{},&commands.ImportLegacy{}},
 		Services: laravel.BuildServices(services.New),

@@ -31,16 +31,16 @@ func(c Config) discoverREST(ctx context.Context)([]View,error){
  names:=[]string{};for k:=range keys{names=append(names,k)};sort.Strings(names);v:=View{Name:"items",Columns:[]Column{}};for _,k:=range names{v.Columns=append(v.Columns,Column{Name:k,Type:"scalar"})};return []View{v},nil
 }
 func(c Config) snapshotREST(ctx context.Context)([]byte,error){
- a,e:=c.fetchREST(ctx);if e!=nil{return nil,e};return mapREST(a,c.Mapping)
+ a,e:=c.fetchREST(ctx);if e!=nil{return nil,e};raw,e:=mapREST(a,c.Mapping);if e!=nil{return nil,e};var s catalog.Snapshot;if json.Unmarshal(raw,&s)!=nil{return nil,errors.New("invalid snapshot")};for _,x:=range s.Offerings{if x.ImageRef!=nil&&!c.validImage(*x.ImageRef){return nil,errors.New("invalid mapped image reference")}};return raw,nil
 }
 func mapREST(a restEnvelope,m Mapping)([]byte,error){
  s:=catalog.Snapshot{Offerings:[]catalog.Item{}}
  for _,r:=range a.Items{
   values:=[]string{};valid:=[]bool{}
-  for _,k:=range []string{m.SKU,m.Name,m.Category,m.Description,m.Price,m.Stock,m.Currency,m.Kind}{if k==""{values=append(values,"");valid=append(valid,false);continue};raw,ok:=r[k];if !ok{return nil,errors.New("mapped REST field missing")};v,p,e:=scalar(raw);if e!=nil{return nil,e};values=append(values,v);valid=append(valid,p)}
+  for _,k:=range []string{m.SKU,m.Name,m.Category,m.Description,m.Price,m.Stock,m.Currency,m.Kind,m.Image}{if k==""{values=append(values,"");valid=append(valid,false);continue};raw,ok:=r[k];if !ok{return nil,errors.New("mapped REST field missing")};v,p,e:=scalar(raw);if e!=nil{return nil,e};values=append(values,v);valid=append(valid,p)}
   x:=catalog.Item{SKU:values[0],Name:values[1],Category:m.DefaultCategory,Currency:m.DefaultCurrency,Kind:"product",Published:true}
   if strings.TrimSpace(x.SKU)==""||strings.TrimSpace(x.Name)==""{return nil,errors.New("missing SKU or name")}
   if valid[2]{x.Category=values[2]};if valid[3]{v:=values[3];x.Description=&v};if valid[4]{n:=json.Number(values[4]);x.Price=&n};if valid[5]{n,e:=strconv.ParseInt(values[5],10,64);if e!=nil{return nil,errors.New("invalid stock")};x.Stock=&n};if valid[6]{x.Currency=values[6]};if valid[7]{x.Kind=values[7]}
-  s.Offerings=append(s.Offerings,x)
+  if valid[8]&&values[8]!=""{v:=values[8];x.ImageRef=&v};s.Offerings=append(s.Offerings,x)
  };return json.Marshal(s)
 }

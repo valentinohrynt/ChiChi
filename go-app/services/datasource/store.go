@@ -15,12 +15,12 @@ func Save(ctx context.Context,id,rev string,c Config)error{
    if c.Password==""&&c.Driver==old.Driver&&c.Host==old.Host&&c.Port==old.Port&&c.Database==old.Database&&c.Username==old.Username{c.Password=old.Password}
   }else if rev!=""{return errors.New("source revision changed")}
   if e=c.Validate();e!=nil{return e};if e=c.Test(ctx);e!=nil{return e}
-  if c.Approved{views,e:=c.Discover(ctx);if e!=nil{return e};allowed:=map[string]bool{};for _,v:=range views{if v.Name==c.View{for _,col:=range v.Columns{allowed[col.Name]=true}}};m:=c.Mapping;for _,x:=range []string{m.SKU,m.Name,m.Category,m.Description,m.Price,m.Stock,m.Currency,m.Kind}{if x!=""&&!allowed[x]{return errors.New("invalid mapping")}}}
+  if c.Approved{views,e:=c.Discover(ctx);if e!=nil{return e};allowed:=map[string]bool{};for _,v:=range views{if v.Name==c.View{for _,col:=range v.Columns{allowed[col.Name]=true}}};m:=c.Mapping;for _,x:=range []string{m.SKU,m.Name,m.Category,m.Description,m.Price,m.Stock,m.Currency,m.Kind,m.Image}{if x!=""&&!allowed[x]{return errors.New("invalid mapping")}}}
   raw,e:=json.Marshal(c);if e!=nil{return e};sealed,e:=crypt.EncryptString(ctx,string(raw));if e!=nil{return e};b:=make([]byte,16);if _,e=rand.Read(b);e!=nil{return e};next:=hex.EncodeToString(b);now:=time.Now().UTC()
   return db.Transaction(ctx,func(ctx context.Context)error{
    if len(rows)==0{n,e:=db.SelectOne[int64](ctx,"select count(*) from chichi_data_sources");if e!=nil{return e};if n>=32{return errors.New("source limit reached")};_,e=db.Exec(ctx,"insert into chichi_data_sources (id,ciphertext,revision,status,items,created_at,updated_at) values (?,?,?,?,?,?,?)",id,sealed,next,"configured",0,now,now);return e}
    // Configuration changes revoke previously published data until a successful new snapshot.
-   if _,e:=db.Exec(ctx,"update chichi_offerings set published=?,updated_at=? where source_id=?",false,now,id);e!=nil{return e}
+   if _,e:=db.Exec(ctx,"update chichi_offerings set published=?,image_hash=null,updated_at=? where source_id=?",false,now,id);e!=nil{return e}
    res,e:=db.Exec(ctx,"update chichi_data_sources set ciphertext=?,revision=?,status=?,items=0,last_sync=null,last_attempt=null,updated_at=? where id=? and revision=?",sealed,next,"configured",now,id,rev);if e!=nil{return e};n,e:=res.RowsAffected();if e!=nil||n!=1{return errors.New("source revision changed")};return nil
   })
  });if e!=nil{return e};if !acquired{return errors.New("source busy")};return nil

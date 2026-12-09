@@ -102,11 +102,14 @@ func AttachImage(ctx context.Context,sku,path string)error{
  raw,e:=io.ReadAll(io.LimitReader(file,gateways.MaxAttachment+1));if e!=nil{return e}
  return AttachBytes(ctx,sku,raw)
 }
-func AttachBytes(ctx context.Context,sku string,raw []byte)error{
- if _,e:=gateways.ValidateAttachment(raw,"image");e!=nil{return e}
+func StoreImage(raw []byte)(string,error){
+ if _,e:=gateways.ValidateAttachment(raw,"image");e!=nil{return "",e}
  var e error
- hash:=digest(string(raw));dir:=filepath.Join("storage","app","private","catalog");if e=os.MkdirAll(dir,0700);e!=nil{return e}
- target:=filepath.Join(dir,hash);if e=os.WriteFile(target,raw,0600);e!=nil{return e}
+ hash:=digest(string(raw));dir:=filepath.Join("storage","app","private","catalog");if e=os.MkdirAll(dir,0700);e!=nil{return "",e}
+ target:=filepath.Join(dir,hash);if e=os.WriteFile(target,raw,0600);e!=nil{return "",e};return hash,nil
+}
+func AttachBytes(ctx context.Context,sku string,raw []byte)error{
+ hash,e:=StoreImage(raw);if e!=nil{return e}
  r,e:=db.Exec(ctx,"update chichi_offerings set image_hash=?,updated_at=? where sku=?",hash,time.Now().UTC(),sku);if e!=nil{return e};n,e:=r.RowsAffected();if e!=nil||n!=1{return errors.New("SKU not found")};return nil
 }
 const columns="id,sku,kind,name,category,description,price_minor,currency,stock,image_hash"

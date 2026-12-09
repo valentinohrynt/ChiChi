@@ -30,12 +30,13 @@ type Config struct{
  Password string `json:"password"`
  TLS bool `json:"tls"`
  View string `json:"view"`
+ ImageOrigin string `json:"image_origin"`
  Mapping Mapping `json:"mapping"`
  Approved bool `json:"approved"`
  Enabled bool `json:"enabled"`
  Interval int `json:"interval"`
 }
-type Mapping struct{SKU string `json:"sku"`;Name string `json:"name"`;Category string `json:"category"`;Description string `json:"description"`;Price string `json:"price"`;Stock string `json:"stock"`;Currency string `json:"currency"`;Kind string `json:"kind"`;DefaultCurrency string `json:"default_currency"`;DefaultCategory string `json:"default_category"`}
+type Mapping struct{Image string `json:"image"`;SKU string `json:"sku"`;Name string `json:"name"`;Category string `json:"category"`;Description string `json:"description"`;Price string `json:"price"`;Stock string `json:"stock"`;Currency string `json:"currency"`;Kind string `json:"kind"`;DefaultCurrency string `json:"default_currency"`;DefaultCategory string `json:"default_category"`}
 type Column struct{Name string `json:"name"`;Type string `json:"type"`}
 type View struct{Name string `json:"name"`;Columns []Column `json:"columns"`}
 var ident=regexp.MustCompile("^[A-Za-z_][A-Za-z0-9_]{0,62}$")
@@ -50,11 +51,12 @@ func(c Config) Validate()error{
   if (c.Driver=="tidb"||c.Driver=="oracle"||c.Driver=="sqlserver")&&!c.TLS{return errors.New("driver requires verified TLS")}
   if (c.Driver=="postgres"||c.Driver=="oracle"||c.Driver=="sqlserver")&&!ident.MatchString(c.Schema){return errors.New("invalid schema")}
  }
+ if c.Mapping.Image!=""&&c.ImageOrigin!=""&&!validOrigin(c.ImageOrigin){return errors.New("invalid image origin")}
  if c.Interval!=0&&(c.Interval<5||c.Interval>1440){return errors.New("interval must be 5–1440 minutes")}
  if c.Enabled&&!c.Approved{return errors.New("public view approval required")}
  if c.Approved||c.Enabled{
   m:=c.Mapping;if !ident.MatchString(c.View)||!ident.MatchString(m.SKU)||!ident.MatchString(m.Name)||!currency.MatchString(m.DefaultCurrency)||len(m.DefaultCategory)>255||strings.TrimSpace(m.DefaultCategory)==""{return errors.New("required catalog mapping missing")}
-  for _,v:=range []string{m.Category,m.Description,m.Price,m.Stock,m.Currency,m.Kind}{if v!=""&&!ident.MatchString(v){return errors.New("invalid mapped column")}}
+  for _,v:=range []string{m.Category,m.Description,m.Price,m.Stock,m.Currency,m.Kind,m.Image}{if v!=""&&!ident.MatchString(v){return errors.New("invalid mapped column")}}
  }
  return nil
 }
@@ -140,12 +142,12 @@ func(c Config) Snapshot(ctx context.Context)([]byte,error){
   if c.Driver=="sqlserver"{q="select top (20001) "+strings.Join(parts,",")+" from "+relation}
   rows,e:=tx.QueryContext(ctx,q);if e!=nil{return errors.New("catalog read failed")};defer rows.Close()
   bytes:=0
-  for rows.Next(){var v [8]sql.NullString;if rows.Scan(&v[0],&v[1],&v[2],&v[3],&v[4],&v[5],&v[6],&v[7])!=nil{return errors.New("invalid source row")}
+  for rows.Next(){var v [9]sql.NullString;if rows.Scan(&v[0],&v[1],&v[2],&v[3],&v[4],&v[5],&v[6],&v[7],&v[8])!=nil{return errors.New("invalid source row")}
    for _,x:=range v{bytes+=len(x.String)};if bytes>12*1024*1024||len(result.Offerings)>=20000{return errors.New("snapshot limit exceeded")}
    x:=catalog.Item{SKU:v[0].String,Name:v[1].String,Category:m.DefaultCategory,Currency:m.DefaultCurrency,Kind:"product",Published:true}
    if v[2].Valid{x.Category=v[2].String};if v[3].Valid{x.Description=&v[3].String};if v[4].Valid{n:=json.Number(v[4].String);x.Price=&n}
    if v[5].Valid{n,e:=strconv.ParseInt(v[5].String,10,64);if e!=nil{return errors.New("invalid stock")};x.Stock=&n}
-   if v[6].Valid{x.Currency=v[6].String};if v[7].Valid{x.Kind=v[7].String};result.Offerings=append(result.Offerings,x)
+   if v[6].Valid{x.Currency=v[6].String};if v[7].Valid{x.Kind=v[7].String};if v[8].Valid&&v[8].String!=""{if !c.validImage(v[8].String){return errors.New("invalid mapped image reference")};x.ImageRef=&v[8].String};result.Offerings=append(result.Offerings,x)
   };if rows.Err()!=nil||len(result.Offerings)==0{return errors.New("empty or incomplete snapshot")};return nil
  });if e!=nil{return nil,e};return json.Marshal(result)
 }
