@@ -1,0 +1,34 @@
+{
+  "offerings": [
+    {
+      "sku": "DEMO-001",
+      "kind": "product",
+      "name": "Reusable water bottle",
+      "category": "Accessories",
+      "description": "Example catalog entry, replace before deployment.",
+      "price": 75000,
+      "currency": "IDR",
+      "stock": 8,
+      "published": false
+    },
+    {
+      "sku": "DEMO-S01",
+      "kind": "service",
+      "name": "Consultation",
+      "category": "Services",
+      "description": "Illustrative service entry.",
+      "price": null,
+      "currency": "IDR",
+      "stock": null,
+      "published": false
+    }
+  ],
+  "knowledge": [
+    {
+      "slug": "demo-hours",
+      "title": "Opening hours",
+      "body": "Example only: Monday–Friday, 09:00–17:00.",
+      "published": false
+    }
+  ]
+}
