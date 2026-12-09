@@ -71,10 +71,19 @@ The model does not receive database credentials or arbitrary SQL/write capabilit
 
 A send interrupted after entering sending state may have reached the external channel. Never blindly retry sending or delivery_unknown messages. Reconcile against the gateway first. Back up the database and application encryption key securely; establish retention and deletion procedures before production.
 
+## Extended operations
+
+- Optional catalog recommendation photos with durable per-attachment receipts through GOWA, GramRift and compatible generic media gateways.
+- Optional scoped, encrypted preferences and rolling extractive memory.
+- Signed comment inbox, text publication and comment-reply drafts with explicit administrator approval through a compatible social API gateway.
+- Restricted operator roles and a Docker Compose deployment profile for separate business instances, with isolated application keys, databases, queues and storage.
+
+See [Media and social operations](docs/SOCIAL.md), [Conversation memory](docs/MEMORY.md), and [Tenant deployment and permissions](docs/TENANTS.md).
+
 ## Remaining scope
 
-- Additional native adapters, outgoing catalog photos and other media, posting/comments and richer inbox UI.
-- Persistent typed conversation preferences, long-term summaries, role-based access, retention/deletion UI and tenant isolation.
+- Additional native social publishing adapters, GramRift inbound attachment retrieval, audio/video processing, media-rich posts and richer inbox UI.
+- Model-generated abstractive summaries, full retention/deletion UI and shared SaaS tenant control plane. The supplied multi-business deployment uses separate instances rather than a shared database.
 - Specialized POS/ERP writes, inventory allocation, calendar availability and payment adapters depend on the business integration.
 - Live model, gateway, Qdrant/Voyage and external business-system validation, recovery tooling and deployment hardening.
 

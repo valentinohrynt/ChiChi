@@ -40,6 +40,7 @@ class ProcessMessage implements ShouldQueue
                 $message->update(['status'=>'human_pending','answer'=>null]);return;
             }
             if($message->status==='pending'){
+                $message->update(['photo_plan'=>null,'preference_snapshot'=>null]);
                 $context=app(ConversationContext::class);
                 $context->collect($message);
                 $history=$context->history($message);

@@ -87,3 +87,7 @@ Set inbound_media=true on the explicit GOWA connection. Enable GOWA auto-downloa
 ## Contract and credit
 
 Outbound text uses POST /send/message with phone, message, reply_message_id and X-Device-Id, optionally Basic Auth. A confirmed response must have HTTP 200, code=SUCCESS and results.message_id. Non-confirmed outcomes are never blindly replayed. GOWA uses an unofficial WhatsApp client; use authorized accounts, comply with platform rules and review service risks. This guide does not imply affiliation with WhatsApp or GOWA.
+
+## Optional recommendation photo delivery
+
+Set CHICHI_RECOMMENDATION_PHOTOS=true and outbound_photos=true for the explicit connection. ChiChi sends approved catalog photos via multipart POST /send/image (image, phone, caption, reply_message_id, X-Device-Id). The text result is delivered first; each confirmed photo gets a separate recorded message ID. See [media and social operations](SOCIAL.md).

@@ -62,3 +62,7 @@ For troubleshooting, use the GramRift gateway event journal to distinguish an in
 ChiChi uses POST /send/message with chat_id, message, and reply_to_message_id only for known mid.* identifiers. Uses X-GramRift-Profile for non-default profile; the bearer key is profile-scoped. Requires HTTP 200 and top-level message_id to confirm a send. A timeout, 502 or missing confirmation is unknown; check the inbox before retrying anything. An asynchronous 202 is not success. Incoming media, comments, read receipts, edit/reaction events and outgoing posts are not currently processed by ChiChi's AI through GramRift. This is text customer support, not a full Instagram management suite yet.
 
 Use authorized accounts, respect platform rules and avoid unsolicited bulk messaging. ChiChi is independent of Instagram/Meta and does not bypass private account restrictions.
+
+## Optional recommendation photo delivery
+
+Set CHICHI_RECOMMENDATION_PHOTOS=true in ChiChi and outbound_photos=true on the GramRift connection. ChiChi uses multipart POST /send/media with file and the signed conversation's numeric chat_id (thread FBID). GramRift's endpoint is experimental and no caption is supported; text results are sent separately. Verify the actual media receipt and inbox before enabling for customers. Do not retry uncertain uploads. GramRift's documented current API does not offer a matching native inbound attachment download or feed publishing/comment-reply contract; use a compatible dedicated adapter for those capabilities. See [media and social operations](SOCIAL.md).

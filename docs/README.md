@@ -17,3 +17,11 @@ This is the canonical developer and operator documentation. Start with Installat
 | [Troubleshooting](TROUBLESHOOTING.md) | Diagnose each layer, status codes, test checklist |
 
 [Return to project README](../README.md)
+
+## Extended operations
+
+| Guide | Contents |
+| --- | --- |
+| [Media and social operations](SOCIAL.md) | Recommendation photos, generic media API, signed comments, publishing and approval |
+| [Conversation memory](MEMORY.md) | Persistent preferences, extractive summaries, expiry and clearing |
+| [Tenant deployment and permissions](TENANTS.md) | Isolated Compose projects and restricted operator roles |
