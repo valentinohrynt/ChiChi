@@ -27,6 +27,6 @@ func Allows(role,method,path string)bool{
  if method=="GET"&&(path=="/admin"||path=="/admin/"){return true}
  if role=="viewer"{return method=="GET"&&messagePath.MatchString(path)}
  if role=="support"{return method=="GET"&&(messagePath.MatchString(path)||attachmentPath.MatchString(path))||method=="POST"&&controlPath.MatchString(path)}
- if role=="catalog"{return method=="POST"&&path=="/admin/catalog"}
+ if role=="catalog"{return method=="POST"&&(path=="/admin/catalog"||path=="/admin/catalog/image"||path=="/admin/indexing")}
  return role=="publisher"&&path=="/admin/social"&&(method=="GET"||method=="POST")
 }

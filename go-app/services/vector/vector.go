@@ -100,7 +100,11 @@ func imageFile(hash string)(gateways.Attachment,error){
 func AttachImage(ctx context.Context,sku,path string)error{
  file,e:=os.Open(path);if e!=nil{return e};defer file.Close()
  raw,e:=io.ReadAll(io.LimitReader(file,gateways.MaxAttachment+1));if e!=nil{return e}
- if _,e=gateways.ValidateAttachment(raw,"image");e!=nil{return e}
+ return AttachBytes(ctx,sku,raw)
+}
+func AttachBytes(ctx context.Context,sku string,raw []byte)error{
+ if _,e:=gateways.ValidateAttachment(raw,"image");e!=nil{return e}
+ var e error
  hash:=digest(string(raw));dir:=filepath.Join("storage","app","private","catalog");if e=os.MkdirAll(dir,0700);e!=nil{return e}
  target:=filepath.Join(dir,hash);if e=os.WriteFile(target,raw,0600);e!=nil{return e}
  r,e:=db.Exec(ctx,"update chichi_offerings set image_hash=?,updated_at=? where sku=?",hash,time.Now().UTC(),sku);if e!=nil{return e};n,e:=r.RowsAffected();if e!=nil||n!=1{return errors.New("SKU not found")};return nil

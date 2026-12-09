@@ -16,4 +16,5 @@ var All = []db.Migration{
  {Name:"2026_12_09_100007_create_social",Run:createSocial},
  {Name:"2026_12_09_100008_create_operators",Run:createOperators},
  {Name:"2026_12_09_100009_create_legacy_keys",Run:createLegacyKeys},
+ {Name:"2026_12_09_100010_create_index_runs",Run:createIndexRuns},
 }

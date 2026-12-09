@@ -51,7 +51,7 @@ func supervise()error{
  exe,e:=os.Executable();if e!=nil{return e}
  if len(os.Args)!=2{return errors.New("usage: chichi start")}
  // Use the same executable for all roles, never a shell or a PHP/Node runtime.
- roles:=[][]string{{},{"queue:work","--queue=chatbot"},{"schedule:work"}}
+ roles:=[][]string{{},{"queue:work","--queue=chatbot"},{"queue:work","--queue=catalog"},{"schedule:work"}}
  type result struct{name string;err error};done:=make(chan result,len(roles))
  children:=[]*exec.Cmd{}
  for _,args:=range roles{
