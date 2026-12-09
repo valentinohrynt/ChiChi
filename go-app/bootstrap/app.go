@@ -4,7 +4,6 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
-    "go.laravel.com/console"
 	"go.laravel.com/db"
 	"go.laravel.com/db/mysql"
 	"go.laravel.com/db/postgres"
@@ -31,7 +30,7 @@ func Options() laravel.Options {
 		Migrations: migrations.All,
         Jobs: []any{inbox.Process{}},
         Schedule: commands.Schedule,
-        Commands: []console.Command{&commands.ImportCatalog{}},
+        Commands: []laravel.Command{&commands.ImportCatalog{}},
 		Services: laravel.BuildServices(services.New),
 	}
 }

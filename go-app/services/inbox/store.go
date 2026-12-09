@@ -23,6 +23,10 @@ type Row struct{
  Answer *string `json:"-"`
  Status string `json:"status"`
  OutgoingID *string `db:"outgoing_id" json:"-"`
+ ChatKey *string `json:"-"`
+ RemoteChange *string `json:"remote_change"`
+ OutgoingChange *string `json:"outgoing_change"`
+ Receipt *string `json:"receipt"`
  GenerationAttempts int `json:"-"`
  CreatedAt time.Time `json:"created_at"`
  UpdatedAt time.Time `json:"updated_at"`
@@ -36,7 +40,7 @@ func Enqueue(ctx context.Context,gateway string,c gateways.Connection,m gateways
   existing,e:=db.Select[Row](ctx,"select * from chichi_messages where event_key = ?",key);if e!=nil{return e}
   if len(existing)>0{duplicate=true;return nil}
   now:=time.Now().UTC()
-  _,e=db.Exec(ctx,"insert into chichi_messages (event_key,scope,gateway_id,route_hash,payload,status,created_at,updated_at) values (?,?,?,?,?,?,?,?)",key,scope,gateway,c.RouteHash(),sealed,"pending",now,now)
+  _,e=db.Exec(ctx,"insert into chichi_messages (event_key,scope,gateway_id,route_hash,payload,status,created_at,updated_at,chat_key) values (?,?,?,?,?,?,?,?,?)",key,scope,gateway,c.RouteHash(),sealed,"pending",now,now,gateways.ChatKey(gateway,m.Account,m.Chat))
   return e
  })
  if err!=nil{return false,err};if !acquired{return false,errors.New("ingest busy")}

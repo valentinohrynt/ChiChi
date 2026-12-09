@@ -23,7 +23,7 @@ func Control(ctx context.Context,id int64,action,text string)error{
    }
    _,err:=db.Table("chichi_controls").Upsert(ctx,[]db.Values{{"scope":r.Scope,"paused":action=="pause","created_at":now,"updated_at":now}},[]string{"scope"},[]string{"paused","updated_at"});return err
   case "manual_reply":
-   if r.Status!="human_pending"||strings.TrimSpace(text)==""||utf8.RuneCountInString(text)>2000{return errors.New("invalid manual reply")}
+   if r.RemoteChange!=nil||r.Status!="human_pending"||strings.TrimSpace(text)==""||utf8.RuneCountInString(text)>2000{return errors.New("invalid manual reply")}
    n,e:=db.SelectOne[int64](ctx,"select count(*) from chichi_controls where scope=? and paused=?",r.Scope,true);if e!=nil{return e};if n!=1{return errors.New("pause the conversation first")}
    sealed,e:=crypt.EncryptString(ctx,text);if e!=nil{return e}
    changed,e:=Set(ctx,r.EventKey,"human_pending","manual_ready",&sealed,nil);dispatch=changed;return e
@@ -38,7 +38,7 @@ func Control(ctx context.Context,id int64,action,text string)error{
    n,e:=db.SelectOne[int64](ctx,"select count(*) from chichi_messages where scope=? and status in ('pending','ready','manual_ready','sending','delivery_unknown','human_pending')",r.Scope);if e!=nil{return e};if n>0{return errors.New("unresolved conversation")}
    sealed,e:=crypt.EncryptString(ctx,"{}");if e!=nil{return e}
    return db.Transaction(ctx,func(ctx context.Context)error{
-    _,e:=db.Exec(ctx,"update chichi_messages set payload=?,answer=null,outgoing_id=null,status='erased',updated_at=? where scope=?",sealed,now,r.Scope);if e!=nil{return e}
+    _,e:=db.Exec(ctx,"update chichi_messages set payload=?,answer=null,outgoing_id=null,chat_key=null,remote_change=null,outgoing_change=null,receipt=null,status='erased',updated_at=? where scope=?",sealed,now,r.Scope);if e!=nil{return e}
     _,e=db.Exec(ctx,"delete from chichi_controls where scope=?",r.Scope);return e
    })
   default:return errors.New("unknown control")

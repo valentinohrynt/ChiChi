@@ -20,6 +20,7 @@ func(j Process) Handle(ctx context.Context)error{
  r,err:=Load(ctx,j.EventKey);if err!=nil{return err}
  acquired,err:=cache.Lock("chichi:conversation:"+r.Scope,200*time.Second).Run(ctx,func(ctx context.Context)error{
   r,err:=Load(ctx,j.EventKey);if err!=nil{return err}
+  if r.RemoteChange!=nil{return nil}
   if r.Status!="pending"&&r.Status!="ready"&&r.Status!="manual_ready"{return nil}
   m,err:=r.Message(ctx);if err!=nil{return err}
   c,ok:=s.Gateways[r.GatewayID]
@@ -51,7 +52,7 @@ func(j Process) Handle(ctx context.Context)error{
  if err!=nil{return err};if !acquired{return errors.New("conversation busy")};return nil
 }
 func History(ctx context.Context,r Row)([]agent.Turn,error){
- rows,err:=db.Select[Row](ctx,"select * from chichi_messages where scope=? and id<? and status='sent' and created_at>=? order by id desc limit 10",r.Scope,r.ID,r.CreatedAt.Add(-30*time.Minute))
+ rows,err:=db.Select[Row](ctx,"select * from chichi_messages where scope=? and id<? and status='sent' and remote_change is null and outgoing_change is null and created_at>=? order by id desc limit 10",r.Scope,r.ID,r.CreatedAt.Add(-30*time.Minute))
  if err!=nil{return nil,err}
  result:=make([]agent.Turn,0,len(rows))
  for i:=len(rows)-1;i>=0;i--{x:=rows[i];if x.Answer==nil{continue};m,e:=x.Message(ctx);if e!=nil{return nil,e};a,e:=crypt.DecryptString(ctx,*x.Answer);if e!=nil{return nil,e};result=append(result,agent.Turn{Customer:m.Text,Assistant:a})}

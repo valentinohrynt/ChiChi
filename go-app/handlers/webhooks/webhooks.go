@@ -28,6 +28,7 @@ func Receive(w http.ResponseWriter,r *http.Request){
 	if !s.LiveEnabled{reply(w,503,"migration_not_ready");return}
     // Only explicit sandbox allowlists are accepted during the migration.
     if c.AllowAll||len(c.Allowed)==0{reply(w,503,"sandbox_allowlist_required");return}
+    if e.Event!="message"{state,err:=inbox.Observe(r.Context(),r.PathValue("gateway"),c,e);if err!=nil{reply(w,503,"observation_unavailable");return};reply(w,200,state);return}
     m,err:=gateways.NormalizeText(c,e);if err!=nil{reply(w,200,"ignored");return}
     duplicate,err:=inbox.Enqueue(r.Context(),r.PathValue("gateway"),c,m)
     if err!=nil{reply(w,503,"queue_unavailable");return}

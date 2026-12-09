@@ -25,7 +25,14 @@ type Connection struct {
 	Password string `json:"password"`
 	Token string `json:"token"`
 	AllowAll bool `json:"allow_all"`
-	Allowed []string `json:"allowed"`
+	SendPath string `json:"send_path"`
+ IDPath string `json:"id_path"`
+ StatusPath string `json:"status_path"`
+ StatusValue any `json:"status_value"`
+ Fields map[string]string `json:"fields"`
+ ObserveReceipts bool `json:"observe_receipts"`
+ ObserveChanges bool `json:"observe_changes"`
+ Allowed []string `json:"allowed"`
 	Blocked []string `json:"blocked"`
 }
 type Envelope struct {
@@ -64,7 +71,7 @@ func (c Connection) Validate(id string) error {
 	if !connPattern.MatchString(id)||!idPattern.MatchString(c.Account)||len(c.Secret)<32||len(c.Secret)>1024{return errors.New("invalid gateway ID, account or secret")}
 	u,e:=url.Parse(c.URL)
 	if e!=nil||u.Hostname()==""||(u.Scheme!="https"&&u.Scheme!="http")||u.User!=nil||u.RawQuery!=""||u.Fragment!=""{return errors.New("invalid gateway URL")}
-	if c.Type!="gowa"&&c.Type!="gramrift"{return errors.New("gateway adapter not migrated")}
+	if c.Type!="gowa"&&c.Type!="gramrift"&&c.Type!="generic"{return errors.New("gateway adapter not migrated")}
 	switch c.Auth {
 	case "basic":if c.Username==""||c.Password==""{return errors.New("missing basic credentials")}
 	case "bearer":if c.Token==""{return errors.New("missing bearer token")}
@@ -72,7 +79,8 @@ func (c Connection) Validate(id string) error {
 	default:return errors.New("unsupported authentication")
 	}
 	if c.Type=="gramrift"&&(c.Auth!="bearer"||!numeric.MatchString(c.Account)||!profilePattern.MatchString(fallback(c.Profile,"default"))){return errors.New("GramRift requires a numeric account and scoped bearer key")}
-	if c.Device!=""&&!idPattern.MatchString(c.Device){return errors.New("invalid device")}
+	if c.Type=="generic"{if !pathPattern.MatchString(c.SendPath)||!fieldPath.MatchString(c.IDPath)||(c.StatusPath!=""&&!fieldPath.MatchString(c.StatusPath)){return errors.New("invalid generic delivery contract")}; if _,err:=c.genericFields();err!=nil{return err}}
+ if c.Device!=""&&!idPattern.MatchString(c.Device){return errors.New("invalid device")}
 	if len(c.Allowed)>1000||len(c.Blocked)>1000{return errors.New("too many sender IDs")}
 	return nil
 }
@@ -123,7 +131,8 @@ func NormalizeText(c Connection,e Envelope)(Message,error){
 		if e.ProfileID!=""&&e.ProfileID!=profile{return Message{},errors.New("profile mismatch")}
 		m.Device=profile;m.Target=fallback(p.ThreadID,p.ChatID)
 		if !numeric.MatchString(p.ChatID)||!numeric.MatchString(p.From)||!numeric.MatchString(m.Target){return Message{},errors.New("invalid Instagram conversation")}
-	default:return Message{},errors.New("unsupported adapter")
+	case "generic":m.Device=fallback(e.SessionID,e.DeviceID);m.Target=p.ChatID
+ default:return Message{},errors.New("unsupported adapter")
 	}
 	if !idPattern.MatchString(m.Device)||!c.allows(m.Sender){return Message{},errors.New("sender or device not allowed")}
 	for _,q:=range []string{p.RepliedToID,p.ReplyToMessageID,p.ReplyTo.MessageID,p.ReplyTo.ID}{if idPattern.MatchString(q){m.QuoteID=q;break}}
@@ -140,3 +149,15 @@ func ParseConnections(raw []byte)(map[string]Connection,error){
 	for id,v:=range c{if v.Enabled{if err:=v.Validate(id);err!=nil{return nil,err}}}
 	return c,nil
 }
+
+var pathPattern=regexp.MustCompile("^/([A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+$")
+var fieldPath=regexp.MustCompile("^[A-Za-z0-9_]+([.][A-Za-z0-9_]+)*$")
+var fieldName=regexp.MustCompile("^[A-Za-z0-9_]{1,64}$")
+func(c Connection) genericFields()(map[string]string,error){
+ out:=map[string]string{"chat":"chat_id","text":"message"};for k,v:=range c.Fields{switch k{case "chat","text","reply","account","device":default:return nil,errors.New("invalid field mapping")};if !fieldName.MatchString(v){return nil,errors.New("invalid field name")};out[k]=v}
+ seen:=map[string]bool{};for _,v:=range out{if seen[v]{return nil,errors.New("duplicate field name")};seen[v]=true};return out,nil
+}
+
+func ChatKey(gateway,account,chat string)string{b,_:=json.Marshal([]string{gateway,account,chat});s:=sha256.Sum256(b);return hex.EncodeToString(s[:])}
+func ValidRemoteID(id string)bool{return idPattern.MatchString(id)}
+func ValidChat(kind,chat string)bool{if kind=="gowa"{return jid.MatchString(chat)};return kind=="gramrift"&&numeric.MatchString(chat)}
