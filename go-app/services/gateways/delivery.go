@@ -15,7 +15,7 @@ import (
  "unicode/utf8"
 )
 func (c Connection) RouteHash() string {
- b,_:=json.Marshal([]any{c.Type,c.URL,c.Account,c.Device,c.Profile,c.SendPath,c.IDPath,c.StatusPath,c.StatusValue,c.Fields})
+ b,_:=json.Marshal([]any{c.Type,c.URL,c.Account,c.Device,c.Profile,c.SendPath,c.IDPath,c.StatusPath,c.StatusValue,c.Fields,c.MediaDownloadPath})
  sum:=sha256.Sum256(b);return hex.EncodeToString(sum[:])
 }
 func(c Connection) AllowsMessage(m Message)bool{

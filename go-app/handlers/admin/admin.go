@@ -23,7 +23,7 @@ func Auth(next http.Handler)http.Handler{return http.HandlerFunc(func(w http.Res
 })}
 type stateCount struct{Status string `json:"status"`;Total int64 `json:"total"`}
 type gatewayView struct{ID string `json:"id"`;Kind string `json:"type"`;Enabled bool `json:"enabled"`;TextOnly bool `json:"text_only"`}
-type turn struct{ID int64 `json:"id"`;Question string `json:"question"`;Answer string `json:"answer"`;Status string `json:"status"`;CreatedAt time.Time `json:"created_at"`}
+type turn struct{ID int64 `json:"id"`;Question string `json:"question"`;Answer string `json:"answer"`;Status string `json:"status"`;CreatedAt time.Time `json:"created_at"`;MediaKind string `json:"media_kind"`;Preview bool `json:"preview"`;Receipt *string `json:"receipt"`;RemoteChange *string `json:"remote_change"`;OutgoingChange *string `json:"outgoing_change"`}
 func Dashboard(r *web.Request)*web.Response{
  s:=services.From(r);ai,rev,err:=services.AIConfig(r);if err!=nil{return web.Abort(503)}
  counts,err:=db.Select[stateCount](r,"select status,count(*) as total from chichi_messages where status!='erased' group by status");if err!=nil{return web.Abort(503)}
@@ -38,7 +38,7 @@ func Detail(r *web.Request)*web.Response{
  id,err:=strconv.ParseInt(r.PathValue("id"),10,64);if err!=nil{return web.Abort(404)}
  m,err:=db.SelectOne[inbox.Row](r,"select * from chichi_messages where id=? and status!='erased'",id);if err!=nil{return web.Abort(404)}
  rows,err:=db.Select[inbox.Row](r,"select * from chichi_messages where scope=? and status!='erased' order by id desc limit 30",m.Scope);if err!=nil{return web.Abort(503)}
- turns:=[]turn{};for i:=len(rows)-1;i>=0;i--{x:=rows[i];msg,e:=x.Message(r);if e!=nil{return web.Abort(503)};a:="";if x.Answer!=nil{a,e=crypt.DecryptString(r,*x.Answer);if e!=nil{return web.Abort(503)}};turns=append(turns,turn{x.ID,msg.Text,a,x.Status,x.CreatedAt})}
+ turns:=[]turn{};for i:=len(rows)-1;i>=0;i--{x:=rows[i];msg,e:=x.Message(r);if e!=nil{return web.Abort(503)};a:="";if x.Answer!=nil{a,e=crypt.DecryptString(r,*x.Answer);if e!=nil{return web.Abort(503)}};c,ok:=services.From(r).Gateways[x.GatewayID];preview:=ok&&c.OperatorPreview&&c.RouteHash()==x.RouteHash&&c.AllowsMedia(msg.MediaKind)&&x.RemoteChange==nil;if x.RemoteChange!=nil&&*x.RemoteChange=="deleted"{msg.Text="[Removed remotely]"};if x.OutgoingChange!=nil&&*x.OutgoingChange=="deleted"{a="[Removed remotely]"};turns=append(turns,turn{x.ID,msg.Text,a,x.Status,x.CreatedAt,msg.MediaKind,preview,x.Receipt,x.RemoteChange,x.OutgoingChange})}
  paused,err:=db.SelectOne[int64](r,"select count(*) from chichi_controls where scope=? and paused=?",m.Scope,true);if err!=nil{return web.Abort(503)}
  return inertia.Render("Conversation",inertia.Props{"id":id,"gateway":m.GatewayID,"status":m.Status,"paused":paused>0,"turns":turns})
 }
@@ -53,4 +53,15 @@ func Settings(r *web.Request)*web.Response{
  if r.BindInto(&f)!=nil||len(f.Key)>4096||len(f.Business)>255||strings.TrimSpace(f.Business)==""{return web.Abort(422)}
  if services.SaveAI(r,agent.Config{Provider:f.Provider,Model:f.Model,Key:f.Key,Business:f.Business},f.Revision)!=nil{return web.Text("Invalid AI settings or stale revision.").WithStatus(422)}
  return web.Redirect("/admin")
+}
+
+func Attachment(w http.ResponseWriter,r *http.Request){
+ id,err:=strconv.ParseInt(r.PathValue("id"),10,64);if err!=nil{http.NotFound(w,r);return}
+ row,err:=db.SelectOne[inbox.Row](r.Context(),"select * from chichi_messages where id=? and status!='erased' and remote_change is null",id);if err!=nil{http.NotFound(w,r);return}
+ c,ok:=services.From(r.Context()).Gateways[row.GatewayID];if !ok||!c.OperatorPreview||c.RouteHash()!=row.RouteHash{http.NotFound(w,r);return}
+ m,err:=row.Message(r.Context());if err!=nil{http.NotFound(w,r);return}
+ a,err:=c.Download(r.Context(),m);if err!=nil{http.NotFound(w,r);return}
+ ext:=map[string]string{"image/jpeg":"jpg","image/png":"png","image/webp":"webp","application/pdf":"pdf","audio/mpeg":"mp3","audio/ogg":"ogg","audio/mp4":"m4a","audio/wave":"wav","audio/wav":"wav","video/mp4":"mp4"}[a.MIME]
+ if ext==""{http.NotFound(w,r);return}
+ w.Header().Set("Content-Type",a.MIME);w.Header().Set("Content-Disposition","attachment; filename=attachment."+ext);w.Header().Set("Content-Security-Policy","default-src 'none'; sandbox");w.Header().Set("Cache-Control","no-store, private");w.Header().Set("X-Content-Type-Options","nosniff");_,_=w.Write(a.Bytes)
 }

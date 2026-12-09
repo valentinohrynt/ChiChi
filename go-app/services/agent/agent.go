@@ -4,6 +4,8 @@ import (
  "bytes"
  "context"
  "encoding/json"
+ "encoding/base64"
+ "app/services/gateways"
  "errors"
  "fmt"
  "io"
@@ -41,12 +43,24 @@ func(c Config) Validate()error{
  default:return errors.New("unsupported provider")
  };return nil
 }
-func Run(ctx context.Context,c Config,question string,history []Turn,quote string)(string,error){
+func Run(ctx context.Context,c Config,question string,history []Turn,quote string,attachments ...gateways.Attachment)(string,error){
  if err:=c.Validate();err!=nil{return "",err}
  ctx,cancel:=context.WithTimeout(ctx,100*time.Second);defer cancel()
  payload,_:=json.Marshal(map[string]any{"business":c.Business,"recent_delivered_turns":history,"quote_id_unresolved":quote,"message":question})
  text:=string(payload)
  d:=dialogue{input:[]any{map[string]any{"role":"user","content":[]any{map[string]any{"type":"input_text","text":text}}}},messages:[]any{map[string]any{"role":"system","content":instructions},map[string]any{"role":"user","content":text}},contents:[]any{map[string]any{"role":"user","parts":[]any{map[string]any{"text":text}}}}}
+ if len(attachments)>0{
+  a:=attachments[0];encoded:=base64.StdEncoding.EncodeToString(a.Bytes);uri:="data:"+a.MIME+";base64,"+encoded
+  if a.Kind=="image"{
+   d.input=[]any{map[string]any{"role":"user","content":[]any{map[string]any{"type":"input_text","text":text},map[string]any{"type":"input_image","image_url":uri}}}}
+   d.messages[1]=map[string]any{"role":"user","content":[]any{map[string]any{"type":"text","text":text},map[string]any{"type":"image_url","image_url":map[string]string{"url":uri}}}}
+   d.contents[0]=map[string]any{"role":"user","parts":[]any{map[string]any{"text":text},map[string]any{"inlineData":map[string]string{"mimeType":a.MIME,"data":encoded}}}}
+  }else if a.Kind=="document"{
+   d.input=[]any{map[string]any{"role":"user","content":[]any{map[string]any{"type":"input_text","text":text},map[string]any{"type":"input_file","filename":"customer.pdf","file_data":uri}}}}
+   d.messages[1]=map[string]any{"role":"user","content":[]any{map[string]any{"type":"text","text":text},map[string]any{"type":"file","file":map[string]string{"filename":"customer.pdf","file_data":uri}}}}
+   d.contents[0]=map[string]any{"role":"user","parts":[]any{map[string]any{"text":text},map[string]any{"inlineData":map[string]string{"mimeType":a.MIME,"data":encoded}}}}
+  }else{return "",errors.New("unsupported model attachment")}
+ }
  results:=map[string]string{};seen:=map[string]bool{}
  for i:=0;i<5;i++{
   definitions:=defs(i==4&&len(results)>0)

@@ -32,6 +32,14 @@ type Connection struct {
  Fields map[string]string `json:"fields"`
  ObserveReceipts bool `json:"observe_receipts"`
  ObserveChanges bool `json:"observe_changes"`
+ InboundMedia bool `json:"inbound_media"`
+ InboundAudio bool `json:"inbound_audio"`
+ InboundVideo bool `json:"inbound_video"`
+ OperatorPreview bool `json:"operator_preview"`
+ OperatorMedia bool `json:"operator_media"`
+ OperatorActions bool `json:"operator_actions"`
+ ExperimentalMedia bool `json:"allow_experimental_media"`
+ MediaDownloadPath string `json:"media_download_path"`
  Allowed []string `json:"allowed"`
 	Blocked []string `json:"blocked"`
 }
@@ -42,7 +50,7 @@ type Envelope struct {
 	ProfileID string `json:"profile_id"`
 	Payload json.RawMessage `json:"payload"`
 }
-type Message struct { Account, Device, Chat, Target, Sender, ID, Text, QuoteID string }
+type Message struct { Account, Device, Chat, Target, Sender, ID, Text, QuoteID, MediaKind, AttachmentID string }
 type payload struct {
 	ID string `json:"id"`
 	ChatID string `json:"chat_id"`
@@ -80,6 +88,7 @@ func (c Connection) Validate(id string) error {
 	}
 	if c.Type=="gramrift"&&(c.Auth!="bearer"||!numeric.MatchString(c.Account)||!profilePattern.MatchString(fallback(c.Profile,"default"))){return errors.New("GramRift requires a numeric account and scoped bearer key")}
 	if c.Type=="generic"{if !pathPattern.MatchString(c.SendPath)||!fieldPath.MatchString(c.IDPath)||(c.StatusPath!=""&&!fieldPath.MatchString(c.StatusPath)){return errors.New("invalid generic delivery contract")}; if _,err:=c.genericFields();err!=nil{return err}}
+ if c.MediaDownloadPath!=""&&(c.Type!="generic"||!pathPattern.MatchString(c.MediaDownloadPath)){return errors.New("invalid media download path")}
  if c.Device!=""&&!idPattern.MatchString(c.Device){return errors.New("invalid device")}
 	if len(c.Allowed)>1000||len(c.Blocked)>1000{return errors.New("too many sender IDs")}
 	return nil
@@ -113,15 +122,12 @@ func NormalizeText(c Connection,e Envelope)(Message,error){
 	if err:=json.Unmarshal(e.Payload,&p);err!=nil{return m,errors.New("invalid payload")}
 	var raw map[string]json.RawMessage
 	if err:=json.Unmarshal(e.Payload,&raw);err!=nil{return m,errors.New("invalid payload")}
-	for _,k:=range []string{"image","document","audio","video","sticker","gif","interactive_reply","selection","attachments"}{
-		v:=strings.TrimSpace(string(raw[k]));if v!=""&&v!="null"&&v!="false"&&v!="[]"&&v!="{}"&&v!=`""`{return m,errors.New("media contract not migrated")}
-	}
-	if p.IsFromMe==nil||*p.IsFromMe||p.IsGroup||p.Recovered||p.Source=="history_recovery"||p.ViewOnce||p.Ephemeral{return m,errors.New("not a fresh inbound direct message")}
-	if p.Type!=""&&p.Type!="text"{return m,errors.New("non-text event")}
-	text:=strings.TrimSpace(p.Body)
-	if text==""||utf8.RuneCountInString(text)>2000{return m,errors.New("invalid text")}
+ if p.IsFromMe==nil||*p.IsFromMe||p.IsGroup||p.Recovered||p.Source=="history_recovery"||p.ViewOnce||p.Ephemeral{return m,errors.New("not a fresh inbound direct message")}
+ kind,attachment,err:=c.mediaEnvelope(raw,p.Type);if err!=nil{return m,err}
+ text:=strings.TrimSpace(p.Body);if text==""&&kind!=""{text="[Customer sent an attachment without a caption]"}
+ if text==""||utf8.RuneCountInString(text)>2000{return m,errors.New("invalid text")}
 	for _,id:=range []string{e.DeviceID,p.ID,p.ChatID,p.From}{if !idPattern.MatchString(id){return m,errors.New("invalid message identifiers")}}
-	m=Message{Account:e.DeviceID,Chat:p.ChatID,Sender:p.From,ID:p.ID,Text:text}
+	m=Message{Account:e.DeviceID,Chat:p.ChatID,Sender:p.From,ID:p.ID,Text:text,MediaKind:kind,AttachmentID:attachment}
 	switch c.Type{
 	case "gowa":
 		if !jid.MatchString(p.ChatID)||p.ChatID!=p.From{return Message{},errors.New("not a direct WhatsApp conversation")}
@@ -161,3 +167,29 @@ func(c Connection) genericFields()(map[string]string,error){
 func ChatKey(gateway,account,chat string)string{b,_:=json.Marshal([]string{gateway,account,chat});s:=sha256.Sum256(b);return hex.EncodeToString(s[:])}
 func ValidRemoteID(id string)bool{return idPattern.MatchString(id)}
 func ValidChat(kind,chat string)bool{if kind=="gowa"{return jid.MatchString(chat)};return kind=="gramrift"&&numeric.MatchString(chat)}
+
+func present(v json.RawMessage)bool{s:=strings.TrimSpace(string(v));return s!=""&&s!="null"&&s!="false"&&s!="[]"&&s!="{}"&&s!="\"\""}
+var attachmentPattern=regexp.MustCompile("^[a-f0-9]{64}$")
+func(c Connection) AllowsMedia(kind string)bool{
+ if c.Type=="gramrift"&&!c.ExperimentalMedia{return false}
+ if c.Type=="generic"{return c.InboundMedia&&c.MediaDownloadPath!=""&&(kind=="image"||kind=="document")}
+ switch kind{case "image":return c.InboundMedia;case "document":return c.Type=="gowa"&&c.InboundMedia;case "audio":return c.InboundAudio;case "video":return c.InboundVideo&&c.OperatorPreview}
+ return false
+}
+func(c Connection) mediaEnvelope(raw map[string]json.RawMessage,typ string)(string,string,error){
+ for _,k:=range []string{"interactive_reply","selection","sticker","gif"}{if present(raw[k]){return "","",errors.New("unsupported event")}}
+ if c.Type=="gramrift"{
+  if present(raw["attachments"]){
+   var schema int;var list []struct{ID string `json:"id"`;Type string `json:"type"`;DownloadURL string `json:"download_url"`}
+   if json.Unmarshal(raw["schema_version"],&schema)!=nil||schema!=2||json.Unmarshal(raw["attachments"],&list)!=nil||len(list)!=1{return "","",errors.New("invalid normalized attachment")}
+   a:=list[0];if a.Type!=typ||!c.AllowsMedia(a.Type)||!attachmentPattern.MatchString(a.ID)||a.DownloadURL!="/media/"+a.ID{return "","",errors.New("unsupported attachment")}
+   return a.Type,a.ID,nil
+  }
+  for _,k:=range []string{"image","document","audio","video"}{if present(raw[k]){return "","",errors.New("legacy media unsupported")}}
+ }else{
+  if present(raw["attachments"]){return "","",errors.New("unsupported attachments")}
+  kind:="";for _,k:=range []string{"image","document","audio","video"}{if present(raw[k]){if kind!=""||!c.AllowsMedia(k){return "","",errors.New("unsupported media")};kind=k}}
+  if kind!=""{return kind,"",nil}
+ }
+ if typ!=""&&typ!="text"{return "","",errors.New("non-text event")};return "","",nil
+}

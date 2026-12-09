@@ -15,6 +15,7 @@ func Web(route *routing.Router, cfg *config.Config) {
     secure:=route.Prefix("/admin").Middleware(web.WrapMiddleware(admin.Auth))
     secure.Get("/",admin.Dashboard)
     secure.Get("/messages/{id}",admin.Detail)
+    secure.Handle("GET /messages/{id}/attachment",http.HandlerFunc(admin.Attachment))
     secure.Post("/messages/{id}/control",admin.Control)
     secure.Post("/settings",admin.Settings)
 	route.Fallback(func(*web.Request)*web.Response{return web.Abort(http.StatusNotFound)})

@@ -7,6 +7,7 @@ import (
 
  "app/services"
  "app/services/agent"
+ "app/services/gateways"
  "go.laravel.com/cache"
  "go.laravel.com/crypt"
  "go.laravel.com/db"
@@ -30,13 +31,22 @@ func(j Process) Handle(ctx context.Context)error{
   if err!=nil{return err};if earlier>0{return errors.New("earlier conversation turn unresolved")}
   paused,err:=db.SelectOne[int64](ctx,"select count(*) from chichi_controls where scope=? and paused=?",r.Scope,true)
   if err!=nil{return err};if paused>0&&r.Status!="manual_ready"{_,err=Set(ctx,r.EventKey,r.Status,"human_pending",nil,nil);return err}
+  if m.MediaKind=="video"&&r.Status!="manual_ready"{_,err=Set(ctx,r.EventKey,r.Status,"human_pending",nil,nil);return err}
   if r.Status=="manual_ready"&&paused==0{return errors.New("manual reply requires paused conversation")}
   if r.Status=="pending"{
    if r.GenerationAttempts>=3{_,err=Set(ctx,r.EventKey,"pending","failed",nil,nil);return err}
    _,err=db.Exec(ctx,"update chichi_messages set generation_attempts=generation_attempts+1,updated_at=? where event_key=? and status=?",time.Now().UTC(),r.EventKey,"pending");if err!=nil{return err}
    hist,err:=History(ctx,r);if err!=nil{return err}
    ai,_,err:=services.AIConfig(ctx);if err!=nil{return err}
-   answer,err:=agent.Run(ctx,ai,m.Text,hist,m.QuoteID);if err!=nil{return err}
+   question:=m.Text;var attachments []gateways.Attachment
+   answer:=""
+   if m.MediaKind!=""{
+    a,e:=c.Download(ctx,m)
+    if e!=nil{answer="Maaf, lampiran tidak dapat dibaca. Silakan kirim keterangan teks."}else if a.Kind=="audio"{
+     transcript,e:=agent.Transcribe(ctx,s.TranscriptionKey,s.TranscriptionModel,a);if e!=nil{answer="Maaf, audio tidak dapat dibaca. Silakan kirim pesan teks."}else{question+="\n[Voice transcript: "+transcript+"]"}
+    }else{attachments=append(attachments,a)}
+   }
+   if answer==""{answer,err=agent.Run(ctx,ai,question,hist,m.QuoteID,attachments...);if err!=nil{return err}}
    sealed,err:=crypt.EncryptString(ctx,answer);if err!=nil{return err}
    changed,err:=Set(ctx,r.EventKey,"pending","ready",&sealed,nil);if err!=nil||!changed{return err}
    r.Answer=&sealed;r.Status="ready"
