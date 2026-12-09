@@ -20,27 +20,29 @@ func(j Process) Handle(ctx context.Context)error{
  r,err:=Load(ctx,j.EventKey);if err!=nil{return err}
  acquired,err:=cache.Lock("chichi:conversation:"+r.Scope,200*time.Second).Run(ctx,func(ctx context.Context)error{
   r,err:=Load(ctx,j.EventKey);if err!=nil{return err}
-  if r.Status!="pending"&&r.Status!="ready"{return nil}
+  if r.Status!="pending"&&r.Status!="ready"&&r.Status!="manual_ready"{return nil}
   m,err:=r.Message(ctx);if err!=nil{return err}
   c,ok:=s.Gateways[r.GatewayID]
-  if !ok||c.RouteHash()!=r.RouteHash||!c.AllowsMessage(m){_,err=Set(ctx,r.EventKey,r.Status,"gateway_unavailable",nil,nil);return err}
+  if !ok||c.AllowAll||len(c.Allowed)==0||c.RouteHash()!=r.RouteHash||!c.AllowsMessage(m){_,err=Set(ctx,r.EventKey,r.Status,"gateway_unavailable",nil,nil);return err}
   // Older unresolved rows must finish before a new turn is processed.
-  earlier,err:=db.SelectOne[int64](ctx,"select count(*) from chichi_messages where scope=? and id<? and status in ('pending','ready','sending','delivery_unknown','human_pending')",r.Scope,r.ID)
+  earlier,err:=db.SelectOne[int64](ctx,"select count(*) from chichi_messages where scope=? and id<? and status in ('pending','ready','sending','delivery_unknown','human_pending','manual_ready')",r.Scope,r.ID)
   if err!=nil{return err};if earlier>0{return errors.New("earlier conversation turn unresolved")}
   paused,err:=db.SelectOne[int64](ctx,"select count(*) from chichi_controls where scope=? and paused=?",r.Scope,true)
-  if err!=nil{return err};if paused>0{_,err=Set(ctx,r.EventKey,r.Status,"human_pending",nil,nil);return err}
+  if err!=nil{return err};if paused>0&&r.Status!="manual_ready"{_,err=Set(ctx,r.EventKey,r.Status,"human_pending",nil,nil);return err}
+  if r.Status=="manual_ready"&&paused==0{return errors.New("manual reply requires paused conversation")}
   if r.Status=="pending"{
    if r.GenerationAttempts>=3{_,err=Set(ctx,r.EventKey,"pending","failed",nil,nil);return err}
    _,err=db.Exec(ctx,"update chichi_messages set generation_attempts=generation_attempts+1,updated_at=? where event_key=? and status=?",time.Now().UTC(),r.EventKey,"pending");if err!=nil{return err}
    hist,err:=History(ctx,r);if err!=nil{return err}
-   answer,err:=agent.Run(ctx,s.AI,m.Text,hist,m.QuoteID);if err!=nil{return err}
+   ai,_,err:=services.AIConfig(ctx);if err!=nil{return err}
+   answer,err:=agent.Run(ctx,ai,m.Text,hist,m.QuoteID);if err!=nil{return err}
    sealed,err:=crypt.EncryptString(ctx,answer);if err!=nil{return err}
    changed,err:=Set(ctx,r.EventKey,"pending","ready",&sealed,nil);if err!=nil||!changed{return err}
    r.Answer=&sealed;r.Status="ready"
   }
   if r.Answer==nil{return errors.New("missing prepared reply")}
   answer,err:=crypt.DecryptString(ctx,*r.Answer);if err!=nil{return err}
-  changed,err:=Set(ctx,r.EventKey,"ready","sending",r.Answer,nil);if err!=nil||!changed{return err}
+  changed,err:=Set(ctx,r.EventKey,r.Status,"sending",r.Answer,nil);if err!=nil||!changed{return err}
   result:=c.SendText(ctx,m,answer)
   var remote *string;if result.RemoteID!=""{remote=&result.RemoteID}
   // If persistence fails after send, recovery marks sending as unknown, never retries it.

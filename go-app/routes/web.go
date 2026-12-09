@@ -2,6 +2,7 @@ package routes
 
 import (
 	"net/http"
+    "app/handlers/admin"
 	"go.laravel.com/config"
 	"go.laravel.com/inertia"
 	"go.laravel.com/routing"
@@ -11,5 +12,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/",func(r *web.Request)*web.Response{
 		return inertia.Render("Welcome",inertia.Props{})
 	})
+    secure:=route.Prefix("/admin").Middleware(web.WrapMiddleware(admin.Auth))
+    secure.Get("/",admin.Dashboard)
+    secure.Get("/messages/{id}",admin.Detail)
+    secure.Post("/messages/{id}/control",admin.Control)
+    secure.Post("/settings",admin.Settings)
 	route.Fallback(func(*web.Request)*web.Response{return web.Abort(http.StatusNotFound)})
 }

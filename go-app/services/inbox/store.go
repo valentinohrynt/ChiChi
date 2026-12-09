@@ -60,7 +60,7 @@ func Set(ctx context.Context,key,from,to string,answer *string,remote *string)(b
 func Recover(ctx context.Context)error{
  // Never replay sending rows. A crash after the external call has an unknown outcome.
  // Pending/ready rows have not reached the external send boundary.
- rows,err:=db.Select[Row](ctx,"select * from chichi_messages where status in ('pending','ready','sending') and updated_at < ? order by id limit 100",time.Now().UTC().Add(-5*time.Minute))
+ rows,err:=db.Select[Row](ctx,"select * from chichi_messages where status in ('pending','ready','manual_ready','sending') and updated_at < ? order by id limit 100",time.Now().UTC().Add(-5*time.Minute))
  if err!=nil{return err}
  for _,r:=range rows{
   if r.Status=="sending"{
