@@ -10,4 +10,5 @@ var All = []db.Migration{
 	{Name: "2026_12_09_100001_create_operator_settings", Run: createOperatorSettings},
 	{Name: "2026_12_09_100002_add_message_lifecycle", Run: addMessageLifecycle},
 	{Name: "2026_12_09_100003_create_business_requests", Run: createBusinessRequests},
+	{Name: "2026_12_09_100004_create_operator_media", Run: createOperatorMedia},
 }

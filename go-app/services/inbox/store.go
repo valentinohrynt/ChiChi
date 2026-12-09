@@ -62,6 +62,7 @@ func Set(ctx context.Context,key,from,to string,answer *string,remote *string)(b
  if err!=nil{return false,err};n,err:=r.RowsAffected();return n==1,err
 }
 func Recover(ctx context.Context)error{
+ if _,err:=db.Exec(ctx,"update chichi_operator_media set status='delivery_unknown',updated_at=? where status='sending' and updated_at<?",time.Now().UTC(),time.Now().UTC().Add(-5*time.Minute));err!=nil{return err}
  _,err:=db.Exec(ctx,"update chichi_requests set status='unknown',updated_at=? where status='processing' and updated_at<?",time.Now().UTC(),time.Now().UTC().Add(-5*time.Minute));if err!=nil{return err}
  // Never replay sending rows. A crash after the external call has an unknown outcome.
  // Pending/ready rows have not reached the external send boundary.

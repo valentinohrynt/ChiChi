@@ -40,7 +40,9 @@ func Detail(r *web.Request)*web.Response{
  rows,err:=db.Select[inbox.Row](r,"select * from chichi_messages where scope=? and status!='erased' order by id desc limit 30",m.Scope);if err!=nil{return web.Abort(503)}
  turns:=[]turn{};for i:=len(rows)-1;i>=0;i--{x:=rows[i];msg,e:=x.Message(r);if e!=nil{return web.Abort(503)};a:="";if x.Answer!=nil{a,e=crypt.DecryptString(r,*x.Answer);if e!=nil{return web.Abort(503)}};c,ok:=services.From(r).Gateways[x.GatewayID];preview:=ok&&c.OperatorPreview&&c.RouteHash()==x.RouteHash&&c.AllowsMedia(msg.MediaKind)&&x.RemoteChange==nil;if x.RemoteChange!=nil&&*x.RemoteChange=="deleted"{msg.Text="[Removed remotely]"};if x.OutgoingChange!=nil&&*x.OutgoingChange=="deleted"{a="[Removed remotely]"};turns=append(turns,turn{x.ID,msg.Text,a,x.Status,x.CreatedAt,msg.MediaKind,preview,x.Receipt,x.RemoteChange,x.OutgoingChange})}
  paused,err:=db.SelectOne[int64](r,"select count(*) from chichi_controls where scope=? and paused=?",m.Scope,true);if err!=nil{return web.Abort(503)}
- return inertia.Render("Conversation",inertia.Props{"id":id,"gateway":m.GatewayID,"status":m.Status,"paused":paused>0,"turns":turns})
+ media,err:=db.Select[inbox.MediaRecord](r,"select id,kind,status,created_at from chichi_operator_media where scope=? order by created_at desc limit 30",m.Scope);if err!=nil{return web.Abort(503)}
+ c,ok:=services.From(r).Gateways[m.GatewayID];valid:=ok&&c.RouteHash()==m.RouteHash&&m.RemoteChange==nil
+ return inertia.Render("Conversation",inertia.Props{"operator_media":media,"can_media":valid&&c.CanSendMedia(),"can_action":valid&&c.Type=="gowa"&&c.OperatorActions,"id":id,"gateway":m.GatewayID,"status":m.Status,"paused":paused>0,"turns":turns})
 }
 func Control(r *web.Request)*web.Response{
  id,err:=strconv.ParseInt(r.PathValue("id"),10,64);if err!=nil{return web.Abort(404)}
