@@ -22,7 +22,7 @@ type definition struct{Name string;Description string;Parameters map[string]any}
 type RequestItem struct{SKU string `json:"sku"`;Quantity int64 `json:"quantity"`}
 type RequestArgs struct{Kind string `json:"kind"`;Items []RequestItem `json:"items"`;Slot *string `json:"slot"`}
 type RequestPrepare func(context.Context,RequestArgs)(string,error)
-type RunOptions struct{Attachments []gateways.Attachment; Prepare RequestPrepare; Quoted *Turn; OlderContext string; Vector vector.Config}
+type RunOptions struct{ PrivateLookup func(context.Context,string)(string,error);Attachments []gateways.Attachment; Prepare RequestPrepare; Quoted *Turn; OlderContext string; Vector vector.Config}
 type Call struct{ID,Name string;Args json.RawMessage}
 type dialogue struct{input []any;messages []any;contents []any}
 func decodeArgs(raw json.RawMessage,dst any)error{
@@ -71,11 +71,14 @@ func Run(ctx context.Context,c Config,question string,history []Turn,quote strin
  results:=map[string]string{};seen:=map[string]bool{}
  for i:=0;i<5;i++{
   definitions:=defs(i==4&&len(results)>0,options.Prepare!=nil)
+  if options.PrivateLookup!=nil&&i<4{definitions=append(definitions,definition{Name:"lookup_customer_status",Description:"For an explicit customer request about their own order or booking status, using their exact reference. Never request or accept another customer identity.",Parameters:map[string]any{"type":"object","properties":map[string]any{"reference":map[string]any{"type":"string"}},"required":[]string{"reference"},"additionalProperties":false}})}
   if options.Vector.Enabled&&i<4{definitions=append(definitions,definition{Name:"find_similar_offerings",Description:"Search verified published catalog by semantic text or the attached image.",Parameters:map[string]any{"type":"object","properties":map[string]any{"query":map[string]any{"type":"string"},"use_image":map[string]any{"type":"boolean"}},"required":[]string{"query","use_image"},"additionalProperties":false}})}
   call,err:=next(ctx,c,&d,definitions);if err!=nil{return "",err}
   allowed:=false;for _,def:=range definitions{if call.Name==def.Name{allowed=true}}
   if !allowed||call.ID==""||seen[call.ID]{return "",errors.New("invalid tool call")};seen[call.ID]=true
   switch call.Name{
+  case "lookup_customer_status":
+   var a struct{Reference string};if options.PrivateLookup==nil||decodeArgs(call.Args,&a)!=nil{return "",errors.New("invalid status lookup")};return options.PrivateLookup(ctx,a.Reference)
   case "prepare_business_request":
    var args RequestArgs;if options.Prepare==nil||decodeArgs(call.Args,&args)!=nil{return "",errors.New("invalid request preparation")};return options.Prepare(ctx,args)
   case "respond":

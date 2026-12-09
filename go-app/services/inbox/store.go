@@ -15,6 +15,8 @@ import (
 )
 
 type Row struct{
+ PrivateSource *string `json:"-"`
+ PrivateRevision *string `json:"-"`
  ID int64 `json:"id"`
  EventKey string `json:"-"`
  Scope string `json:"scope"`

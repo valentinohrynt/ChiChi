@@ -4,7 +4,7 @@ var redact=regexp.MustCompile("(?i)[a-z0-9._%+-]+@[a-z0-9.-]+[.][a-z]{2,}|[+]?[0
 func clip(s string,n int)string{if utf8.RuneCountInString(s)<=n{return s};return string([]rune(s)[:n])}
 func OlderContext(ctx context.Context,r Row)(string,error){
  if !services.From(ctx).MemoryEnabled{return "",nil}
- rows,e:=db.Select[Row](ctx,"select * from chichi_messages where scope=? and id<? and status='sent' and remote_change is null and outgoing_change is null and created_at>=? and created_at<? order by id desc limit 12",r.Scope,r.ID,r.CreatedAt.Add(-30*24*time.Hour),r.CreatedAt.Add(-30*time.Minute));if e!=nil{return "",e}
+ rows,e:=db.Select[Row](ctx,"select * from chichi_messages where scope=? and id<? and status='sent' and private_source is null and remote_change is null and outgoing_change is null and created_at>=? and created_at<? order by id desc limit 12",r.Scope,r.ID,r.CreatedAt.Add(-30*24*time.Hour),r.CreatedAt.Add(-30*time.Minute));if e!=nil{return "",e}
  parts:=[]string{};for i:=len(rows)-1;i>=0;i--{x:=rows[i];m,e:=x.Message(ctx);if e!=nil{return "",e};if _,_,ok:=requests.Command(m.Text);ok{continue};if x.Answer!=nil{a,e:=crypt.DecryptString(ctx,*x.Answer);if e!=nil{return "",e};if strings.Contains(a,"CONFIRM "){continue}}
  text:=m.Text;if x.Transcript!=nil{t,e:=crypt.DecryptString(ctx,*x.Transcript);if e!=nil{return "",e};text+=" "+t};parts=append(parts,"Customer: "+clip(redact.ReplaceAllString(text,"[redacted]"),200))
  };return clip(strings.Join(parts,"\n"),2000),nil

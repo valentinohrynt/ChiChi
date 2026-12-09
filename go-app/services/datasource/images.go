@@ -27,7 +27,7 @@ func(c Config) loadImage(ctx context.Context,id,ref string)([]byte,error){
 type ImageJob struct{ID,Revision string}
 func(ImageJob)JobOptions()queue.Options{return queue.Options{Queue:"catalog",Tries:1,Timeout:120*time.Second}}
 func EnqueueImages(ctx context.Context,id string)error{
- r,c,e:=Get(ctx,id);if e!=nil{return e};if !c.Enabled||!c.Approved||c.Mapping.Image==""||r.Status!="synced"{return errors.New("source image mapping unavailable")}
+ r,c,e:=Get(ctx,id);if e!=nil{return e};if c.Private!=nil||!c.Enabled||!c.Approved||c.Mapping.Image==""||r.Status!="synced"{return errors.New("source image mapping unavailable")}
  _,e=queue.OnQueue("catalog").Dispatch(ctx,ImageJob{ID:id,Revision:r.Revision});return e
 }
 func(j ImageJob)Handle(ctx context.Context)error{

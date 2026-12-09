@@ -15,7 +15,7 @@ func Save(ctx context.Context,id,rev string,c Config)error{
    if c.Password==""&&c.Driver==old.Driver&&c.Host==old.Host&&c.Port==old.Port&&c.Database==old.Database&&c.Username==old.Username{c.Password=old.Password}
   }else if rev!=""{return errors.New("source revision changed")}
   if e=c.Validate();e!=nil{return e};if e=c.Test(ctx);e!=nil{return e}
-  if c.Approved{views,e:=c.Discover(ctx);if e!=nil{return e};allowed:=map[string]bool{};for _,v:=range views{if v.Name==c.View{for _,col:=range v.Columns{allowed[col.Name]=true}}};m:=c.Mapping;for _,x:=range []string{m.SKU,m.Name,m.Category,m.Description,m.Price,m.Stock,m.Currency,m.Kind,m.Image}{if x!=""&&!allowed[x]{return errors.New("invalid mapping")}}}
+  if c.Approved{views,e:=c.Discover(ctx);if e!=nil{return e};allowed:=map[string]bool{};for _,v:=range views{if v.Name==c.View{for _,col:=range v.Columns{allowed[col.Name]=true}}};for _,x:=range c.mappedColumns(){if x!=""&&!allowed[x]{return errors.New("invalid mapping")}}}
   raw,e:=json.Marshal(c);if e!=nil{return e};sealed,e:=crypt.EncryptString(ctx,string(raw));if e!=nil{return e};b:=make([]byte,16);if _,e=rand.Read(b);e!=nil{return e};next:=hex.EncodeToString(b);now:=time.Now().UTC()
   return db.Transaction(ctx,func(ctx context.Context)error{
    if len(rows)==0{n,e:=db.SelectOne[int64](ctx,"select count(*) from chichi_data_sources");if e!=nil{return e};if n>=32{return errors.New("source limit reached")};_,e=db.Exec(ctx,"insert into chichi_data_sources (id,ciphertext,revision,status,items,created_at,updated_at) values (?,?,?,?,?,?,?)",id,sealed,next,"configured",0,now,now);return e}
@@ -29,7 +29,7 @@ type SyncJob struct{ID,Revision string}
 func(SyncJob)JobOptions()queue.Options{return queue.Options{Queue:"catalog",Tries:1,Timeout:60*time.Second}}
 func Enqueue(ctx context.Context,id string)error{
  acquired,e:=cache.Lock("chichi:source:"+id,30*time.Second).Run(ctx,func(ctx context.Context)error{
-  r,c,e:=Get(ctx,id);if e!=nil{return e};if !c.Enabled||!c.Approved||r.Status=="queued"||r.Status=="running"{return errors.New("source unavailable or busy")}
+  r,c,e:=Get(ctx,id);if e!=nil{return e};if c.Private!=nil||!c.Enabled||!c.Approved||r.Status=="queued"||r.Status=="running"{return errors.New("source unavailable or busy")}
   now:=time.Now().UTC();res,e:=db.Exec(ctx,"update chichi_data_sources set status='queued',last_attempt=?,updated_at=? where id=? and revision=? and status not in ('queued','running')",now,now,id,r.Revision);if e!=nil{return e};n,e:=res.RowsAffected();if e!=nil||n!=1{return errors.New("source busy")}
   if _,e=queue.OnQueue("catalog").Dispatch(ctx,SyncJob{ID:id,Revision:r.Revision});e!=nil{_,_=db.Exec(ctx,"update chichi_data_sources set status='failed',updated_at=? where id=? and revision=? and status='queued'",time.Now().UTC(),id,r.Revision)};return e
  });if e!=nil{return e};if !acquired{return errors.New("source busy")};return nil
@@ -50,7 +50,7 @@ func Schedule(ctx context.Context)error{
  // snapshot may retry because import is transactional and source-owned.
  now:=time.Now().UTC();if _,e:=db.Exec(ctx,"update chichi_data_sources set status='interrupted',updated_at=? where status='running' and updated_at<?",now,now.Add(-5*time.Minute));e!=nil{return e}
  if _,e:=db.Exec(ctx,"update chichi_data_sources set status='interrupted',updated_at=? where status='queued' and updated_at<?",now,now.Add(-2*time.Hour));e!=nil{return e}
- rows,e:=list(ctx);if e!=nil{return e};for _,r:=range rows{c,e:=decode(ctx,r);if e!=nil||!c.Enabled||!c.Approved||c.Interval<5||r.Status=="queued"||r.Status=="running"{continue};if r.LastAttempt==nil||now.Sub(*r.LastAttempt)>=time.Duration(c.Interval)*time.Minute{_ = Enqueue(ctx,r.ID)}};return nil
+ rows,e:=list(ctx);if e!=nil{return e};for _,r:=range rows{c,e:=decode(ctx,r);if e!=nil||c.Private!=nil||!c.Enabled||!c.Approved||c.Interval<5||r.Status=="queued"||r.Status=="running"{continue};if r.LastAttempt==nil||now.Sub(*r.LastAttempt)>=time.Duration(c.Interval)*time.Minute{_ = Enqueue(ctx,r.ID)}};return nil
 }
 
 func Disable(ctx context.Context,id,rev string)error{

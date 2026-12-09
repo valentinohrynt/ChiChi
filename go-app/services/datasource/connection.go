@@ -21,6 +21,7 @@ import(
  "app/services/catalog"
 )
 type Config struct{
+ Private *PrivatePolicy `json:"private,omitempty"`
  Driver string `json:"driver"`
  Host string `json:"host"`
  Port int `json:"port"`
@@ -51,6 +52,7 @@ func(c Config) Validate()error{
   if (c.Driver=="tidb"||c.Driver=="oracle"||c.Driver=="sqlserver")&&!c.TLS{return errors.New("driver requires verified TLS")}
   if (c.Driver=="postgres"||c.Driver=="oracle"||c.Driver=="sqlserver")&&!ident.MatchString(c.Schema){return errors.New("invalid schema")}
  }
+ if c.Private!=nil{return c.validatePrivate()}
  if c.Mapping.Image!=""&&c.ImageOrigin!=""&&!validOrigin(c.ImageOrigin){return errors.New("invalid image origin")}
  if c.Interval!=0&&(c.Interval<5||c.Interval>1440){return errors.New("interval must be 5–1440 minutes")}
  if c.Enabled&&!c.Approved{return errors.New("public view approval required")}
@@ -127,7 +129,7 @@ func(c Config) views(ctx context.Context,tx *sql.Tx)([]View,error){
 }
 func(c Config) Discover(ctx context.Context)([]View,error){if c.Driver=="rest"{return c.discoverREST(ctx)};var out []View;e:=c.read(ctx,func(ctx context.Context,tx *sql.Tx)error{var e error;out,e=c.views(ctx,tx);return e});return out,e}
 func(c Config) Snapshot(ctx context.Context)([]byte,error){
- if !c.Approved||!c.Enabled{return nil,errors.New("source not approved")}
+ if !c.Approved||!c.Enabled||c.Private!=nil{return nil,errors.New("source not approved for catalog")}
  if c.Driver=="rest"{return c.snapshotREST(ctx)}
  result:=catalog.Snapshot{Offerings:[]catalog.Item{}}
  e:=c.read(ctx,func(ctx context.Context,tx *sql.Tx)error{

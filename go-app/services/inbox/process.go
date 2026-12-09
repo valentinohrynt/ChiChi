@@ -9,6 +9,7 @@ import (
  "app/services/agent"
  "app/services/gateways"
  "app/services/requests"
+ "app/services/datasource"
  "go.laravel.com/cache"
  "go.laravel.com/crypt"
  "go.laravel.com/db"
@@ -39,7 +40,8 @@ func(j Process) Handle(ctx context.Context)error{
   return withActivity(ctx,c,m,func(ctx context.Context)error{
   if r.Status=="pending"{
    if r.GenerationAttempts>=3{_,err=Set(ctx,r.EventKey,"pending","failed",nil,nil);return err}
-   _,err=db.Exec(ctx,"update chichi_messages set generation_attempts=generation_attempts+1,updated_at=? where event_key=? and status=?",time.Now().UTC(),r.EventKey,"pending");if err!=nil{return err}
+   _,err=db.Exec(ctx,"update chichi_messages set generation_attempts=generation_attempts+1,private_source=null,private_revision=null,updated_at=? where event_key=? and status=?",time.Now().UTC(),r.EventKey,"pending");if err!=nil{return err}
+   r.PrivateSource=nil;r.PrivateRevision=nil
    hist,err:=History(ctx,r);if err!=nil{return err}
    ai,_,err:=services.AIConfig(ctx);if err!=nil{return err}
    question:=m.Text;var attachments []gateways.Attachment
@@ -56,6 +58,7 @@ func(j Process) Handle(ctx context.Context)error{
     if m.MediaKind==""&&isCommand{answer,err=s.Requests.Apply(ctx,requestScope,action,code);if err!=nil{return err}}else{
      older,e:=OlderContext(ctx,r);if e!=nil{return e};options:=agent.RunOptions{Attachments:attachments,OlderContext:older,Vector:s.Vector}
      if s.Requests.Enabled&&m.MediaKind==""{options.Prepare=func(ctx context.Context,args agent.RequestArgs)(string,error){return s.Requests.Prepare(ctx,requestScope,args)}}
+     if m.MediaKind==""{eligible,e:=datasource.Eligible(ctx,r.GatewayID,c,m);if e!=nil{return e};if eligible{options.PrivateLookup=func(ctx context.Context,reference string)(string,error){result,e:=datasource.Lookup(ctx,r.GatewayID,c,m,reference);if e!=nil{return "",e};if result.Source!=""{source,rev:=result.Source,result.Revision;if _,e=db.Exec(ctx,"update chichi_messages set private_source=?,private_revision=? where event_key=? and status='pending'",source,rev,r.EventKey);e!=nil{return "",e};r.PrivateSource=&source;r.PrivateRevision=&rev};return result.Text,nil}}}
      options.Quoted,err=Quoted(ctx,r,m.QuoteID);if err!=nil{return err}
      agentCtx,cancel:=context.WithTimeout(ctx,65*time.Second);if m.MediaKind==""{cancel();agentCtx,cancel=context.WithTimeout(ctx,100*time.Second)};defer cancel()
      stopTyping:=beginTyping(agentCtx,c,m)
@@ -73,6 +76,7 @@ func(j Process) Handle(ctx context.Context)error{
 }
 func deliverPrepared(ctx context.Context,c gateways.Connection,m gateways.Message,r Row)error{
   if r.Answer==nil{return errors.New("missing prepared reply")}
+  if r.PrivateSource!=nil&&(r.PrivateRevision==nil||!datasource.PrivateStillAllowed(ctx,*r.PrivateSource,*r.PrivateRevision,r.GatewayID,c,m)){_,e:=Set(ctx,r.EventKey,r.Status,"human_pending",nil,nil);return e}
   answer,err:=crypt.DecryptString(ctx,*r.Answer);if err!=nil{return err}
   changed,err:=Set(ctx,r.EventKey,r.Status,"sending",r.Answer,nil);if err!=nil||!changed{return err}
   result:=c.SendText(ctx,m,answer)
@@ -81,7 +85,7 @@ func deliverPrepared(ctx context.Context,c gateways.Connection,m gateways.Messag
   _,err=Set(ctx,r.EventKey,"sending",result.State,r.Answer,remote);return err
 }
 func History(ctx context.Context,r Row)([]agent.Turn,error){
- rows,err:=db.Select[Row](ctx,"select * from chichi_messages where scope=? and id<? and status='sent' and remote_change is null and outgoing_change is null and created_at>=? order by id desc limit 10",r.Scope,r.ID,r.CreatedAt.Add(-30*time.Minute))
+ rows,err:=db.Select[Row](ctx,"select * from chichi_messages where scope=? and id<? and status='sent' and private_source is null and remote_change is null and outgoing_change is null and created_at>=? order by id desc limit 10",r.Scope,r.ID,r.CreatedAt.Add(-30*time.Minute))
  if err!=nil{return nil,err}
  result:=make([]agent.Turn,0,len(rows))
  for i:=len(rows)-1;i>=0;i--{x:=rows[i];if x.Answer==nil{continue};m,e:=x.Message(ctx);if e!=nil{return nil,e};a,e:=crypt.DecryptString(ctx,*x.Answer);if e!=nil{return nil,e};if x.Transcript!=nil{tr,e:=crypt.DecryptString(ctx,*x.Transcript);if e!=nil{return nil,e};m.Text+="\n[Voice transcript: "+tr+"]"};result=append(result,agent.Turn{Customer:m.Text,Assistant:a})}
@@ -90,7 +94,7 @@ func History(ctx context.Context,r Row)([]agent.Turn,error){
 
 func Quoted(ctx context.Context,row Row,id string)(*agent.Turn,error){
  if id==""{return nil,nil}
- candidates,err:=db.Select[Row](ctx,"select * from chichi_messages where scope=? and id<? and status='sent' and remote_change is null and outgoing_change is null order by id desc limit 50",row.Scope,row.ID);if err!=nil{return nil,err}
+ candidates,err:=db.Select[Row](ctx,"select * from chichi_messages where scope=? and id<? and status='sent' and private_source is null and remote_change is null and outgoing_change is null order by id desc limit 50",row.Scope,row.ID);if err!=nil{return nil,err}
  for _,c:=range candidates{m,err:=c.Message(ctx);if err!=nil{return nil,err};if (m.ID==id||c.OutgoingID!=nil&&*c.OutgoingID==id)&&c.Answer!=nil{a,e:=crypt.DecryptString(ctx,*c.Answer);if e!=nil{return nil,e};return &agent.Turn{Customer:m.Text,Assistant:a},nil}}
  return nil,nil
 }
