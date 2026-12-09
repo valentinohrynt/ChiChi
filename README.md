@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="public/brand/chichi-icon.svg" width="144" height="144" alt="ChiChi (CHI2) logo">
+</p>
+
 # ChiChi
 
 **AI-powered omnichannel social media operator and conversational commerce for any business.**

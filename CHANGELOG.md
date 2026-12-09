@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Adopt the original monochrome (CHI2) wordmark as scalable vector branding, rounded app icon and browser favicon.
 - Capability-based GOWA, GramRift and generic gateway routing.
 - GramRift schema v2 incoming images and audio, opt-in voice transcription, exact-ID receipt observation and GOWA operator actions.
 - Responsive unified workspace with local polling, conversation detail, AI summary, conversation erasure/retention and AI usage metrics.
