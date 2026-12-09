@@ -7,6 +7,11 @@ ignore ./node_modules
 require go.laravel.com v0.3.0
 
 require (
+ github.com/microsoft/go-mssqldb v1.9.3
+ github.com/sijms/go-ora/v2 v2.8.24
+)
+
+require (
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.16 // indirect

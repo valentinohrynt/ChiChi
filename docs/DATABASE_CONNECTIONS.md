@@ -16,3 +16,7 @@ Disable a source from its list without reconnecting to the external server. It r
 ## REST snapshots
 
 Set driver to HTTPS REST API and enter a fixed HTTPS endpoint (no embedded credentials, query or redirects). Optional bearer token is stored encrypted. GET must return a complete snapshot: `{"complete":true,"items":[{"sku":"A1","name":"Item","price":"1000.00"}]}`. Discover the items view and map scalar fields. Partial pages, empty snapshots and oversized responses are rejected. No arbitrary HTTP methods.
+
+## Oracle and SQL Server
+
+Oracle 12c+ via pure-Go go-ora (TCPS, certificate verification, explicit SET TRANSACTION READ ONLY) and SQL Server via go-mssqldb (verified TLS, permission checks, restricted SELECT-only database account). SQL Server does not support a read-only BeginTx option; permission checks are not a proof that every server permission is safe. Both require real-server validation. Use exact schema case (usually uppercase for Oracle, dbo for SQL Server). The initial connector does not reproduce vendor-specific business price functions; expose an approved view containing the already calculated price.
