@@ -46,6 +46,7 @@ final class GowaAdapter extends EnvelopeAdapter implements PhotoSender, InboundM
 
     public function sendPhoto(ChatMessage $m,array $s,array $image,string $caption): string
     {
+        if(!GatewayCapabilities::allows($s,'send_image'))throw new \RuntimeException('Photo capability disabled.');
         $ext=['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp'][$image['mime_type']];
         $r=$this->request($s)->withHeaders(['X-Device-Id'=>$m->device])->attach('image',$image['bytes'],'catalog.'.$ext,['Content-Type'=>$image['mime_type']])->post($this->endpoint($s,'/send/image'),[
             'phone'=>$m->target??$m->chat,'caption'=>$caption,'reply_message_id'=>$m->remote_id,

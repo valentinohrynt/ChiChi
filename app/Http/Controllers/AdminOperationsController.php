@@ -79,7 +79,13 @@ final class AdminOperationsController
     public function gatewayList()
     {
         $registry=app(GatewayRegistry::class);$config=app(GatewayConfiguration::class);$rows=[];
-        foreach($registry->connections() as $id=>$s)$rows[]=['id'=>$id,'type'=>$s['type']??'unknown','enabled'=>($s['enabled']??false)===true,'revision'=>$config->revision((string)$id)];
+        foreach($registry->connections() as $id=>$s){
+            $valid=true;
+            try{$registry->validate($s);}catch(\InvalidArgumentException $e){$valid=false;}
+            $rows[]=['id'=>$id,'type'=>$s['type']??'unknown','enabled'=>($s['enabled']??false)===true,'valid'=>$valid,
+                'capabilities'=>\App\Services\Gateways\GatewayCapabilities::describe($valid?$s:array_replace($s,['enabled'=>false])),
+                'revision'=>$config->revision((string)$id)];
+        }
         return view('gateways',compact('rows'));
     }
     public function saveGateway(Request $r)

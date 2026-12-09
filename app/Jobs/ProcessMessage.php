@@ -3,7 +3,7 @@ namespace App\Jobs;
 
 use App\Models\ChatMessage;
 use App\Services\Commerce\{ConversationAgent,ConversationContext,BusinessRequests};
-use App\Services\Gateways\{GatewayRegistry,GatewayDeliveryException};
+use App\Services\Gateways\{GatewayRegistry,GatewayDeliveryException,GatewayCapabilities};
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Cache;
@@ -46,7 +46,7 @@ class ProcessMessage implements ShouldQueue
                 $history=$context->history($message);
                 try {
                     $adapter=$gateways->adapter($settings);
-                    $media=$message->media_type!==null && $adapter instanceof \App\Services\Gateways\InboundMediaReader ? $adapter->media($message,$settings) : null;
+                    $media=$message->media_type!==null && GatewayCapabilities::allows($settings,$message->media_type==='image'?'receive_image':'receive_pdf') && $adapter instanceof \App\Services\Gateways\InboundMediaReader ? $adapter->media($message,$settings) : null;
                     $command=$message->media_type===null?BusinessRequests::command($message->question):null;
                     $answer=$command!==null ? app(BusinessRequests::class)->apply($message,$command) : ($message->media_type!==null && $media===null
                         ? 'Maaf, lampiran tidak dapat dibaca. Silakan kirim keterangan teks. / Sorry, the attachment could not be read. Please send a text description.'
@@ -76,7 +76,7 @@ class ProcessMessage implements ShouldQueue
             }
             if($message->status==='sent'){
                 try{app(\App\Services\Commerce\ConversationMemory::class)->remember($message);}catch(Throwable $e){Log::warning('Conversation memory update failed.');}
-                if($message->photo_plan&&($settings['outbound_photos']??false)===true) DeliverRecommendationPhotos::dispatch($message->id)->onQueue('chatbot');
+                if($message->photo_plan&&GatewayCapabilities::allows($settings,'send_image')) DeliverRecommendationPhotos::dispatch($message->id)->onQueue('chatbot');
             }
         } finally {$lock->release();}
     }

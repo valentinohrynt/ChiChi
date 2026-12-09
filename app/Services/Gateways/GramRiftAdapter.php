@@ -16,6 +16,7 @@ final class GramRiftAdapter extends EnvelopeAdapter implements PhotoSender
     }
     public function sendPhoto(ChatMessage $m,array $s,array $image,string $caption): string
     {
+        if(!GatewayCapabilities::allows($s,'send_image'))throw new \RuntimeException('Photo capability disabled.');
         $request=$this->request($s);
         if(($s['profile']??'default')!=='default')$request=$request->withHeaders(['X-GramRift-Profile'=>$s['profile']]);
         $ext=['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp'][$image['mime_type']];

@@ -16,7 +16,7 @@ final class SocialOperations
     }
     public function ingest(string $gateway,array $s,array $event,GatewayRegistry $registry): string
     {
-        if(($s['social']['comments']??false)!==true)return 'ignored';
+        if(!GatewayCapabilities::allows($s,'receive_comment'))return 'ignored';
         if(($event['device_id']??null)!==($s['account']??null))return 'account_mismatch';
         $p=$event['payload']??null;
         if(!is_array($p)||($p['is_from_me']??null)!==false)return 'ignored';
@@ -32,7 +32,7 @@ final class SocialOperations
     {
         $reg=app(GatewayRegistry::class);$s=$reg->get($gateway);
         $key=match($kind){'publish'=>'publish_path','reply'=>'reply_path',default=>throw new InvalidArgumentException('Unknown action.')};
-        if(!$s||!isset($s['social'][$key])||trim($body)===''||mb_strlen($body)>4000)throw new InvalidArgumentException('Capability not configured.');
+        if(!$s||!GatewayCapabilities::allows($s,$kind==='publish'?'publish_text':'reply_comment')||!isset($s['social'][$key])||trim($body)===''||mb_strlen($body)>4000)throw new InvalidArgumentException('Capability not configured.');
         $fp=$reg->fingerprint($s);
         if($kind==='reply'){
             $c=DB::table('social_comments')->where('id',$comment)->where('gateway_id',$gateway)->where('account_id',$s['account'])->where('route_fingerprint',$fp)->first();
@@ -49,7 +49,7 @@ final class SocialOperations
         if(!config('chichi.enabled')){DB::table('social_actions')->where('id',$id)->where('status','queued')->update(['status'=>'disabled','updated_at'=>now()]);return;}
         $reg=app(GatewayRegistry::class);$s=$reg->get($r->gateway_id);
         $path=$s['social'][$r->kind==='publish'?'publish_path':'reply_path']??null;
-        if(!$s||!$path||!hash_equals($r->route_fingerprint,$reg->fingerprint($s))){
+        if(!$s||!$path||!GatewayCapabilities::allows($s,$r->kind==='publish'?'publish_text':'reply_comment')||!hash_equals($r->route_fingerprint,$reg->fingerprint($s))){
             DB::table('social_actions')->where('id',$id)->where('status','queued')->update(['status'=>'gateway_unavailable','updated_at'=>now()]);return;
         }
         $payload=['account_id'=>$r->account_id,'text'=>Crypt::decryptString($r->body)];

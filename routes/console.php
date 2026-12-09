@@ -111,3 +111,19 @@ Artisan::command('chichi:operator {username} {role} {--disable}',function(){
     DB::table('operators')->updateOrInsert(['username'=>$user],['role'=>$role,'password_hash'=>\Illuminate\Support\Facades\Hash::make($secret),'enabled'=>true,'updated_at'=>now()]);
     $this->info('Operator saved.');
 })->purpose('Create, rotate or disable a restricted dashboard operator');
+
+
+Artisan::command('chichi:capabilities {gateway?}',function(){
+    $registry=app(\App\Services\Gateways\GatewayRegistry::class);
+    $rows=[];$failed=false;$filter=$this->argument('gateway');
+    $connections=$registry->connections();
+    if($filter!==null&&!array_key_exists($filter,$connections)){$this->error('Unknown gateway.');return 1;}
+    foreach($connections as $id=>$s){
+        if($filter!==null&&$filter!==$id)continue;
+        try{$registry->validate($s);}catch(\InvalidArgumentException $e){$this->warn($id.': invalid configuration');$s['enabled']=false;$failed=true;}
+        foreach(\App\Services\Gateways\GatewayCapabilities::describe($s) as $feature=>$cap)$rows[]=[$id,$feature,$cap['contract'],$cap['enabled']?'yes':'no'];
+    }
+    $this->info('Configured contract capabilities only. Not a live health or delivery test.');
+    $this->table(['Gateway','Capability','Contract','Enabled'],$rows);
+    return $failed?1:0;
+})->purpose('Inspect per-connection capabilities without exposing credentials');

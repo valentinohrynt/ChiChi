@@ -26,6 +26,7 @@ final class DeliverRecommendationPhotos implements ShouldQueue
             if(!$s||!$m->route_fingerprint||!hash_equals($m->route_fingerprint,$registry->fingerprint($s))||\Illuminate\Support\Facades\DB::table('conversation_controls')->where('scope',$m->scope)->where('paused',true)->exists()){$m->update(['photo_status'=>'skipped']);return;}
             // A newer customer message makes a delayed recommendation obsolete.
             if(ChatMessage::where('scope',$m->scope)->where('id','>',$m->id)->whereNotIn('status',['merged'])->exists()){$m->update(['photo_status'=>'skipped']);return;}
+            if(!\App\Services\Gateways\GatewayCapabilities::allows($s,'send_image')){$m->update(['photo_status'=>'skipped']);return;}
             $photos->deliver($m,$registry,$s);
         }finally{$lock->release();}
     }

@@ -14,7 +14,8 @@
       "REPLACE_TEST_PHONE"
     ],
     "blocked": [],
-    "inbound_media": false
+    "inbound_media": false,
+    "outbound_photos": false
   },
   "ig-shop": {
     "type": "gramrift",
@@ -29,7 +30,9 @@
     "allowed": [
       "REPLACE_TEST_INSTAGRAM_ID"
     ],
-    "blocked": []
+    "blocked": [],
+    "outbound_photos": false,
+    "allow_experimental_media": false
   },
   "custom-support": {
     "type": "generic",

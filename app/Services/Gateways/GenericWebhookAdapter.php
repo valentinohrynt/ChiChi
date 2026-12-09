@@ -32,7 +32,7 @@ final class GenericWebhookAdapter extends EnvelopeAdapter implements PhotoSender
     }
     public function sendPhoto(ChatMessage $m,array $s,array $image,string $caption): string
     {
-        if(!isset($s['photo_send_path']))throw new \RuntimeException('Photo capability not configured.');
+        if(!GatewayCapabilities::allows($s,'send_image')||!isset($s['photo_send_path']))throw new \RuntimeException('Photo capability not configured.');
         $ext=['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp'][$image['mime_type']];
         $r=$this->request($s)->attach('file',$image['bytes'],'catalog.'.$ext,['Content-Type'=>$image['mime_type']])->post($this->endpoint($s,$s['photo_send_path']),['account_id'=>$m->account_id,'chat_id'=>$m->target??$m->chat,'caption'=>$caption,'reply_to'=>$m->remote_id]);
         return $this->confirmed($r,$s['id_path'],$s['status_path']??null,$s['status_value']??null);

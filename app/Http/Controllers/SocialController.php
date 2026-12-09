@@ -11,8 +11,13 @@ final class SocialController
     {
         $comments=DB::table('social_comments')->latest('id')->paginate(20,['*'],'comments');
         $actions=DB::table('social_actions')->latest('created_at')->paginate(20,['*'],'actions');
-        $connections=[];
-        foreach(app(GatewayRegistry::class)->connections() as $id=>$s)if(($s['enabled']??false)===true&&isset($s['social']))$connections[]=$id;
+        $connections=['publish'=>[],'reply'=>[]];
+        $registry=app(GatewayRegistry::class);
+        foreach($registry->connections() as $id=>$raw){
+            try{$s=$registry->get((string)$id);}catch(\InvalidArgumentException $e){continue;}
+            if(!$s)continue;
+            foreach(['publish'=>'publish_text','reply'=>'reply_comment'] as $kind=>$feature)if(\App\Services\Gateways\GatewayCapabilities::allows($s,$feature))$connections[$kind][]=$id;
+        }
         return view('social',compact('comments','actions','connections'));
     }
     public function draft(Request $r)
@@ -28,6 +33,11 @@ final class SocialController
     {
         if($r->input('action')!=='approve')return response('Explicit approval required.',422);
         $ok=DB::transaction(function()use($r,$id){
+            $draft=DB::table('social_actions')->where('id',$id)->where('status','draft')->first();
+            if(!$draft)return false;
+            $registry=app(GatewayRegistry::class);
+            try{$s=$registry->get($draft->gateway_id);}catch(\InvalidArgumentException $e){return false;}
+            if(!$s||!\App\Services\Gateways\GatewayCapabilities::allows($s,$draft->kind==='publish'?'publish_text':'reply_comment')||!hash_equals($draft->route_fingerprint,$registry->fingerprint($s)))return false;
             if(DB::table('social_actions')->where('id',$id)->where('status','draft')->update(['status'=>'queued','approved_by'=>$r->attributes->get('operator'),'updated_at'=>now()])!==1)return false;
             ExecuteSocialAction::dispatch($id)->onQueue('chatbot')->beforeCommit();
             return true;

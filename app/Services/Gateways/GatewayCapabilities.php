@@ -1,0 +1,52 @@
+<?php
+namespace App\Services\Gateways;
+
+/**
+ * Contract assessment, not a live health check. Never infer support from a
+ * platform name or accept a user-defined override of a native adapter's abilities.
+ */
+final class GatewayCapabilities
+{
+    public const FEATURES=['receive_text','send_text','quoted_reply','receive_image','receive_pdf','send_image','send_video','send_audio','reaction','typing','read_receipt','receive_comment','reply_comment','publish_text','publish_story','publish_reels'];
+
+    public static function describe(array $s): array
+    {
+        $type=$s['type']??'';
+        $generic=$type==='generic';
+        $native=in_array($type,['gowa','gramrift'],true);
+        $rows=[];
+        foreach(self::FEATURES as $feature)$rows[$feature]=['contract'=>'unsupported','enabled'=>false];
+        $add=function(string $feature,string $contract,bool $configured=true)use(&$rows,$s){
+            $rows[$feature]=['contract'=>$contract,'enabled'=>($s['enabled']??false)===true&&$configured&&in_array($contract,['native','experimental','adapter'],true)];
+        };
+        if($native||$generic){
+            $contract=$native?'native':'adapter';
+            foreach(['receive_text','send_text'] as $feature)$add($feature,$contract);
+            $add('quoted_reply',$type==='gramrift'?'experimental':$contract,$type!=='generic'||isset($s['fields']['reply']));
+        }
+        if($type==='gowa'||($generic&&isset($s['media_download_path']))){
+            foreach(['receive_image','receive_pdf'] as $feature)$add($feature,$type==='gowa'?'native':'adapter',($s['inbound_media']??false)===true);
+        }
+        if($type==='gowa'||$type==='gramrift'||($generic&&isset($s['photo_send_path']))){
+            $add('send_image',match($type){'gowa'=>'native','gramrift'=>'experimental',default=>'adapter'},
+                config('chichi.recommendation_photos')===true&&($s['outbound_photos']??false)===true&&($type!=='gramrift'||($s['allow_experimental_media']??false)===true));
+        }
+        if($type==='gramrift'){
+            foreach(['send_video','send_audio','reaction','typing','read_receipt'] as $feature)$add($feature,'upstream_only',false);
+        }
+        if($generic&&is_array($s['social']??null)){
+            if(($s['social']['comments']??false)===true)$add('receive_comment','adapter');
+            if(isset($s['social']['reply_path']))$add('reply_comment','adapter');
+            if(isset($s['social']['publish_path']))$add('publish_text','adapter');
+        }
+        return $rows;
+    }
+    public static function allows(array $s,string $feature): bool
+    {
+        return self::describe($s)[$feature]['enabled']??false;
+    }
+    public static function enabledFeatures(array $s): array
+    {
+        return array_keys(array_filter(self::describe($s),fn($row)=>$row['enabled']));
+    }
+}
