@@ -8,14 +8,18 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"app/services/gateways"
+    "app/services/agent"
 )
 type Services struct {
 	Gateways map[string]gateways.Connection
 	GatewayConfigInvalid bool
+    LiveEnabled bool
+    AI agent.Config
 }
 func New(env *config.Env, app *laravel.App) Services {
-	path:=env.String("CHICHI_GATEWAYS_FILE","")
-	if path==""{return Services{Gateways:map[string]gateways.Connection{}}}
+	s:=Services{Gateways:map[string]gateways.Connection{}, LiveEnabled:env.String("CHICHI_GO_LIVE","false")=="true",AI:agent.Config{Provider:env.String("AI_PROVIDER","openrouter"),Key:env.String("AI_API_KEY",""),Model:env.String("AI_MODEL",""),Business:env.String("CHICHI_BUSINESS_NAME","My Business")}}
+    path:=env.String("CHICHI_GATEWAYS_FILE","")
+	if path==""{return s}
 	abs,err:=filepath.Abs(path)
 	if err!=nil{return Services{GatewayConfigInvalid:true}}
 	file,err:=os.Open(abs)
@@ -24,6 +28,6 @@ func New(env *config.Env, app *laravel.App) Services {
 	raw,err:=io.ReadAll(io.LimitReader(file,1024*1024+1))
 	if err!=nil{return Services{GatewayConfigInvalid:true}}
 	c,err:=gateways.ParseConnections(raw)
-	return Services{Gateways:c,GatewayConfigInvalid:err!=nil}
+	s.Gateways=c;s.GatewayConfigInvalid=err!=nil;return s
 }
 func From(ctx context.Context)*Services{return laravel.ServicesOf[*Services](ctx)}

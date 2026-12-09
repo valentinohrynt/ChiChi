@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"app/services"
 	"app/services/gateways"
+    "app/services/inbox"
 )
 func reply(w http.ResponseWriter,status int,value string){
 	w.Header().Set("Content-Type","application/json")
@@ -24,6 +25,11 @@ func Receive(w http.ResponseWriter,r *http.Request){
 	e,err:=gateways.Decode(body)
 	if err!=nil{reply(w,400,"invalid_envelope");return}
 	if e.Event=="webhook.test"{reply(w,200,"verified");return}
-	// Never acknowledge customer messages until durable storage and dispatch are implemented.
-	reply(w,503,"migration_not_ready")
+	if !s.LiveEnabled{reply(w,503,"migration_not_ready");return}
+    // Only explicit sandbox allowlists are accepted during the migration.
+    if c.AllowAll||len(c.Allowed)==0{reply(w,503,"sandbox_allowlist_required");return}
+    m,err:=gateways.NormalizeText(c,e);if err!=nil{reply(w,200,"ignored");return}
+    duplicate,err:=inbox.Enqueue(r.Context(),r.PathValue("gateway"),c,m)
+    if err!=nil{reply(w,503,"queue_unavailable");return}
+    if duplicate{reply(w,200,"duplicate");return};reply(w,202,"queued")
 }

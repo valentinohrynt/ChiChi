@@ -10,6 +10,8 @@ import (
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/inertia"
 	"app/database/migrations"
+	"app/commands"
+	"app/services/inbox"
 	"app/models"
 	"app/resources"
 	"app/routes"
@@ -26,6 +28,8 @@ func Options() laravel.Options {
 		Views: resources.Views,
 		Drivers: []db.Driver{sqlite.Driver, mysql.Driver, postgres.Driver},
 		Migrations: migrations.All,
+        Jobs: []any{inbox.Process{}},
+        Schedule: commands.Schedule,
 		Services: laravel.BuildServices(services.New),
 	}
 }
