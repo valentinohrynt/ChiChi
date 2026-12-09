@@ -51,7 +51,7 @@ func(j Process) Handle(ctx context.Context)error{
     requestScope:=requests.Scope{MessageID:r.ID,Scope:r.Scope,Gateway:r.GatewayID,Message:m}
     action,code,isCommand:=requests.Command(m.Text)
     if m.MediaKind==""&&isCommand{answer,err=s.Requests.Apply(ctx,requestScope,action,code);if err!=nil{return err}}else{
-     older,e:=OlderContext(ctx,r);if e!=nil{return e};options:=agent.RunOptions{Attachments:attachments,OlderContext:older}
+     older,e:=OlderContext(ctx,r);if e!=nil{return e};options:=agent.RunOptions{Attachments:attachments,OlderContext:older,Vector:s.Vector}
      if s.Requests.Enabled&&m.MediaKind==""{options.Prepare=func(ctx context.Context,args agent.RequestArgs)(string,error){return s.Requests.Prepare(ctx,requestScope,args)}}
      options.Quoted,err=Quoted(ctx,r,m.QuoteID);if err!=nil{return err}
      agentCtx,cancel:=context.WithTimeout(ctx,65*time.Second);if m.MediaKind==""{cancel();agentCtx,cancel=context.WithTimeout(ctx,100*time.Second)};defer cancel()

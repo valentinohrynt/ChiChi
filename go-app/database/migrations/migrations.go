@@ -12,4 +12,5 @@ var All = []db.Migration{
 	{Name: "2026_12_09_100003_create_business_requests", Run: createBusinessRequests},
 	{Name: "2026_12_09_100004_create_operator_media", Run: createOperatorMedia},
 	{Name:"2026_12_09_100005_create_memory_metrics",Run:createMemoryMetrics},
+ {Name:"2026_12_09_100006_create_vectors",Run:createVectors},
 }

@@ -6,6 +6,7 @@ import (
  "encoding/json"
  "encoding/base64"
  "app/services/gateways"
+ "app/services/vector"
  "errors"
  "fmt"
  "io"
@@ -21,7 +22,7 @@ type definition struct{Name string;Description string;Parameters map[string]any}
 type RequestItem struct{SKU string `json:"sku"`;Quantity int64 `json:"quantity"`}
 type RequestArgs struct{Kind string `json:"kind"`;Items []RequestItem `json:"items"`;Slot *string `json:"slot"`}
 type RequestPrepare func(context.Context,RequestArgs)(string,error)
-type RunOptions struct{Attachments []gateways.Attachment; Prepare RequestPrepare; Quoted *Turn; OlderContext string}
+type RunOptions struct{Attachments []gateways.Attachment; Prepare RequestPrepare; Quoted *Turn; OlderContext string; Vector vector.Config}
 type Call struct{ID,Name string;Args json.RawMessage}
 type dialogue struct{input []any;messages []any;contents []any}
 func decodeArgs(raw json.RawMessage,dst any)error{
@@ -69,6 +70,7 @@ func Run(ctx context.Context,c Config,question string,history []Turn,quote strin
  results:=map[string]string{};seen:=map[string]bool{}
  for i:=0;i<5;i++{
   definitions:=defs(i==4&&len(results)>0,options.Prepare!=nil)
+  if options.Vector.Enabled&&i<4{definitions=append(definitions,definition{Name:"find_similar_offerings",Description:"Search verified published catalog by semantic text or the attached image.",Parameters:map[string]any{"type":"object","properties":map[string]any{"query":map[string]any{"type":"string"},"use_image":map[string]any{"type":"boolean"}},"required":[]string{"query","use_image"},"additionalProperties":false}})}
   call,err:=next(ctx,c,&d,definitions);if err!=nil{return "",err}
   allowed:=false;for _,def:=range definitions{if call.Name==def.Name{allowed=true}}
   if !allowed||call.ID==""||seen[call.ID]{return "",errors.New("invalid tool call")};seen[call.ID]=true
@@ -83,7 +85,8 @@ func Run(ctx context.Context,c Config,question string,history []Turn,quote strin
    parts:=[]string{};chosen:=map[string]bool{};for _,id:=range a.IDs{v,ok:=results[id];if !ok||chosen[id]{return "",errors.New("unverified result")};chosen[id]=true;parts=append(parts,v)}
    answer:=strings.Join(parts,"\n\n");if utf8.RuneCountInString(answer)>6000{return "",errors.New("answer too long")};return answer,nil
   default:
-   result,err:=tool(ctx,call.Name,call.Args,c.Business);if err!=nil{return "",err}
+   var result string;var err error
+   if call.Name=="find_similar_offerings"{var a struct{Query string `json:"query"`;UseImage bool `json:"use_image"`};if decodeArgs(call.Args,&a)!=nil{return "",errors.New("invalid semantic search")};var image *gateways.Attachment;if a.UseImage{if len(options.Attachments)!=1||options.Attachments[0].Kind!="image"{return "",errors.New("image unavailable")};image=&options.Attachments[0]};rows,e:=options.Vector.Search(ctx,a.Query,image);if e!=nil{return "",e};items:=[]Offering{};for _,r:=range rows{items=append(items,Offering{SKU:r.SKU,Kind:r.Kind,Name:r.Name,Category:r.Category,Description:r.Description,PriceMinor:r.PriceMinor,Currency:r.Currency,Stock:r.Stock})};result=render(items)}else{result,err=tool(ctx,call.Name,call.Args,c.Business)};if err!=nil{return "",err}
    id:=fmt.Sprintf("result_%d",len(results)+1);results[id]=result
    output,_:=json.Marshal(map[string]string{"id":id,"result":result});d.addResult(c.Provider,call,string(output))
   }
