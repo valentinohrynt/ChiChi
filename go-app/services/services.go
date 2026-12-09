@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+ "strings"
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"app/services/gateways"
@@ -13,6 +14,7 @@ import (
  "app/services/vector"
 )
 type Services struct {
+ InternalDriver string
  Vector vector.Config
 	Gateways map[string]gateways.Connection
 	GatewayConfigInvalid bool
@@ -27,7 +29,7 @@ type Services struct {
     AdminPassword string
 }
 func New(env *config.Env, app *laravel.App) Services {
-	s:=Services{Vector:vector.Config{Enabled:env.String("CHICHI_VECTOR_ENABLED","false")=="true",VoyageKey:env.String("VOYAGE_API_KEY",""),Model:env.String("VOYAGE_MULTIMODAL_MODEL","voyage-multimodal-3"),QdrantURL:env.String("QDRANT_URL","http://127.0.0.1:6333"),QdrantKey:env.String("QDRANT_API_KEY",""),Collection:env.String("QDRANT_COLLECTION","chichi_go"),Revision:env.String("CHICHI_VECTOR_REVISION","1")},MemoryEnabled:env.String("CHICHI_MEMORY_ENABLED","false")=="true",RetentionDays:env.Int("CHICHI_RETENTION_DAYS",0),Gateways:map[string]gateways.Connection{}, TranscriptionKey:env.String("CHICHI_TRANSCRIPTION_API_KEY",""),TranscriptionModel:env.String("CHICHI_TRANSCRIPTION_MODEL","gpt-4o-mini-transcribe"),AdminUsername:env.String("CHICHI_ADMIN_USERNAME",""),AdminPassword:env.String("CHICHI_ADMIN_PASSWORD",""),Requests:requests.Config{Enabled:env.String("CHICHI_REQUESTS_ENABLED","false")=="true",Mode:env.String("CHICHI_REQUESTS_MODE","local"),URL:env.String("CHICHI_REQUESTS_URL",""),Token:env.String("CHICHI_REQUESTS_TOKEN","")},LiveEnabled:env.String("CHICHI_GO_LIVE","false")=="true",AI:agent.Config{Provider:env.String("AI_PROVIDER","openrouter"),Key:env.String("AI_API_KEY",""),Model:env.String("AI_MODEL",""),Business:env.String("CHICHI_BUSINESS_NAME","My Business")}}
+	s:=Services{InternalDriver:strings.SplitN(env.String("DATABASE_URL","sqlite:storage/chichi-go.sqlite"),":",2)[0],Vector:vector.Config{Enabled:env.String("CHICHI_VECTOR_ENABLED","false")=="true",VoyageKey:env.String("VOYAGE_API_KEY",""),Model:env.String("VOYAGE_MULTIMODAL_MODEL","voyage-multimodal-3"),QdrantURL:env.String("QDRANT_URL","http://127.0.0.1:6333"),QdrantKey:env.String("QDRANT_API_KEY",""),Collection:env.String("QDRANT_COLLECTION","chichi_go"),Revision:env.String("CHICHI_VECTOR_REVISION","1")},MemoryEnabled:env.String("CHICHI_MEMORY_ENABLED","false")=="true",RetentionDays:env.Int("CHICHI_RETENTION_DAYS",0),Gateways:map[string]gateways.Connection{}, TranscriptionKey:env.String("CHICHI_TRANSCRIPTION_API_KEY",""),TranscriptionModel:env.String("CHICHI_TRANSCRIPTION_MODEL","gpt-4o-mini-transcribe"),AdminUsername:env.String("CHICHI_ADMIN_USERNAME",""),AdminPassword:env.String("CHICHI_ADMIN_PASSWORD",""),Requests:requests.Config{Enabled:env.String("CHICHI_REQUESTS_ENABLED","false")=="true",Mode:env.String("CHICHI_REQUESTS_MODE","local"),URL:env.String("CHICHI_REQUESTS_URL",""),Token:env.String("CHICHI_REQUESTS_TOKEN","")},LiveEnabled:env.String("CHICHI_GO_LIVE","false")=="true",AI:agent.Config{Provider:env.String("AI_PROVIDER","openrouter"),Key:env.String("AI_API_KEY",""),Model:env.String("AI_MODEL",""),Business:env.String("CHICHI_BUSINESS_NAME","My Business")}}
     path:=env.String("CHICHI_GATEWAYS_FILE","")
 	if path==""{return s}
 	abs,err:=filepath.Abs(path)

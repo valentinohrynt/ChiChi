@@ -21,6 +21,8 @@ func Web(route *routing.Router, cfg *config.Config) {
     secure.Post("/settings",admin.Settings)
  secure.Post("/settings/probe",admin.ProbeAI)
  secure.Post("/gateways",admin.GatewaySettings)
+ secure.Get("/databases",admin.Databases)
+ secure.Post("/databases",admin.DatabaseAction)
     secure.Post("/catalog",admin.Catalog)
  secure.Post("/catalog/image",admin.CatalogImage)
  secure.Post("/indexing",admin.Index)

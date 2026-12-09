@@ -49,6 +49,7 @@ jobs:
           for section in conversations catalog knowledge indexing gateways behavior monitoring usage company security configuration; do
             curl -fsS -u "$CHICHI_ADMIN_USERNAME:$CHICHI_ADMIN_PASSWORD" "http://127.0.0.1:8081/admin?section=$section" | grep -q ChiChi
           done
+          curl -fsS -u "$CHICHI_ADMIN_USERNAME:$CHICHI_ADMIN_PASSWORD" http://127.0.0.1:8081/admin/databases | grep -q ChiChi
           ./chichi schedule:list
           ./chichi chichi:import --file ../examples/business.json
       - name: Embedded asset smoke test

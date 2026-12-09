@@ -4,6 +4,7 @@ import(
  "app/services/inbox"
  "app/services/social"
  "app/services/indexworker"
+ "app/services/datasource"
  "go.laravel.com/schedule"
 )
-func Schedule(ctx context.Context,s *schedule.Schedule){s.Call("chichi-recover-inbox",inbox.Recover).EveryMinute();s.Call("chichi-retention",inbox.Prune).Daily();s.Call("chichi-social-recovery",social.Recover).EveryMinute();s.Call("chichi-index-recovery",indexworker.Recover).EveryMinute()}
+func Schedule(ctx context.Context,s *schedule.Schedule){s.Call("chichi-recover-inbox",inbox.Recover).EveryMinute();s.Call("chichi-retention",inbox.Prune).Daily();s.Call("chichi-social-recovery",social.Recover).EveryMinute();s.Call("chichi-index-recovery",indexworker.Recover).EveryMinute();s.Call("chichi-source-sync",datasource.Schedule).EveryMinute()}

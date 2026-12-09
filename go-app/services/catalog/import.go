@@ -25,11 +25,14 @@ func minor(n *json.Number)(*int64,error){
  r,ok:=new(big.Rat).SetString(n.String());if !ok{return nil,errors.New("invalid price")};r.Mul(r,big.NewRat(100,1));if !r.IsInt()||!r.Num().IsInt64(){return nil,errors.New("price out of range")};v:=r.Num().Int64();return &v,nil
 }
 func valid(s string,max int)bool{return strings.TrimSpace(s)!=""&&utf8.ValidString(s)&&utf8.RuneCountInString(s)<=max}
-func Import(ctx context.Context,raw []byte)(int,int,error){
+func Import(ctx context.Context,raw []byte)(int,int,error){return importSnapshot(ctx,raw,"",false)}
+func ImportSource(ctx context.Context,raw []byte,source string)(int,int,error){if source==""{return 0,0,errors.New("source required")};return importSnapshot(ctx,raw,source,true)}
+func importSnapshot(ctx context.Context,raw []byte,source string,complete bool)(int,int,error){
  var data Snapshot
  if len(raw)>16*1024*1024{return 0,0,errors.New("snapshot too large")}
  d:=json.NewDecoder(bytes.NewReader(raw));d.DisallowUnknownFields();if err:=d.Decode(&data);err!=nil{return 0,0,errors.New("invalid catalog JSON")}
  if d.Decode(new(any))!=io.EOF||len(data.Offerings)+len(data.Knowledge)>20000{return 0,0,errors.New("invalid snapshot")}
+ if source!=""&&(len(data.Knowledge)>0||len(data.Offerings)==0){return 0,0,errors.New("empty or invalid source snapshot")}
  now:=time.Now().UTC();items:=[]db.Values{};knowledge:=[]db.Values{};seen:=map[string]bool{}
  for _,o:=range data.Offerings{
   desc:="";if o.Description!=nil{desc=*o.Description}
@@ -42,7 +45,17 @@ func Import(ctx context.Context,raw []byte)(int,int,error){
   seen["k:"+k.Slug]=true;knowledge=append(knowledge,db.Values{"slug":k.Slug,"title":k.Title,"body":k.Body,"published":k.Published,"created_at":now,"updated_at":now})
  }
  err:=db.Transaction(ctx,func(ctx context.Context)error{
-  for _,r:=range items{if _,e:=db.Table("chichi_offerings").Upsert(ctx,[]db.Values{r},[]string{"sku"},[]string{"kind","name","category","description","price_minor","currency","stock","published","updated_at"});e!=nil{return e}}
+  if complete{if _,e:=db.Exec(ctx,"update chichi_offerings set published=?,updated_at=? where source_id=?",false,now,source);e!=nil{return e}}
+  for _,r:=range items{
+   type owner struct{SourceID *string}
+   rows,e:=db.Select[owner](ctx,"select source_id from chichi_offerings where sku=?",r["sku"]);if e!=nil{return e}
+   if len(rows)==0{var sourceValue any;if source!=""{sourceValue=source};if _,e=db.Exec(ctx,"insert into chichi_offerings (sku,kind,name,category,description,price_minor,currency,stock,published,source_id,created_at,updated_at) values (?,?,?,?,?,?,?,?,?,?,?,?)",r["sku"],r["kind"],r["name"],r["category"],r["description"],r["price_minor"],r["currency"],r["stock"],r["published"],sourceValue,now,now);e!=nil{return e};continue}
+   ownerID:="";if rows[0].SourceID!=nil{ownerID=*rows[0].SourceID};if ownerID!=source{return errors.New("SKU belongs to another source")}
+   args:=[]any{r["kind"],r["name"],r["category"],r["description"],r["price_minor"],r["currency"],r["stock"],r["published"],now,r["sku"]}
+   q:="update chichi_offerings set kind=?,name=?,category=?,description=?,price_minor=?,currency=?,stock=?,published=?,updated_at=? where sku=?"
+   if source==""{q+=" and source_id is null"}else{q+=" and source_id=?";args=append(args,source)}
+   result,e:=db.Exec(ctx,q,args...);if e!=nil{return e};n,e:=result.RowsAffected();if e!=nil||n!=1{return errors.New("catalog owner changed")}
+  }
   for _,r:=range knowledge{if _,e:=db.Table("chichi_knowledge").Upsert(ctx,[]db.Values{r},[]string{"slug"},[]string{"title","body","published","updated_at"});e!=nil{return e}}
   return nil
  })
