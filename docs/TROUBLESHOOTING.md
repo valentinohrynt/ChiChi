@@ -67,3 +67,9 @@ Include ChiChi commit, gateway/version, PHP and database version, sanitized HTTP
 - Text burst merged; stale ready recovery; uncertain send not replayed.
 - Optional GOWA media: supported image/PDF, invalid MIME, oversized file, unavailable media.
 - Verify response appears in the originating account/chat; confirm external send ID and check backup/restart behavior.
+
+## Optional catalog and requests
+
+For source sync, run chichi:catalog-sync SOURCE --dry-run, then inspect the actual sync status and recent runs in /admin/catalog. An incomplete/empty authoritative snapshot is rejected rather than hiding all records. Duplicate SKU ownership conflicts are intentionally refused. For vectors run chichi:vector-setup then chichi:vector-index; confirm model, 1024-dimensional cosine collection, private image format, embedding key, Qdrant URL/API key and current publication. A skipped record is based on the local fingerprint; if the Qdrant collection is externally cleared, use --force in bounded batches or bump the revision and reindex. A vector match is similarity only.
+
+For request problems check /admin/requests. A draft must have been successfully delivered and the confirmation code must be entered exactly within 15 minutes in the same conversation. A changed price, stock or expired requested slot requires a new review. Processing/unknown external status must be reconciled with the business system using the request UUID/idempotency key; never blindly repeat the request. See [request workflow](REQUESTS.md).

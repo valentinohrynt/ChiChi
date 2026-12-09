@@ -10,6 +10,8 @@ This is the canonical developer and operator documentation. Start with Installat
 | [GramRift / Instagram](GRAMRIFT.md) | Profiles, account IDs, scoped keys, signed webhooks |
 | [Gateway contract](GATEWAYS.md) | Multiple connections, custom adapters and payload examples |
 | [Business data](BUSINESS.md) | Catalog, services, FAQ, structured search and limits |
+| [External catalog and visual search](CATALOG.md) | Read-only data adapters, sync, images, Voyage and Qdrant |
+| [Checkout, booking and quotation](REQUESTS.md) | Explicit confirmation, local review, HTTP contract, uncertain results |
 | [Architecture](ARCHITECTURE.md) | Internals, isolation, tool calling and capability matrix |
 | [Deployment and operations](OPERATIONS.md) | Production process, security, backups, recovery |
 | [Troubleshooting](TROUBLESHOOTING.md) | Diagnose each layer, status codes, test checklist |

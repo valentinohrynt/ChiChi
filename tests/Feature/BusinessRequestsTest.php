@@ -47,6 +47,17 @@ class BusinessRequestsTest extends TestCase
         $this->assertStringContainsString('Catalog changed',app(BusinessRequests::class)->apply($this->row(),['CONFIRM',$code]));
         $this->assertDatabaseHas('business_requests',['status'=>'changed']);
     }
+    public function test_http_confirmation_requires_explicit_business_reference(): void
+    {
+        config(['transactions.enabled'=>true,'transactions.mode'=>'http','transactions.url'=>'https://erp.test/requests']);
+        [$m,$answer,$code]=$this->draft('booking',now()->addDay()->format('Y-m-d\TH:i:sP'));
+        $m->update(['answer'=>$answer,'status'=>'sent']);
+        Http::fake(['https://erp.test/*'=>Http::response(['status'=>'confirmed','request_id'=>'booking-123'],201)]);
+        $receipt=app(BusinessRequests::class)->apply($this->row(),['CONFIRM',$code]);
+        $this->assertStringContainsString('confirmed by the business system',$receipt);
+        $this->assertStringContainsString('booking-123',$receipt);
+        $this->assertDatabaseHas('business_requests',['status'=>'confirmed','external_id'=>'booking-123']);
+    }
     public function test_http_booking_unknown_is_not_replayed(): void
     {
         config(['transactions.enabled'=>true,'transactions.mode'=>'http','transactions.url'=>'https://erp.test/requests','transactions.token'=>'token']);

@@ -37,7 +37,7 @@ Restart scheduler and any persistent HTTP processes. Run migrations once with ap
 
 ## Dashboard
 
-Use /admin for counts, /admin/settings for encrypted runtime profile and AI settings, and /admin/messages for paginated read-only message history. Add ?gateway=CONNECTION_ID to filter history. Detail pages decrypt stored text only on request. Access is administrator-only, not role-based. Settings writes require CSRF and a current revision. Keep HTTP Basic Auth behind HTTPS or on localhost. Do not expose the message view on a shared kiosk. No manual send, deletion or resend controls are provided.
+Use /admin for counts and navigation. /admin/settings manages encrypted runtime profile and model settings; /admin/gateways manages encrypted full gateway definitions; /admin/catalog manages manual catalog records, images and sync/index metrics; /admin/knowledge manages approved FAQ records; /admin/requests shows and reviews customer-confirmed requests. /admin/messages is a paginated cross-gateway inbox; add ?gateway=CONNECTION_ID to filter. Detail pages decrypt stored text only on request. Pause AI from a conversation detail page: subsequent inbound work becomes human_pending. A held message can be replied to manually through its original gateway. Resume AI affects future turns, not already held messages. To avoid races, pause/resume/reply acquires the conversation lock and returns 409 if busy. Manual replies use the same durable delivery and confirmation checks; no resend of sent or uncertain messages is allowed. Access is administrator-only, not role-based. Writes require CSRF and gateway/settings revisions where applicable. Use HTTPS or localhost; no bulk deletion or unsolicited send controls exist.
 
 ## Commands
 
@@ -48,6 +48,11 @@ Use /admin for counts, /admin/settings for encrypted runtime profile and AI sett
 | php artisan chichi:probe-ai | real provider function-call probe; synthetic text only |
 | php artisan chichi:import FILE | validate and upsert approved public business data |
 | php artisan chichi:status | count messages by connection and state |
+| php artisan chichi:catalog-sync [SOURCE] --dry-run | validate external source without importing |
+| php artisan chichi:catalog-sync [SOURCE] | import configured external source(s) |
+| php artisan chichi:catalog-image SKU FILE | attach approved private image |
+| php artisan chichi:vector-setup | initialize/check versioned Qdrant collection |
+| php artisan chichi:vector-index --limit=100 | incremental indexing, max 100 attempted entries per run |
 | php artisan chichi:recover-ready --dry-run | inspect ready recovery eligibility |
 | php artisan chichi:recover-ready | enqueue up to 100 stale ready records |
 | php artisan queue:failed | list failed queue jobs; restrict access |
@@ -59,6 +64,7 @@ Use /admin for counts, /admin/settings for encrypted runtime profile and AI sett
 | State | Meaning / operator action |
 | --- | --- |
 | pending | accepted, waiting for processing |
+| human_pending | AI paused, awaiting operator reply |
 | merged | original turn included in a prior buffered message |
 | ready | answer saved, no send has started; stale replies eligible for recovery |
 | sending | send may be in progress or interrupted; reconcile externally |

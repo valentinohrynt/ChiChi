@@ -114,8 +114,8 @@ final class BusinessRequests
                 $r=$req->post(config('transactions.url'),['request_id'=>$row->id,'kind'=>$row->kind,'gateway_id'=>$m->gateway_id,'account_id'=>$m->account_id,'conversation_id'=>$m->chat,'sender_id'=>$m->sender_id,'details'=>$d]);
                 $external=$r->json('request_id');
                 // "accepted" means a request received by the business, not a paid order or booked slot.
-                if(in_array($r->status(),[200,201],true)&&$r->json('status')==='accepted'&&is_string($external)&&preg_match('/\A[!-~]{1,191}\z/D',$external)){
-                    DB::table('business_requests')->where('id',$row->id)->update(['status'=>'received','external_id'=>$external,'updated_at'=>now()]);
+                if(in_array($r->status(),[200,201],true)&&in_array($r->json('status'),['accepted','confirmed'],true)&&is_string($external)&&preg_match('/\A[!-~]{1,191}\z/D',$external)){
+                    DB::table('business_requests')->where('id',$row->id)->update(['status'=>$r->json('status')==='confirmed'?'confirmed':'received','external_id'=>$external,'updated_at'=>now()]);
                 }elseif(in_array($r->status(),[400,422],true)&&$r->json('status')==='rejected'){
                     DB::table('business_requests')->where('id',$row->id)->update(['status'=>'rejected','updated_at'=>now()]);
                 }else DB::table('business_requests')->where('id',$row->id)->update(['status'=>'unknown','updated_at'=>now()]);
@@ -128,6 +128,7 @@ final class BusinessRequests
         return 'Request '.$row->id.': '.match($row->status){
             'received'=>'received for business review; not paid or guaranteed booked. / Diterima untuk ditinjau petugas.',
             'processing','unknown'=>'outcome uncertain; contact staff and do not repeat. / Status belum pasti, hubungi petugas.',
+            'confirmed'=>'confirmed by the business system (reference: '.$row->external_id.'). Payment status not verified. / Dikonfirmasi sistem bisnis; status pembayaran belum diverifikasi.',
             'approved'=>'approved by staff. / Disetujui petugas.',
             default=>$row->status.'. / Status: '.$row->status,
         };
