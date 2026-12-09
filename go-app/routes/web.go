@@ -3,6 +3,7 @@ package routes
 import (
 	"net/http"
     "app/handlers/admin"
+ "app/services"
 	"go.laravel.com/config"
 	"go.laravel.com/inertia"
 	"go.laravel.com/routing"
@@ -10,7 +11,7 @@ import (
 )
 func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/",func(r *web.Request)*web.Response{
-		return inertia.Render("Welcome",inertia.Props{})
+		s:=services.From(r);if s.AdminUsername!=""&&len(s.AdminPassword)>=16{return web.Redirect("/admin")};return inertia.Render("Welcome",inertia.Props{})
 	})
     secure:=route.Prefix("/admin").Middleware(web.WrapMiddleware(admin.Auth))
     secure.Get("/",admin.Dashboard)

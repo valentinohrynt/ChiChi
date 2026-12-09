@@ -1,0 +1,38 @@
+import { Link } from '@inertiajs/react';
+import { useState, type ReactNode } from 'react';
+
+const groups=[
+ {label:'Workspace',items:[['overview','Overview','grid'],['conversations','Conversations','chat']]},
+ {label:'Data & catalog',items:[['catalog','Products & services','box'],['indexing','AI indexing','layers'],['knowledge','Knowledge base','book']]},
+ {label:'Chatbot & channels',items:[['behavior','Bot behavior','sliders'],['gateways','Gateway connections','link'],['social','Social operations','send']]},
+ {label:'Operations',items:[['monitoring','System monitoring','activity'],['usage','AI usage','chart']]},
+ {label:'Settings',items:[['company','Business profile','building'],['security','Access & security','shield'],['configuration','System configuration','settings']]}
+];
+export const titles=Object.fromEntries(groups.flatMap(g=>g.items.map(i=>[i[0],i[1]])));
+const paths:Record<string,string>={grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',chat:'M4 4h16v13H9l-5 4z M8 9h8 M8 13h5',box:'M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10',layers:'M3 7l9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4',book:'M4 4h12a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3z M7 4v16 M10 9h6 M10 13h6',sliders:'M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6',link:'M9 15l6-6 M8 12l-2 2a4 4 0 0 0 6 6l3-3 M9 7l3-3a4 4 0 0 1 6 6l-2 2',send:'M3 4l18 8-18 8 4-8z M7 12h14',activity:'M2 12h5l3-8 4 16 3-8h5',chart:'M4 4v16h16 M8 16v-4 M12 16V8 M16 16v-7',building:'M4 21V3h12v18 M16 9h4v12 M8 7h4 M8 11h4 M8 15h4 M2 21h20',shield:'M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6z M8 12l3 3 5-6',settings:'M4 7h16 M4 17h16 M9 4v6 M15 14v6',panel:'M3 4h18v16H3z M9 4v16',arrow:'M5 12h14 M13 6l6 6-6 6'};
+export function Glyph({name}:{name:string}){return <svg className="cc-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]??paths.grid}/></svg>}
+export function allowsSection(role:string,section:string){
+ if(role==='admin')return true;
+ if(section==='overview')return true;
+ if(role==='catalog')return ['catalog','knowledge','indexing'].includes(section);
+ if(role==='publisher')return section==='social';
+ return ['viewer','support'].includes(role)&&['conversations','monitoring','usage'].includes(section);
+}
+export function hrefFor(section:string){return section==='social'?'/admin/social':section==='overview'?'/admin':'/admin?section='+section}
+export function Workspace({role,section,children,business='ChiChi workspace'}:{role:string;section:string;children:ReactNode;business?:string}){
+ const [collapsed,setCollapsed]=useState(()=>{try{return localStorage.getItem('chichi-sidebar')==='collapsed'}catch{return false}});
+ const [mobile,setMobile]=useState(false);
+ function toggle(){setCollapsed(v=>{try{localStorage.setItem('chichi-sidebar',v?'expanded':'collapsed')}catch{}return !v})}
+ return <div className={'cc-shell'+(collapsed?' cc-collapsed':'')}><a className="cc-skip" href="#cc-content">Skip navigation</a>
+ {mobile&&<button aria-label="Close navigation" className="cc-overlay" onClick={()=>setMobile(false)}/>}
+ <aside className={'cc-sidebar'+(mobile?' cc-open':'')} id="cc-sidebar"><Link href="/admin" className="cc-brand"><img src="/brand/chichi-icon.svg" alt="" width="36" height="36"/><div className="cc-caption"><strong>ChiChi</strong><small>{business||'Workspace'}</small></div></Link>
+ <nav aria-label="Workspace navigation">{groups.map(g=>{const items=g.items.filter(([key])=>allowsSection(role,key));return items.length>0&&<div className="cc-nav-group" key={g.label}><div className="cc-nav-label">{g.label}</div>{items.map(([key,label,icon])=><Link key={key} href={hrefFor(key)} className={'cc-nav-link'+(section===key?' cc-active':'')} aria-current={section===key?'page':undefined} title={label} onClick={()=>setMobile(false)}><Glyph name={icon}/><span className="cc-caption">{label}</span></Link>)}</div>})}</nav>
+ <div className="cc-sidebar-foot"><span className="cc-caption">Self-hosted · Laravel Go</span><small className="cc-caption">Sandbox edition</small></div></aside>
+ <div className="cc-main"><header className="cc-topbar"><button className="cc-icon-button cc-desktop-toggle" aria-label={collapsed?'Expand sidebar':'Collapse sidebar'} aria-controls="cc-sidebar" aria-expanded={!collapsed} onClick={toggle}><Glyph name="panel"/></button><button className="cc-icon-button cc-mobile-toggle" aria-label="Open menu" aria-expanded={mobile} onClick={()=>setMobile(v=>!v)}><Glyph name="panel"/></button><div className="cc-breadcrumb"><Link href="/admin">Workspace</Link><span>/</span><strong>{titles[section]??section}</strong></div><span className="cc-pill">{role}</span></header>
+ <main id="cc-content" className="cc-content" tabIndex={-1}>{children}</main></div></div>
+}
+export function PageHead({title,description,children}:{title:string;description:string;children?:ReactNode}){return <div className="cc-page-head"><div><h1>{title}</h1><p>{description}</p></div>{children}</div>}
+export function Panel({title,description,children}:{title:string;description?:string;children:ReactNode}){return <section className="cc-card"><h2>{title}</h2>{description&&<p className="cc-hint">{description}</p>}{children}</section>}
+export function Empty({children}:{children:ReactNode}){return <div className="cc-empty">{children}</div>}
+export function Status({value}:{value:string}){const tone=['sent','confirmed','enabled','published','success'].includes(value)?'good':['failed','delivery_rejected','unknown','delivery_unknown','invalid'].includes(value)?'bad':['pending','ready','sending','human_pending','queued'].includes(value)?'wait':'';return <span className={'cc-pill '+tone}>{value.replaceAll('_',' ')}</span>}
+export function Metric({label,value,note,progress}:{label:string;value:string|number;note:string;progress?:number}){return <div className="cc-stat"><span>{label}</span><strong>{value}</strong>{progress!==undefined&&<div className="cc-meter" role="progressbar" aria-label={label} aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100}><i style={{width:Math.max(0,Math.min(100,progress))+'%'}}/></div>}<small>{note}</small></div>}

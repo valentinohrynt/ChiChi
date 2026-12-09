@@ -25,20 +25,22 @@ func Auth(next http.Handler)http.Handler{return http.HandlerFunc(func(w http.Res
  next.ServeHTTP(w,r.WithContext(operators.WithRole(r.Context(),role)))
 })}
 type stateCount struct{Status string `json:"status"`;Total int64 `json:"total"`}
-type gatewayView struct{ID string `json:"id"`;Kind string `json:"type"`;Enabled bool `json:"enabled"`;TextOnly bool `json:"text_only"`}
+type gatewayView struct{ID string `json:"id"`;Kind string `json:"type"`;Enabled bool `json:"enabled"`;AutoRead bool `json:"auto_read"`;AutoTyping bool `json:"auto_typing"`;Presence bool `json:"presence"`;Media bool `json:"media"`;Allowed int `json:"allowed"`}
 type turn struct{ID int64 `json:"id"`;Question string `json:"question"`;Answer string `json:"answer"`;Status string `json:"status"`;CreatedAt time.Time `json:"created_at"`;MediaKind string `json:"media_kind"`;Preview bool `json:"preview"`;Receipt *string `json:"receipt"`;RemoteChange *string `json:"remote_change"`;OutgoingChange *string `json:"outgoing_change"`}
 func Dashboard(r *web.Request)*web.Response{
  role:=operators.Role(r);s:=services.From(r);ai,rev,err:=services.AIConfig(r);if err!=nil{return web.Abort(503)}
  counts,err:=db.Select[stateCount](r,"select status,count(*) as total from chichi_messages where status!='erased' group by status");if err!=nil{return web.Abort(503)}
- gateways:=[]gatewayView{};for id,c:=range s.Gateways{gateways=append(gateways,gatewayView{id,c.Type,c.Enabled,true})}
+ gateways:=[]gatewayView{};for id,c:=range s.Gateways{gateways=append(gateways,gatewayView{id,c.Type,c.Enabled,c.CanAutoRead(),c.CanAutoTyping(),c.CanActivePresence(),c.InboundMedia,len(c.Allowed)})}
  rows,err:=db.Select[inbox.Row](r,"select * from chichi_messages where status!='erased' order by id desc limit 30");if err!=nil{return web.Abort(503)}
  for i:=range rows{rows[i].Scope=rows[i].Scope[:8]}
- offerings,err:=db.Select[agent.Offering](r,"select sku,kind,name,category,description,price_minor,currency,stock from chichi_offerings where published=? order by name limit 100",true);if err!=nil{return web.Abort(503)}
- knowledge,err:=db.Select[agent.Knowledge](r,"select title,body from chichi_knowledge where published=? order by title limit 100",true);if err!=nil{return web.Abort(503)}
+ type offerView struct{SKU string `json:"sku"`;Kind string `json:"kind"`;Name string `json:"name"`;Category string `json:"category"`;Description string `json:"description"`;PriceMinor *int64 `json:"price_minor"`;Currency string `json:"currency"`;Stock *int64 `json:"stock"`;Published bool `json:"published"`;ImageHash *string `json:"image_hash"`};offerings,err:=db.Select[offerView](r,"select sku,kind,name,category,description,price_minor,currency,stock,published,image_hash from chichi_offerings order by name limit 100");if err!=nil{return web.Abort(503)}
+ type knowledgeView struct{Slug string `json:"slug"`;Title string `json:"title"`;Body string `json:"body"`;Published bool `json:"published"`};knowledge,err:=db.Select[knowledgeView](r,"select slug,title,body,published from chichi_knowledge order by title limit 100");if err!=nil{return web.Abort(503)}
  type usageRow struct{Provider string `json:"provider"`;Model string `json:"model"`;Calls int64 `json:"calls"`;Inputs *int64 `json:"inputs"`;Outputs *int64 `json:"outputs"`;Latency float64 `json:"latency"`}
  usage,err:=db.Select[usageRow](r,"select provider,model,count(*) as calls,sum(input_tokens) as inputs,sum(output_tokens) as outputs,avg(duration_ms) as latency from chichi_ai_usage where created_at>=? group by provider,model",time.Now().UTC().Add(-30*24*time.Hour));if err!=nil{return web.Abort(503)}
- if role!="admin"{ai=agent.Config{};rev="";gateways=nil};if role!="admin"&&role!="viewer"&&role!="support"{counts=nil;rows=nil;usage=nil};if role!="admin"&&role!="catalog"{offerings=nil;knowledge=nil}
- return inertia.Render("Dashboard",inertia.Props{"role":role,"usage":usage,"live":s.LiveEnabled,"config_invalid":s.GatewayConfigInvalid,"counts":counts,"gateways":gateways,"rows":rows,"offerings":offerings,"knowledge":knowledge,"settings":map[string]any{"provider":ai.Provider,"model":ai.Model,"business":ai.Business,"has_key":ai.Key!="","revision":rev}}).WithHeader("Cache-Control","no-store, private")
+ total,err:=db.SelectOne[int64](r,"select count(*) from chichi_offerings");if err!=nil{return web.Abort(503)};published,err:=db.SelectOne[int64](r,"select count(*) from chichi_offerings where published=?",true);if err!=nil{return web.Abort(503)};indexed,err:=db.SelectOne[int64](r,"select count(*) from chichi_vectors v join chichi_offerings o on o.id=v.offering_id where o.published=?",true);if err!=nil{return web.Abort(503)};knowledgeTotal,err:=db.SelectOne[int64](r,"select count(*) from chichi_knowledge");if err!=nil{return web.Abort(503)}
+ section:=r.URL.Query().Get("section");if section==""{section="overview"}
+ if role!="admin"{ai=agent.Config{};rev="";gateways=nil};if role!="admin"&&role!="viewer"&&role!="support"{counts=nil;rows=nil;usage=nil};if role!="admin"&&role!="catalog"{offerings=nil;knowledge=nil;total=0;published=0;indexed=0;knowledgeTotal=0}
+ return inertia.Render("Dashboard",inertia.Props{"role":role,"section":section,"catalog_total":total,"published_total":published,"indexed_total":indexed,"knowledge_total":knowledgeTotal,"vector_enabled":s.Vector.Enabled,"memory_enabled":s.MemoryEnabled,"retention_days":s.RetentionDays,"requests_enabled":s.Requests.Enabled,"usage":usage,"live":s.LiveEnabled,"config_invalid":s.GatewayConfigInvalid,"counts":counts,"gateways":gateways,"rows":rows,"offerings":offerings,"knowledge":knowledge,"settings":map[string]any{"provider":ai.Provider,"model":ai.Model,"business":ai.Business,"has_key":ai.Key!="","revision":rev}}).WithHeader("Cache-Control","no-store, private")
 }
 func Detail(r *web.Request)*web.Response{
  id,err:=strconv.ParseInt(r.PathValue("id"),10,64);if err!=nil{return web.Abort(404)}
@@ -62,7 +64,7 @@ func Settings(r *web.Request)*web.Response{
  var f struct{Provider string `json:"provider"`;Model string `json:"model"`;Key string `json:"key"`;Business string `json:"business"`;Revision string `json:"revision"`}
  if r.BindInto(&f)!=nil||len(f.Key)>4096||len(f.Business)>255||strings.TrimSpace(f.Business)==""{return web.Abort(422)}
  if services.SaveAI(r,agent.Config{Provider:f.Provider,Model:f.Model,Key:f.Key,Business:f.Business},f.Revision)!=nil{return web.Text("Invalid AI settings or stale revision.").WithStatus(422)}
- return web.Redirect("/admin")
+ return web.Redirect("/admin?section=configuration")
 }
 
 func Attachment(w http.ResponseWriter,r *http.Request){
