@@ -41,8 +41,8 @@ var sourceID=regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,63}$")
 var filename=regexp.MustCompile("^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,100}[.](db|sqlite|sqlite3)$")
 var currency=regexp.MustCompile("^[A-Z]{3}$")
 func(c Config) Validate()error{
- if c.Driver!="mysql"&&c.Driver!="mariadb"&&c.Driver!="tidb"&&c.Driver!="postgres"&&c.Driver!="sqlite"{return errors.New("unsupported driver")}
- if c.Driver=="sqlite"{if !filename.MatchString(c.Database)||c.Host!=""||c.Username!=""||c.Password!=""{return errors.New("invalid SQLite file")}}else{
+ if c.Driver!="mysql"&&c.Driver!="mariadb"&&c.Driver!="tidb"&&c.Driver!="postgres"&&c.Driver!="sqlite"&&c.Driver!="rest"{return errors.New("unsupported driver")}
+ if c.Driver=="rest"{if e:=c.validateREST();e!=nil{return e}}else if c.Driver=="sqlite"{if !filename.MatchString(c.Database)||c.Host!=""||c.Username!=""||c.Password!=""{return errors.New("invalid SQLite file")}}else{
   if c.Host==""||len(c.Host)>253||strings.ContainsAny(c.Host," /?#@\\\t\r\n")||c.Port<1||c.Port>65535||!ident.MatchString(c.Database)||c.Username==""||len(c.Username)>128||len(c.Password)>4096{return errors.New("invalid database connection")}
   if !c.TLS&&c.Host!="localhost"&&c.Host!="127.0.0.1"&&c.Host!="::1"{return errors.New("TLS required for remote connection")}
   if c.Driver=="tidb"&&!c.TLS{return errors.New("TiDB requires TLS")}
@@ -88,7 +88,7 @@ func(c Config) read(ctx context.Context,fn func(context.Context,*sql.Tx)error)er
  tx,e:=pool.BeginTx(ctx,&sql.TxOptions{ReadOnly:true});if e!=nil{return errors.New("read-only transaction unavailable")};defer tx.Rollback()
  if e=fn(ctx,tx);e!=nil{return e};if e=tx.Rollback();e!=nil{return errors.New("read-only transaction cleanup failed")};return nil
 }
-func(c Config) Test(ctx context.Context)error{return c.read(ctx,func(ctx context.Context,tx *sql.Tx)error{var n int;if tx.QueryRowContext(ctx,"select 1").Scan(&n)!=nil||n!=1{return errors.New("connection probe failed")};return nil})}
+func(c Config) Test(ctx context.Context)error{if c.Driver=="rest"{_,e:=c.fetchREST(ctx);return e};return c.read(ctx,func(ctx context.Context,tx *sql.Tx)error{var n int;if tx.QueryRowContext(ctx,"select 1").Scan(&n)!=nil||n!=1{return errors.New("connection probe failed")};return nil})}
 func(c Config) views(ctx context.Context,tx *sql.Tx)([]View,error){
  var q string;var args []any
  switch c.Driver{
@@ -109,9 +109,10 @@ func(c Config) views(ctx context.Context,tx *sql.Tx)([]View,error){
   v:=View{Name:name,Columns:[]Column{}};for cols.Next(){var x Column;if cols.Scan(&x.Name,&x.Type)!=nil{cols.Close();return nil,errors.New("column discovery failed")};if ident.MatchString(x.Name){v.Columns=append(v.Columns,x)}};e=cols.Err();cols.Close();if e!=nil||len(v.Columns)>200{return nil,errors.New("too many columns or discovery failed")};out=append(out,v)
  };return out,nil
 }
-func(c Config) Discover(ctx context.Context)([]View,error){var out []View;e:=c.read(ctx,func(ctx context.Context,tx *sql.Tx)error{var e error;out,e=c.views(ctx,tx);return e});return out,e}
+func(c Config) Discover(ctx context.Context)([]View,error){if c.Driver=="rest"{return c.discoverREST(ctx)};var out []View;e:=c.read(ctx,func(ctx context.Context,tx *sql.Tx)error{var e error;out,e=c.views(ctx,tx);return e});return out,e}
 func(c Config) Snapshot(ctx context.Context)([]byte,error){
  if !c.Approved||!c.Enabled{return nil,errors.New("source not approved")}
+ if c.Driver=="rest"{return c.snapshotREST(ctx)}
  result:=catalog.Snapshot{Offerings:[]catalog.Item{}}
  e:=c.read(ctx,func(ctx context.Context,tx *sql.Tx)error{
   views,e:=c.views(ctx,tx);if e!=nil{return e};allowed:=map[string]bool{}

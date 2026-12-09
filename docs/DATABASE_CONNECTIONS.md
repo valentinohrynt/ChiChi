@@ -12,3 +12,7 @@ Business sources support MySQL/MariaDB, TiDB-compatible MySQL, PostgreSQL and an
 Maximum 32 sources, 200 discoverable views/columns, 20,000 rows and bounded snapshot size. SQL statements use discovered, validated identifiers and read-only transactions. Admin should grant read-only credentials at the database itself; the transaction mode is additional protection, not a substitute for grants. No live customer data is used for CI. Internal switching/migration and private per-customer policies remain unfinished.
 
 Disable a source from its list without reconnecting to the external server. It revokes publication of that source's records; this is available even when credentials expire or the server is unreachable, provided no sync is queued/running.
+
+## REST snapshots
+
+Set driver to HTTPS REST API and enter a fixed HTTPS endpoint (no embedded credentials, query or redirects). Optional bearer token is stored encrypted. GET must return a complete snapshot: `{"complete":true,"items":[{"sku":"A1","name":"Item","price":"1000.00"}]}`. Discover the items view and map scalar fields. Partial pages, empty snapshots and oversized responses are rejected. No arbitrary HTTP methods.
