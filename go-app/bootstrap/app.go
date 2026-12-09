@@ -12,6 +12,7 @@ import (
 	"app/database/migrations"
 	"app/commands"
 	"app/services/inbox"
+ "app/services/social"
 	"app/models"
 	"app/resources"
 	"app/routes"
@@ -28,7 +29,7 @@ func Options() laravel.Options {
 		Views: resources.Views,
 		Drivers: []db.Driver{sqlite.Driver, mysql.Driver, postgres.Driver},
 		Migrations: migrations.All,
-        Jobs: []any{inbox.Process{}},
+        Jobs: []any{inbox.Process{},social.Execute{}},
         Schedule: commands.Schedule,
         Commands: []laravel.Command{&commands.ImportCatalog{},&commands.VectorIndex{},&commands.CatalogImage{}},
 		Services: laravel.BuildServices(services.New),

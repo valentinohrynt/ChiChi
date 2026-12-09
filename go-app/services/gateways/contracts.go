@@ -12,7 +12,9 @@ import (
 	"unicode/utf8"
 )
 
+type SocialConfig struct{ Comments bool `json:"comments"`; PublishPath string `json:"publish_path"`; ReplyPath string `json:"reply_path"` }
 type Connection struct {
+ Social *SocialConfig `json:"social"`
 	Type string `json:"type"`
 	Enabled bool `json:"enabled"`
 	URL string `json:"url"`
@@ -88,6 +90,7 @@ func (c Connection) Validate(id string) error {
 	}
 	if c.Type=="gramrift"&&(c.Auth!="bearer"||!numeric.MatchString(c.Account)||!profilePattern.MatchString(fallback(c.Profile,"default"))){return errors.New("GramRift requires a numeric account and scoped bearer key")}
 	if c.Type=="generic"{if !pathPattern.MatchString(c.SendPath)||!fieldPath.MatchString(c.IDPath)||(c.StatusPath!=""&&!fieldPath.MatchString(c.StatusPath)){return errors.New("invalid generic delivery contract")}; if _,err:=c.genericFields();err!=nil{return err}}
+ if c.Social!=nil&&(c.Type!="generic"||(c.Social.PublishPath!=""&&!pathPattern.MatchString(c.Social.PublishPath))||(c.Social.ReplyPath!=""&&!pathPattern.MatchString(c.Social.ReplyPath))){return errors.New("invalid social contract")}
  if c.MediaDownloadPath!=""&&(c.Type!="generic"||!pathPattern.MatchString(c.MediaDownloadPath)){return errors.New("invalid media download path")}
  if c.Device!=""&&!idPattern.MatchString(c.Device){return errors.New("invalid device")}
 	if len(c.Allowed)>1000||len(c.Blocked)>1000{return errors.New("too many sender IDs")}

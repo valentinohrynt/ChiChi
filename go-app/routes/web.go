@@ -21,5 +21,7 @@ func Web(route *routing.Router, cfg *config.Config) {
     secure.Post("/catalog",admin.Catalog)
     secure.Post("/messages/{id}/media",admin.SendMedia)
     secure.Post("/messages/{id}/action",admin.Action)
+ secure.Get("/social",admin.Social)
+ secure.Post("/social",admin.SocialAction)
 	route.Fallback(func(*web.Request)*web.Response{return web.Abort(http.StatusNotFound)})
 }

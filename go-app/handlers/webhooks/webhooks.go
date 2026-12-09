@@ -7,6 +7,7 @@ import (
 	"app/services"
 	"app/services/gateways"
     "app/services/inbox"
+ "app/services/social"
 )
 func reply(w http.ResponseWriter,status int,value string){
 	w.Header().Set("Content-Type","application/json")
@@ -28,6 +29,7 @@ func Receive(w http.ResponseWriter,r *http.Request){
 	if !s.LiveEnabled{reply(w,503,"migration_not_ready");return}
     // Only explicit sandbox allowlists are accepted during the migration.
     if c.AllowAll||len(c.Allowed)==0{reply(w,503,"sandbox_allowlist_required");return}
+    if e.Event=="comment"{state,err:=social.Ingest(r.Context(),r.PathValue("gateway"),c,e);if err!=nil{reply(w,503,"comment_unavailable");return};reply(w,200,state);return}
     if e.Event!="message"{state,err:=inbox.Observe(r.Context(),r.PathValue("gateway"),c,e);if err!=nil{reply(w,503,"observation_unavailable");return};reply(w,200,state);return}
     m,err:=gateways.NormalizeText(c,e);if err!=nil{reply(w,200,"ignored");return}
     duplicate,err:=inbox.Enqueue(r.Context(),r.PathValue("gateway"),c,m)
