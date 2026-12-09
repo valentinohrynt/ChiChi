@@ -4,15 +4,6 @@ return [
     'default' => env('QUEUE_CONNECTION', 'database'),
 
     'connections' => [
-        'catalog-index' => [
-            'driver' => 'database',
-            'connection' => null,
-            'table' => 'jobs',
-            'queue' => 'chatbot-photo-analysis',
-            'retry_after' => 240,
-            'after_commit' => false,
-        ],
-
         'sync' => [
             'driver' => 'sync',
         ],
