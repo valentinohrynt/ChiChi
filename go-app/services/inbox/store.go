@@ -7,6 +7,7 @@ import (
  "time"
 
  "app/services/gateways"
+ "app/services/legacy"
  "go.laravel.com/cache"
  "go.laravel.com/crypt"
  "go.laravel.com/db"
@@ -38,6 +39,7 @@ func Enqueue(ctx context.Context,gateway string,c gateways.Connection,m gateways
  sealed,err:=crypt.EncryptString(ctx,string(raw));if err!=nil{return false,err}
  duplicate:=false
  acquired,err:=cache.Lock("chichi:ingest:"+key,30*time.Second).Run(ctx,func(ctx context.Context)error{
+  legacyKey:=legacy.PHPKey([]string{gateway,m.Account,m.Chat,m.ID});keys:=[]string{legacyKey};if gateway=="gowa"{keys=append(keys,legacy.PHPKey([]string{m.Account,m.Chat,m.ID}))};n,e:=db.SelectOne[int64](ctx,"select count(*) from chichi_legacy_keys where event_key in (?)",db.In(keys));if e!=nil{return e};if n>0{duplicate=true;return nil}
   existing,e:=db.Select[Row](ctx,"select * from chichi_messages where event_key = ?",key);if e!=nil{return e}
   if len(existing)>0{duplicate=true;return nil}
   now:=time.Now().UTC()
@@ -47,6 +49,7 @@ func Enqueue(ctx context.Context,gateway string,c gateways.Connection,m gateways
  if err!=nil{return false,err};if !acquired{return false,errors.New("ingest busy")}
  // The inbox itself is durable; scheduled recovery covers the commit-to-dispatch gap.
  // A duplicate dispatch is harmless: workers lock the scope and check the row state.
+ if duplicate{return true,nil}
  if _,err=queue.OnQueue("chatbot").Dispatch(ctx,Process{EventKey:key});err!=nil{return duplicate,err}
  return duplicate,nil
 }

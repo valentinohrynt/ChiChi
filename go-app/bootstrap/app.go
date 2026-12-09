@@ -31,7 +31,7 @@ func Options() laravel.Options {
 		Migrations: migrations.All,
         Jobs: []any{inbox.Process{},social.Execute{}},
         Schedule: commands.Schedule,
-        Commands: []laravel.Command{&commands.ImportCatalog{},&commands.VectorIndex{},&commands.CatalogImage{},&commands.Operator{}},
+        Commands: []laravel.Command{&commands.ImportCatalog{},&commands.VectorIndex{},&commands.CatalogImage{},&commands.Operator{},&commands.ImportLegacy{}},
 		Services: laravel.BuildServices(services.New),
 	}
 }
