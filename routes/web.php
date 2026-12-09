@@ -14,6 +14,9 @@ Route::middleware([AdminAccess::class,'throttle:20,1'])->group(function(){
         $v=RuntimeConfiguration::publicView()['values'];
         return view('admin',['name'=>$v['business_name'],'enabled'=>config('chichi.enabled'),'provider'=>$v['provider'],'offerings'=>DB::table('offerings')->where('published',true)->count(),'knowledge'=>DB::table('knowledge_entries')->where('published',true)->count(),'states'=>DB::table('chat_messages')->selectRaw('gateway_id, status, count(*) as total')->groupBy('gateway_id','status')->get(),'gateways'=>collect(app(GatewayRegistry::class)->connections())->map(fn($s,$id)=>['id'=>$id,'type'=>$s['type']??'unknown','enabled'=>($s['enabled']??false)===true])->values()]);
     });
+    Route::get('/admin/social',[\App\Http\Controllers\SocialController::class,'index']);
+    Route::post('/admin/social',[\App\Http\Controllers\SocialController::class,'draft']);
+    Route::post('/admin/social/{id}',[\App\Http\Controllers\SocialController::class,'approve'])->whereUuid('id');
     Route::get('/admin/settings',[AdminSettingsController::class,'show']);
     Route::post('/admin/settings',[AdminSettingsController::class,'save']);
     Route::get('/admin/messages',function(Request $r){

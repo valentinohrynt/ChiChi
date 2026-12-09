@@ -45,7 +45,7 @@ class ProcessMessage implements ShouldQueue
                 $history=$context->history($message);
                 try {
                     $adapter=$gateways->adapter($settings);
-                    $media=$message->media_type!==null && $adapter instanceof \App\Services\Gateways\GowaAdapter ? $adapter->media($message,$settings) : null;
+                    $media=$message->media_type!==null && $adapter instanceof \App\Services\Gateways\InboundMediaReader ? $adapter->media($message,$settings) : null;
                     $command=$message->media_type===null?BusinessRequests::command($message->question):null;
                     $answer=$command!==null ? app(BusinessRequests::class)->apply($message,$command) : ($message->media_type!==null && $media===null
                         ? 'Maaf, lampiran tidak dapat dibaca. Silakan kirim keterangan teks. / Sorry, the attachment could not be read. Please send a text description.'
@@ -72,6 +72,10 @@ class ProcessMessage implements ShouldQueue
                 $message->update(['status'=>'delivery_'.$e->failure->value]);
             } catch(Throwable $e) {
                 $message->update(['status'=>'delivery_unknown']);
+            }
+            if($message->status==='sent'){
+                try{app(\App\Services\Commerce\ConversationMemory::class)->remember($message);}catch(Throwable $e){Log::warning('Conversation memory update failed.');}
+                if($message->photo_plan&&($settings['outbound_photos']??false)===true) DeliverRecommendationPhotos::dispatch($message->id)->onQueue('chatbot');
             }
         } finally {$lock->release();}
     }

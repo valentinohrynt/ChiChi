@@ -24,6 +24,10 @@ final class GatewayWebhookController
         if(!is_array($event)) return response()->json(['error'=>'Invalid envelope'],400);
         if (($event['event']??null)==='webhook.test') return response()->json(['status'=>'verified']);
         if (!config('chichi.enabled')) return response()->json(['status'=>'disabled']);
+        if(($event['event']??null)==='comment'){
+            $state=app(\App\Services\Gateways\SocialOperations::class)->ingest($gateway,$s,$event,$registry);
+            return response()->json(['status'=>$state],match($state){'account_mismatch'=>403,'invalid'=>422,default=>200});
+        }
         $m=$registry->adapter($s)->normalize($event,$s);
         if (!$m) return response()->json(['status'=>'ignored']);
         if (isset($s['account']) && $s['account']!==$m->account) return response()->json(['error'=>'Account mismatch'],403);

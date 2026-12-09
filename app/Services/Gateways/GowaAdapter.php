@@ -3,7 +3,7 @@ namespace App\Services\Gateways;
 
 use App\Models\ChatMessage;
 
-final class GowaAdapter extends EnvelopeAdapter
+final class GowaAdapter extends EnvelopeAdapter implements PhotoSender, InboundMediaReader
 {
     public function normalize(array $event,array $s): ?InboundMessage
     {
@@ -44,6 +44,14 @@ final class GowaAdapter extends EnvelopeAdapter
         }catch(\Throwable $e){return null;}finally{@unlink($tmp);}
     }
 
+    public function sendPhoto(ChatMessage $m,array $s,array $image,string $caption): string
+    {
+        $ext=['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp'][$image['mime_type']];
+        $r=$this->request($s)->withHeaders(['X-Device-Id'=>$m->device])->attach('image',$image['bytes'],'catalog.'.$ext,['Content-Type'=>$image['mime_type']])->post($this->endpoint($s,'/send/image'),[
+            'phone'=>$m->target??$m->chat,'caption'=>$caption,'reply_message_id'=>$m->remote_id,
+        ]);
+        return $this->confirmed($r,'results.message_id','code','SUCCESS');
+    }
     public function sendText(ChatMessage $m,array $s): string
     {
         $response=$this->request($s)->withHeaders(['X-Device-Id'=>$m->device])->post($this->endpoint($s,'/send/message'),[

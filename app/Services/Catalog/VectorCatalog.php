@@ -43,7 +43,7 @@ final class VectorCatalog
     {
         return mb_substr(implode(' | ',[$row->sku,$row->name,$row->category,$row->kind,$row->description??'']),0,1000);
     }
-    private function image(object $row): ?array
+    public function image(object $row): ?array
     {
         if(!$row->image_path)return null;
         // Only content-addressed files managed by the local catalog; never fetch arbitrary URLs.

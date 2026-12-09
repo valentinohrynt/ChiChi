@@ -42,6 +42,10 @@ final class ConversationContext
         if(!$message->quoted_id)return null;
         $row=ChatMessage::where('scope',$message->scope)->where('id','<',$message->id)->where('status','sent')
             ->where(fn($q)=>$q->where('outgoing_id',$message->quoted_id)->orWhere('remote_id',$message->quoted_id))->latest('id')->first();
+        if(!$row){
+            $candidates=ChatMessage::where('scope',$message->scope)->where('id','<',$message->id)->where('status','sent')->whereNotNull('photo_receipts')->latest('id')->limit(50)->get();
+            foreach($candidates as $candidate)foreach($candidate->photo_receipts??[] as $receipt)if(($receipt['id']??null)===$message->quoted_id)return ['resolved'=>true,'customer'=>$candidate->question,'assistant'=>$candidate->answer,'quoted_sku'=>$receipt['sku']];
+        }
         return $row?['resolved'=>true,'customer'=>$row->buffered_question??$row->question,'assistant'=>$row->answer]:['resolved'=>false];
     }
 }

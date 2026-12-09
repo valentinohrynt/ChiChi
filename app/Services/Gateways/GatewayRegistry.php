@@ -49,6 +49,11 @@ final class GatewayRegistry
             foreach($fields as $field) if(!is_string($field)||!preg_match('/\A[A-Za-z0-9_]{1,64}\z/D',$field)) throw new InvalidArgumentException('Invalid outbound field.');
             if(count(array_unique($fields))!==count($fields)) throw new InvalidArgumentException('Duplicate outbound fields.');
         }
+        foreach(['media_download_path','photo_send_path'] as $key){
+            if(isset($s[$key])&&($type!=='generic'||!is_string($s[$key])||!preg_match('~\A/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\z~D',$s[$key])))throw new InvalidArgumentException('Invalid generic media endpoint.');
+        }
+        if($type==='generic'&&($s['outbound_photos']??false)===true&&!isset($s['photo_send_path']))throw new InvalidArgumentException('Generic photo send path required.');
+        SocialOperations::validate($s);
         $s['channel']=$s['channel']??match($type){'gowa'=>'whatsapp','gramrift'=>'instagram',default=>'custom'};
         return $s;
     }
@@ -59,6 +64,6 @@ final class GatewayRegistry
     public function fingerprint(array $s): string
     {
         // Ignore credential rotations, but never silently redirect old queued messages.
-        return hash('sha256',json_encode(array_intersect_key($s,array_flip(['type','url','account','profile','device','send_path','fields','id_path','status_path','status_value'])),JSON_THROW_ON_ERROR));
+        return hash('sha256',json_encode(array_intersect_key($s,array_flip(['type','url','account','profile','device','send_path','fields','id_path','status_path','status_value','social','media_download_path','photo_send_path'])),JSON_THROW_ON_ERROR));
     }
 }

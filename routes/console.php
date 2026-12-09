@@ -90,3 +90,24 @@ Artisan::command('chichi:catalog-image {sku} {file}',function(){
     app(\App\Services\Catalog\VectorCatalog::class)->saveImage((int)$id,file_get_contents($file));
     $this->info('Image saved privately. Run vector-index.');
 })->purpose('Attach an operator-approved local image to a catalog SKU');
+
+
+Artisan::command('chichi:memory-clear {message_id}',function(){
+    $m=\App\Models\ChatMessage::find($this->argument('message_id'));
+    if(!$m){$this->error('Message not found.');return 1;}
+    $lock=\Illuminate\Support\Facades\Cache::lock('chichi:conversation:'.$m->scope,200);
+    if(!$lock->get()){$this->error('Conversation busy.');return 1;}
+    try{DB::table('conversation_memories')->where('scope',$m->scope)->delete();}finally{$lock->release();}
+    $this->info('Persisted memory cleared; retained message history is unchanged.');
+})->purpose('Clear persisted memory for the conversation identified by a message ID');
+
+
+Artisan::command('chichi:operator {username} {role} {--disable}',function(){
+    $user=$this->argument('username');$role=$this->argument('role');
+    if(!preg_match('/\A[a-z0-9][a-z0-9_.-]{0,63}\z/D',$user)||!in_array($role,['viewer','support','catalog','publisher'],true)||strcasecmp($user,(string)config('chichi.admin.username'))===0){$this->error('Invalid or reserved username/role.');return 1;}
+    if($this->option('disable')){DB::table('operators')->where('username',$user)->update(['enabled'=>false,'updated_at'=>now()]);$this->info('Operator disabled.');return;}
+    $secret=$this->secret('Password (at least 16 characters)');
+    if(!is_string($secret)||strlen($secret)<16||strlen($secret)>72){$this->error('Invalid password length (16–72 bytes).');return 1;}
+    DB::table('operators')->updateOrInsert(['username'=>$user],['role'=>$role,'password_hash'=>\Illuminate\Support\Facades\Hash::make($secret),'enabled'=>true,'updated_at'=>now()]);
+    $this->info('Operator saved.');
+})->purpose('Create, rotate or disable a restricted dashboard operator');

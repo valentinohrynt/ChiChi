@@ -3,7 +3,7 @@ namespace App\Services\Gateways;
 
 use App\Models\ChatMessage;
 
-final class GramRiftAdapter extends EnvelopeAdapter
+final class GramRiftAdapter extends EnvelopeAdapter implements PhotoSender
 {
     public function normalize(array $event,array $s): ?InboundMessage
     {
@@ -13,6 +13,14 @@ final class GramRiftAdapter extends EnvelopeAdapter
         if (!preg_match('/\A[0-9]{1,191}\z/D',$target)) return null;
         // session_id is always "default" on normal GramRift events, not a profile ID.
         return new InboundMessage($event['device_id'],$s['profile']??'default',$p['chat_id'],$target,$p['from'],$p['id'],trim($p['body']), $this->quoteId($p));
+    }
+    public function sendPhoto(ChatMessage $m,array $s,array $image,string $caption): string
+    {
+        $request=$this->request($s);
+        if(($s['profile']??'default')!=='default')$request=$request->withHeaders(['X-GramRift-Profile'=>$s['profile']]);
+        $ext=['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp'][$image['mime_type']];
+        $r=$request->attach('file',$image['bytes'],'catalog.'.$ext,['Content-Type'=>$image['mime_type']])->post($this->endpoint($s,'/send/media'),['thread_fbid'=>$m->chat]);
+        return $this->confirmed($r,'message_id');
     }
     public function sendText(ChatMessage $m,array $s): string
     {
