@@ -14,4 +14,5 @@ var All = []db.Migration{
 	{Name:"2026_12_09_100005_create_memory_metrics",Run:createMemoryMetrics},
  {Name:"2026_12_09_100006_create_vectors",Run:createVectors},
  {Name:"2026_12_09_100007_create_social",Run:createSocial},
+ {Name:"2026_12_09_100008_create_operators",Run:createOperators},
 }
