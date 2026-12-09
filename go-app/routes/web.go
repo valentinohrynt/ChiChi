@@ -18,6 +18,7 @@ func Web(route *routing.Router, cfg *config.Config) {
     secure.Handle("GET /messages/{id}/attachment",http.HandlerFunc(admin.Attachment))
     secure.Post("/messages/{id}/control",admin.Control)
     secure.Post("/settings",admin.Settings)
+    secure.Post("/catalog",admin.Catalog)
     secure.Post("/messages/{id}/media",admin.SendMedia)
     secure.Post("/messages/{id}/action",admin.Action)
 	route.Fallback(func(*web.Request)*web.Response{return web.Abort(http.StatusNotFound)})

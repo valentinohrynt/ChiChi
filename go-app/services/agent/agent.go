@@ -116,8 +116,8 @@ func next(ctx context.Context,c Config,d *dialogue,definitions []definition)(Cal
  req.Header.Set("Content-Type","application/json")
  if c.Provider=="gemini"{req.Header.Set("x-goog-api-key",c.Key)}else{req.Header.Set("Authorization","Bearer "+c.Key)}
  client:=&http.Client{Timeout:30*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return errors.New("redirect denied")}}
- res,err:=client.Do(req);if err!=nil{return call,errors.New("AI connection failed")};defer res.Body.Close()
- raw,err:=io.ReadAll(io.LimitReader(res.Body,2*1024*1024+1));if err!=nil||len(raw)>2*1024*1024||res.StatusCode!=200{return call,errors.New("AI provider response failed")}
+ started:=time.Now();res,err:=client.Do(req);if err!=nil{return call,errors.New("AI connection failed")};defer res.Body.Close()
+ raw,err:=io.ReadAll(io.LimitReader(res.Body,2*1024*1024+1));recordUsage(ctx,c,res.StatusCode,time.Since(started),raw);if err!=nil||len(raw)>2*1024*1024||res.StatusCode!=200{return call,errors.New("AI provider response failed")}
  return parse(c.Provider,d,raw)
 }
 func parse(provider string,d *dialogue,raw []byte)(Call,error){

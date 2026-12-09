@@ -44,14 +44,14 @@ func(j Process) Handle(ctx context.Context)error{
    if m.MediaKind!=""{
     a,e:=c.Download(ctx,m)
     if e!=nil{answer="Maaf, lampiran tidak dapat dibaca. Silakan kirim keterangan teks."}else if a.Kind=="audio"{
-     transcript,e:=agent.Transcribe(ctx,s.TranscriptionKey,s.TranscriptionModel,a);if e!=nil{answer="Maaf, audio tidak dapat dibaca. Silakan kirim pesan teks."}else{question+="\n[Voice transcript: "+transcript+"]"}
+     transcript:="";var e error;if r.Transcript!=nil{transcript,e=crypt.DecryptString(ctx,*r.Transcript)}else{transcript,e=agent.Transcribe(ctx,s.TranscriptionKey,s.TranscriptionModel,a);if e==nil{sealed,se:=crypt.EncryptString(ctx,transcript);if se!=nil{return se};if _,se=db.Exec(ctx,"update chichi_messages set transcript=? where event_key=?",sealed,r.EventKey);se!=nil{return se}}};if e!=nil{answer="Maaf, audio tidak dapat dibaca. Silakan kirim pesan teks."}else{question+="\n[Voice transcript: "+transcript+"]"}
     }else{attachments=append(attachments,a)}
    }
    if answer==""{
     requestScope:=requests.Scope{MessageID:r.ID,Scope:r.Scope,Gateway:r.GatewayID,Message:m}
     action,code,isCommand:=requests.Command(m.Text)
     if m.MediaKind==""&&isCommand{answer,err=s.Requests.Apply(ctx,requestScope,action,code);if err!=nil{return err}}else{
-     options:=agent.RunOptions{Attachments:attachments}
+     older,e:=OlderContext(ctx,r);if e!=nil{return e};options:=agent.RunOptions{Attachments:attachments,OlderContext:older}
      if s.Requests.Enabled&&m.MediaKind==""{options.Prepare=func(ctx context.Context,args agent.RequestArgs)(string,error){return s.Requests.Prepare(ctx,requestScope,args)}}
      options.Quoted,err=Quoted(ctx,r,m.QuoteID);if err!=nil{return err}
      agentCtx,cancel:=context.WithTimeout(ctx,65*time.Second);if m.MediaKind==""{cancel();agentCtx,cancel=context.WithTimeout(ctx,100*time.Second)};defer cancel()
@@ -76,7 +76,7 @@ func History(ctx context.Context,r Row)([]agent.Turn,error){
  rows,err:=db.Select[Row](ctx,"select * from chichi_messages where scope=? and id<? and status='sent' and remote_change is null and outgoing_change is null and created_at>=? order by id desc limit 10",r.Scope,r.ID,r.CreatedAt.Add(-30*time.Minute))
  if err!=nil{return nil,err}
  result:=make([]agent.Turn,0,len(rows))
- for i:=len(rows)-1;i>=0;i--{x:=rows[i];if x.Answer==nil{continue};m,e:=x.Message(ctx);if e!=nil{return nil,e};a,e:=crypt.DecryptString(ctx,*x.Answer);if e!=nil{return nil,e};result=append(result,agent.Turn{Customer:m.Text,Assistant:a})}
+ for i:=len(rows)-1;i>=0;i--{x:=rows[i];if x.Answer==nil{continue};m,e:=x.Message(ctx);if e!=nil{return nil,e};a,e:=crypt.DecryptString(ctx,*x.Answer);if e!=nil{return nil,e};if x.Transcript!=nil{tr,e:=crypt.DecryptString(ctx,*x.Transcript);if e!=nil{return nil,e};m.Text+="\n[Voice transcript: "+tr+"]"};result=append(result,agent.Turn{Customer:m.Text,Assistant:a})}
  return result,nil
 }
 

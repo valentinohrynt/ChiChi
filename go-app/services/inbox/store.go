@@ -20,6 +20,7 @@ type Row struct{
  GatewayID string `db:"gateway_id" json:"gateway"`
  RouteHash string `json:"-"`
  Payload string `json:"-"`
+ Transcript *string `json:"-"`
  Answer *string `json:"-"`
  Status string `json:"status"`
  OutgoingID *string `db:"outgoing_id" json:"-"`
