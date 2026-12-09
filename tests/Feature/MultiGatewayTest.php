@@ -72,11 +72,45 @@ class MultiGatewayTest extends TestCase
         Http::assertSent(fn($r)=>$r->url()==='http://gramrift.test/send/message'&&$r->hasHeader('Authorization','Bearer fake-token')&&$r->hasHeader('X-GramRift-Profile','shop-profile')&&$r['chat_id']==='202');
         Http::assertSent(fn($r)=>$r->url()==='https://custom.test/send/text'&&$r['conversation_id']==='202'&&$r['text']==='Hi'&&$r['account']==='101');
     }
+    public function test_worker_routes_reply_and_never_retries_uncertain_send(): void
+    {
+        $e=$this->event();
+        $e['payload']['id']='mid.$opaque=123';
+        $this->signed('ig','i',$e)->assertStatus(202);
+        $message=ChatMessage::firstOrFail();
+        $provider=new class implements \App\Services\Commerce\ModelProvider {
+            public function next(array $input,array $tools,int $seconds,string $instructions): array {
+                $call=['type'=>'function_call','call_id'=>'reply','name'=>'respond','arguments'=>'{"reply":"Hello!"}'];
+                return [[$call],$call];
+            }
+        };
+        $agent=new \App\Services\Commerce\ConversationAgent($provider,new \App\Services\Commerce\BusinessCatalog());
+        Http::preventStrayRequests();
+        Http::fake(['http://gramrift.test/*'=>Http::response(['error'=>'uncertain'],502)]);
+        $registry=app(GatewayRegistry::class);
+        $job=new ProcessMessage($message->id);
+        $job->handle($agent,$registry);
+        $this->assertSame('delivery_unknown',$message->fresh()->status);
+        $job->handle($agent,$registry);
+        Http::assertSentCount(1);
+        Http::assertSent(fn($r)=>$r->url()==='http://gramrift.test/send/message'&&$r['reply_to_message_id']==='mid.$opaque=123');
+    }
+    public function test_worker_blocks_delivery_to_reconfigured_endpoint(): void
+    {
+        $this->signed('ig','i',$this->event())->assertStatus(202);
+        $message=ChatMessage::firstOrFail();
+        config(['gateways.connections.ig.url'=>'https://different.test']);
+        Http::fake();
+        $agent=app(\App\Services\Commerce\ConversationAgent::class);
+        (new ProcessMessage($message->id))->handle($agent,app(GatewayRegistry::class));
+        $this->assertSame('gateway_unavailable',$message->fresh()->status);
+        Http::assertNothingSent();
+    }
     public function test_async_acknowledgement_is_not_a_confirmed_delivery(): void
     {
         Http::fake(['*'=>Http::response(['message_id'=>'ack'],202)]);
         $r=app(GatewayRegistry::class);$s=$r->get('ig');
-        $this->expectException(\App\Services\Chatbot\GowaDeliveryException::class);
+        $this->expectException(\App\Services\Gateways\GatewayDeliveryException::class);
         $r->adapter($s)->sendText(new ChatMessage(['chat'=>'202','remote_id'=>'mid.123','answer'=>'Hi']),$s);
     }
 }

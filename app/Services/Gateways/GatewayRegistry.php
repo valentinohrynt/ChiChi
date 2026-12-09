@@ -9,6 +9,10 @@ final class GatewayRegistry
     {
         $connections=config('gateways.connections',[]);
         if (!is_array($connections)) throw new InvalidArgumentException('Invalid gateway configuration.');
+        foreach($connections as $id=>$connection) {
+            if (!is_array($connection)) throw new InvalidArgumentException('Invalid connection definition.');
+            $connections[$id]['legacy']=false;
+        }
         if (!array_key_exists('gowa',$connections) && config('chatbot.gowa.webhook_secret')) {
             $g=config('chatbot.gowa');
             $connections['gowa']=['type'=>'gowa','channel'=>'whatsapp','enabled'=>true,'url'=>$g['url'],'secret'=>$g['webhook_secret'],'auth'=>$g['username']!==''?'basic':'none','username'=>$g['username'],'password'=>$g['password'],'legacy'=>true];

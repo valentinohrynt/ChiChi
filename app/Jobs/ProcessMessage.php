@@ -3,8 +3,7 @@ namespace App\Jobs;
 
 use App\Models\ChatMessage;
 use App\Services\Commerce\ConversationAgent;
-use App\Services\Chatbot\GowaDeliveryException;
-use App\Services\Gateways\GatewayRegistry;
+use App\Services\Gateways\{GatewayRegistry,GatewayDeliveryException};
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Cache;
@@ -51,7 +50,7 @@ class ProcessMessage implements ShouldQueue
             try {
                 $id=$gateways->adapter($settings)->sendText($message,$settings);
                 $message->update(['outgoing_id'=>$id,'status'=>'sent']);
-            } catch(GowaDeliveryException $e) {
+            } catch(GatewayDeliveryException $e) {
                 $message->update(['status'=>'delivery_'.$e->failure->value]);
             } catch(Throwable $e) {
                 $message->update(['status'=>'delivery_unknown']);
