@@ -29,6 +29,11 @@ final class ConversationAgent
 
     public function run(string $question,array $history=[],?array $quoted=null,?array $media=null): string
     {
+        return RuntimeConfiguration::run(fn()=>$this->runConfigured($question,$history,$quoted,$media));
+    }
+
+    private function runConfigured(string $question,array $history,?array $quoted,?array $media): string
+    {
         $profile=config('chichi.business');
         $input=[['role'=>'user','content'=>[['type'=>'input_text','text'=>json_encode(['profile'=>$profile,'recent_delivered_turns'=>$history,'quoted_reference'=>$quoted,'message'=>$question],JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE)]]]];
         if($media!==null) $input[0]['content'][]=$media;

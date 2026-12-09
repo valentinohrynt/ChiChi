@@ -32,6 +32,8 @@ flowchart TD
 | app/Services/Commerce/BusinessCatalog.php | fixed read-only published queries and rendering |
 | database/migrations | application database schema |
 | config | environment-backed settings |
+| app/Services/Commerce/RuntimeConfiguration.php | encrypted allowlisted runtime overrides, revision checks and per-turn snapshot |
+| app/Http/Controllers/AdminSettingsController.php | authenticated, validated runtime settings changes |
 | routes/console.php | import, diagnostics, recovery and probe commands |
 | resources/views/admin.blade.php | minimal operations dashboard |
 | tests/Feature | mocked gateway, agent, routing and application tests |
@@ -54,7 +56,9 @@ Message text, replies and buffered text are encrypted at rest with APP_KEY. Iden
 | Database queue, dedupe, locks, prepared-response recovery and unknown-outcome handling | implemented |
 | Multi-gateway text delivery | GOWA, GramRift, compatible generic adapter |
 | Incoming image/PDF | opt-in GOWA only; live compatibility required |
-| Provider model/key editing, full conversation inbox, data CRUD GUI, manual handoff | not equivalent to a full operational admin suite yet |
+| Provider/model/key, effort and business profile editing | implemented with encrypted overrides and previous-settings rollback |
+| Message history | authenticated read-only paginated metadata and explicit detail view |
+| Full unified inbox, data CRUD GUI, manual handoff | not implemented |
 | Visual catalog indexing, Qdrant, vector search, photo delivery, catalog sync | not implemented |
 | Generic checkout, reservation, quotation, payment, fulfillment adapters | not implemented |
 | Cross-platform posting, comments, audio/video, media sends | not implemented |

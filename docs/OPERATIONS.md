@@ -35,6 +35,10 @@ php artisan queue:restart
 ```
 Restart scheduler and any persistent HTTP processes. Run migrations once with appropriate permissions; restrict runtime access to the application database. Set correct write permissions on storage and bootstrap/cache. For SQLite production avoid multi-host file sharing; use a server database for horizontal workers. Do not expose Basic Auth over cleartext public networks.
 
+## Dashboard
+
+Use /admin for counts, /admin/settings for encrypted runtime profile and AI settings, and /admin/messages for paginated read-only message history. Add ?gateway=CONNECTION_ID to filter history. Detail pages decrypt stored text only on request. Access is administrator-only, not role-based. Settings writes require CSRF and a current revision. Keep HTTP Basic Auth behind HTTPS or on localhost. Do not expose the message view on a shared kiosk. No manual send, deletion or resend controls are provided.
+
 ## Commands
 
 | Command | Purpose |

@@ -19,7 +19,7 @@ ChiChi is a self-hosted business assistant that connects customer conversations 
 - Multi-gateway webhook engine with GOWA (WhatsApp), GramRift (Instagram), and a configurable generic gateway adapter; HMAC validation, account pinning, sender permissions and duplicate detection.
 - Database queue, encrypted conversation text, scoped recent history, quoted references, text debounce and conservative prepared-reply recovery.
 - Optional incoming image and PDF analysis through GOWA.
-- Minimal authenticated operations dashboard and JSON import CLI.
+- Authenticated operations dashboard, encrypted runtime AI/business settings with rollback, cross-gateway message history, and JSON import CLI.
 
 ## Quick start
 
@@ -51,7 +51,7 @@ php artisan queue:work database --queue=chatbot --timeout=150 --tries=10
 
 In another terminal run `php artisan schedule:work` for ready-reply recovery.
 
-Use a shared database cache and a database queue with retry_after greater than the worker timeout (300 seconds recommended). Configure each gateway to send signed message webhooks to `POST /api/webhooks/{connection-id}` with the `X-Hub-Signature-256` header. Legacy `/api/webhooks/gowa` remains supported. Set `CHICHI_ENABLED=true` for a sandbox number; restart workers after configuration changes. Do not expose the dashboard without HTTPS or a private network. Set admin username and a password of at least 16 characters to enable `/admin`.
+Use a shared database cache and a database queue with retry_after greater than the worker timeout (300 seconds recommended). Configure each gateway to send signed message webhooks to `POST /api/webhooks/{connection-id}` with the `X-Hub-Signature-256` header. Legacy `/api/webhooks/gowa` remains supported. Set `CHICHI_ENABLED=true` for a sandbox number; restart workers after configuration changes. Do not expose the dashboard without HTTPS or a private network. Set admin username and a password of at least 16 characters to enable `/admin`. Use `/admin/settings` for encrypted runtime AI and business overrides, and `/admin/messages` for read-only message history.
 
 ```bash
 php artisan chichi:status
@@ -70,7 +70,7 @@ A send interrupted after entering sending state may have reached the external ch
 
 ## Roadmap
 
-- Business configuration and catalog/knowledge management UI, conversation inbox and provider controls.
+- Catalog/knowledge management UI, full unified inbox and human takeover.
 - Generic catalog adapters (ERP/POS/API/CSV), semantic retrieval, additional gateway media support and vector search.
 - Quote, checkout, booking and handoff workflows with explicit customer consent and idempotent business adapters.
 - Additional native adapters, media, human takeover, publishing/comment workflows and tenant isolation; current deployment is one business per installation with multiple gateway connections.

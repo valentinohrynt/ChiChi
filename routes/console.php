@@ -60,7 +60,7 @@ Artisan::command('chichi:probe-ai',function(){
     $provider=app(\App\Services\Commerce\ModelProvider::class);
     $tool=['type'=>'function','name'=>'probe','description'=>'Return the supplied literal.','strict'=>true,'parameters'=>['type'=>'object','properties'=>['value'=>['type'=>'string']],'required'=>['value'],'additionalProperties'=>false]];
     try{
-        [, $call]=$provider->next([['role'=>'user','content'=>[['type'=>'input_text','text'=>'Call probe with value ready.']]]],[$tool],30,'Call the probe tool with value ready. Do not return text.');
+        [, $call]=\App\Services\Commerce\RuntimeConfiguration::run(fn()=>$provider->next([['role'=>'user','content'=>[['type'=>'input_text','text'=>'Call probe with value ready.']]]],[$tool],30,'Call the probe tool with value ready. Do not return text.'));
         if(($call['name']??null)!=='probe'||json_decode($call['arguments']??'',true)!==['value'=>'ready'])throw new \RuntimeException('Invalid tool response.');
         $this->info('AI provider returned the expected tool call.');return 0;
     }catch(\Throwable $e){$this->error('AI probe failed. Check model, credentials, compatibility and provider logs.');return 1;}
