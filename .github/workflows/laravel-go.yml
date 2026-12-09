@@ -1,0 +1,46 @@
+name: Laravel Go migration
+on:
+  push:
+    branches: [refactor/laravel-go]
+    paths: ['go-app/**', '.github/workflows/laravel-go.yml']
+  pull_request:
+    paths: ['go-app/**', '.github/workflows/laravel-go.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: go-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go-app/go.mod
+          cache-dependency-path: go-app/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: go-app/package-lock.json
+      - run: go mod tidy
+      - run: go test ./...
+      - run: go vet ./...
+      - run: npm ci
+      - run: npm run types:check
+      - run: npm run build
+      - run: CGO_ENABLED=0 go build -trimpath -o chichi .
+      - run: |
+          cp .env.example .env
+          ./chichi key:generate
+          ./chichi migrate
+          ./chichi > /tmp/chichi-go.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/chichi-go.log' EXIT
+          for n in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8081/up; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8081/api/version | grep laravel-go
+          curl -fsS http://127.0.0.1:8081/ | grep ChiChi

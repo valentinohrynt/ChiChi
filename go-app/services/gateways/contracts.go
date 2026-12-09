@@ -1,0 +1,142 @@
+package gateways
+
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/url"
+	"regexp"
+	"strings"
+	"unicode/utf8"
+)
+
+type Connection struct {
+	Type string `json:"type"`
+	Enabled bool `json:"enabled"`
+	URL string `json:"url"`
+	Account string `json:"account"`
+	Device string `json:"device"`
+	Profile string `json:"profile"`
+	Secret string `json:"secret"`
+	Auth string `json:"auth"`
+	Username string `json:"username"`
+	Password string `json:"password"`
+	Token string `json:"token"`
+	AllowAll bool `json:"allow_all"`
+	Allowed []string `json:"allowed"`
+	Blocked []string `json:"blocked"`
+}
+type Envelope struct {
+	Event string `json:"event"`
+	DeviceID string `json:"device_id"`
+	SessionID string `json:"session_id"`
+	ProfileID string `json:"profile_id"`
+	Payload json.RawMessage `json:"payload"`
+}
+type Message struct { Account, Device, Chat, Target, Sender, ID, Text, QuoteID string }
+type payload struct {
+	ID string `json:"id"`
+	ChatID string `json:"chat_id"`
+	ThreadID string `json:"thread_id"`
+	From string `json:"from"`
+	Body string `json:"body"`
+	IsFromMe *bool `json:"is_from_me"`
+	IsGroup bool `json:"is_group"`
+	Recovered bool `json:"recovered"`
+	Source string `json:"source"`
+	ViewOnce bool `json:"view_once"`
+	Ephemeral bool `json:"ephemeral"`
+	ReplyToMessageID string `json:"reply_to_message_id"`
+	RepliedToID string `json:"replied_to_id"`
+	ReplyTo struct { MessageID string `json:"message_id"`; ID string `json:"id"` } `json:"reply_to"`
+	Type string `json:"type"`
+}
+var (
+	idPattern=regexp.MustCompile("^[!-~]{1,191}$")
+	connPattern=regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,63}$")
+	numeric=regexp.MustCompile("^[0-9]{1,191}$")
+	jid=regexp.MustCompile("^[0-9]+@(s[.]whatsapp[.]net|lid)$")
+	profilePattern=regexp.MustCompile("^[a-zA-Z0-9_-]{1,191}$")
+)
+func (c Connection) Validate(id string) error {
+	if !connPattern.MatchString(id)||!idPattern.MatchString(c.Account)||len(c.Secret)<32||len(c.Secret)>1024{return errors.New("invalid gateway ID, account or secret")}
+	u,e:=url.Parse(c.URL)
+	if e!=nil||u.Hostname()==""||(u.Scheme!="https"&&u.Scheme!="http")||u.User!=nil||u.RawQuery!=""||u.Fragment!=""{return errors.New("invalid gateway URL")}
+	if c.Type!="gowa"&&c.Type!="gramrift"{return errors.New("gateway adapter not migrated")}
+	switch c.Auth {
+	case "basic":if c.Username==""||c.Password==""{return errors.New("missing basic credentials")}
+	case "bearer":if c.Token==""{return errors.New("missing bearer token")}
+	case "none","":
+	default:return errors.New("unsupported authentication")
+	}
+	if c.Type=="gramrift"&&(c.Auth!="bearer"||!numeric.MatchString(c.Account)||!profilePattern.MatchString(fallback(c.Profile,"default"))){return errors.New("GramRift requires a numeric account and scoped bearer key")}
+	if c.Device!=""&&!idPattern.MatchString(c.Device){return errors.New("invalid device")}
+	if len(c.Allowed)>1000||len(c.Blocked)>1000{return errors.New("too many sender IDs")}
+	return nil
+}
+func fallback(v,f string)string{if v!=""{return v};return f}
+func Verify(secret, signature string, body []byte) bool {
+	if len(secret)<32||len(signature)!=71||!strings.HasPrefix(signature,"sha256="){return false}
+	got,err:=hex.DecodeString(signature[7:]);if err!=nil{return false}
+	mac:=hmac.New(sha256.New,[]byte(secret));mac.Write(body)
+	return hmac.Equal(mac.Sum(nil),got)
+}
+func Decode(body []byte)(Envelope,error){
+	var e Envelope
+	if len(body)>65536||!utf8.Valid(body){return e,errors.New("invalid envelope")}
+	err:=json.Unmarshal(body,&e)
+	if err!=nil||e.Event==""{return e,errors.New("invalid envelope")}
+	return e,nil
+}
+func (c Connection) allows(sender string)bool{
+	ids:=[]string{sender}
+	if c.Type=="gowa"&&strings.HasSuffix(sender,"@s.whatsapp.net"){ids=append(ids,strings.SplitN(sender,"@",2)[0])}
+	for _,s:=range c.Blocked{for _,id:=range ids{if s==id{return false}}}
+	if c.AllowAll{return true}
+	for _,s:=range c.Allowed{for _,id:=range ids{if s==id{return true}}}
+	return false
+}
+func NormalizeText(c Connection,e Envelope)(Message,error){
+	var m Message
+	if !c.Enabled||e.Event!="message"||e.DeviceID!=c.Account{return m,errors.New("event or account not accepted")}
+	var p payload
+	if err:=json.Unmarshal(e.Payload,&p);err!=nil{return m,errors.New("invalid payload")}
+	var raw map[string]json.RawMessage
+	if err:=json.Unmarshal(e.Payload,&raw);err!=nil{return m,errors.New("invalid payload")}
+	for _,k:=range []string{"image","document","audio","video","sticker","gif","interactive_reply","selection","attachments"}{
+		v:=strings.TrimSpace(string(raw[k]));if v!=""&&v!="null"&&v!="false"&&v!="[]"&&v!="{}"&&v!=`""`{return m,errors.New("media contract not migrated")}
+	}
+	if p.IsFromMe==nil||*p.IsFromMe||p.IsGroup||p.Recovered||p.Source=="history_recovery"||p.ViewOnce||p.Ephemeral{return m,errors.New("not a fresh inbound direct message")}
+	if p.Type!=""&&p.Type!="text"{return m,errors.New("non-text event")}
+	text:=strings.TrimSpace(p.Body)
+	if text==""||utf8.RuneCountInString(text)>2000{return m,errors.New("invalid text")}
+	for _,id:=range []string{e.DeviceID,p.ID,p.ChatID,p.From}{if !idPattern.MatchString(id){return m,errors.New("invalid message identifiers")}}
+	m=Message{Account:e.DeviceID,Chat:p.ChatID,Sender:p.From,ID:p.ID,Text:text}
+	switch c.Type{
+	case "gowa":
+		if !jid.MatchString(p.ChatID)||p.ChatID!=p.From{return Message{},errors.New("not a direct WhatsApp conversation")}
+		m.Device=fallback(c.Device,fallback(e.SessionID,e.DeviceID));m.Target=p.ChatID
+	case "gramrift":
+		profile:=fallback(c.Profile,"default")
+		if e.ProfileID!=""&&e.ProfileID!=profile{return Message{},errors.New("profile mismatch")}
+		m.Device=profile;m.Target=fallback(p.ThreadID,p.ChatID)
+		if !numeric.MatchString(p.ChatID)||!numeric.MatchString(p.From)||!numeric.MatchString(m.Target){return Message{},errors.New("invalid Instagram conversation")}
+	default:return Message{},errors.New("unsupported adapter")
+	}
+	if !idPattern.MatchString(m.Device)||!c.allows(m.Sender){return Message{},errors.New("sender or device not allowed")}
+	for _,q:=range []string{p.RepliedToID,p.ReplyToMessageID,p.ReplyTo.MessageID,p.ReplyTo.ID}{if idPattern.MatchString(q){m.QuoteID=q;break}}
+	return m,nil
+}
+func (m Message) Keys(gateway string)(scope,event string){
+	h:=func(values ...string)string{b,_:=json.Marshal(values);s:=sha256.Sum256(b);return hex.EncodeToString(s[:])}
+	return h(gateway,m.Account,m.Chat,m.Sender),h(gateway,m.Account,m.Chat,m.ID)
+}
+func ParseConnections(raw []byte)(map[string]Connection,error){
+	if len(raw)>1024*1024{return nil,errors.New("gateway config too large")}
+	var c map[string]Connection
+	if err:=json.Unmarshal(raw,&c);err!=nil||c==nil{return nil,errors.New("invalid gateway JSON object")}
+	for id,v:=range c{if v.Enabled{if err:=v.Validate(id);err!=nil{return nil,err}}}
+	return c,nil
+}

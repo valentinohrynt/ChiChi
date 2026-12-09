@@ -1,0 +1,12 @@
+/.env
+/node_modules/
+/public/build/
+/public/hot
+/bootstrap/ssr/
+/storage/*.sqlite
+/storage/*.sqlite-*
+/storage/logs/*
+/storage/framework/*
+/storage/app/private/*
+/chichi
+/chichi.exe
