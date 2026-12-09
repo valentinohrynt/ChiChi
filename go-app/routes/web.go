@@ -23,6 +23,7 @@ func Web(route *routing.Router, cfg *config.Config) {
  secure.Post("/gateways",admin.GatewaySettings)
  secure.Get("/databases",admin.Databases)
  secure.Post("/databases",admin.DatabaseAction)
+ secure.Post("/databases/internal/probe",admin.InternalDatabaseProbe)
     secure.Post("/catalog",admin.Catalog)
  secure.Post("/catalog/image",admin.CatalogImage)
  secure.Post("/indexing",admin.Index)

@@ -1,5 +1,5 @@
 package admin
-import("time";"app/services/datasource";"app/services/operators";"go.laravel.com/db";"go.laravel.com/inertia";"go.laravel.com/web";"app/services";"strings")
+import("time";"app/services/datasource";"app/services/internaldb";"app/services/operators";"go.laravel.com/db";"go.laravel.com/inertia";"go.laravel.com/web";"app/services";"strings")
 func Databases(r *web.Request)*web.Response{
  entries,e:=datasource.Entries(r);if e!=nil{return web.Abort(503)}
  // Only display the scheme, never the DSN, host, or credentials of the internal store.
@@ -7,7 +7,7 @@ func Databases(r *web.Request)*web.Response{
  started:=time.Now();n,e:=db.SelectOne[int64](r,"select 1");healthy:=e==nil&&n==1;latency:=time.Since(started).Milliseconds()
  views:=[]datasource.View{};inspect:=r.URL.Query().Get("inspect");inspection:=""
  if inspect!=""{_,c,e:=datasource.Get(r,inspect);if e==nil{views,e=c.Discover(r)};if e!=nil{inspection="failed"}else{inspection="ok"}}
- return inertia.Render("Databases",inertia.Props{"role":operators.Role(r),"entries":entries,"internal_driver":driver,"internal_healthy":healthy,"internal_ms":latency,"views":views,"inspect":inspect,"inspection":inspection,"result":r.URL.Query().Get("result")})
+ return inertia.Render("Databases",inertia.Props{"role":operators.Role(r),"entries":entries,"internal_driver":driver,"internal_healthy":healthy,"internal_ms":latency,"views":views,"inspect":inspect,"inspection":inspection,"result":r.URL.Query().Get("result"),"internal_probe":r.URL.Query().Get("internal_probe")})
 }
 func DatabaseAction(r *web.Request)*web.Response{
  var f struct{ID string `json:"id"`;Revision string `json:"revision"`;Action string `json:"action"`;Config datasource.Config `json:"config"`}
@@ -22,4 +22,10 @@ func DatabaseAction(r *web.Request)*web.Response{
  default:return web.Abort(422)}
  if e!=nil{result="failed"}
  return web.Redirect("/admin/databases?result="+result)
+}
+
+func InternalDatabaseProbe(r *web.Request)*web.Response{
+ var c internaldb.Candidate;if r.BindInto(&c)!=nil{return web.Abort(422)}
+ result:="ok";if c.Test(r)!=nil{result="failed"}else if c.Driver=="sqlite"{result="filename_valid"}
+ return web.Redirect("/admin/databases?internal_probe="+result)
 }
