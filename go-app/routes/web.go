@@ -20,6 +20,7 @@ func Web(route *routing.Router, cfg *config.Config) {
     secure.Post("/messages/{id}/control",admin.Control)
     secure.Post("/settings",admin.Settings)
  secure.Post("/settings/probe",admin.ProbeAI)
+ secure.Post("/gateways",admin.GatewaySettings)
     secure.Post("/catalog",admin.Catalog)
     secure.Post("/messages/{id}/media",admin.SendMedia)
     secure.Post("/messages/{id}/action",admin.Action)

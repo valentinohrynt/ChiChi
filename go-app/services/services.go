@@ -31,13 +31,22 @@ func New(env *config.Env, app *laravel.App) Services {
     path:=env.String("CHICHI_GATEWAYS_FILE","")
 	if path==""{return s}
 	abs,err:=filepath.Abs(path)
-	if err!=nil{return Services{GatewayConfigInvalid:true}}
+	if err!=nil{s.GatewayConfigInvalid=true;return s}
 	file,err:=os.Open(abs)
-	if err!=nil{return Services{GatewayConfigInvalid:true}}
+	if err!=nil{s.GatewayConfigInvalid=true;return s}
 	defer file.Close()
 	raw,err:=io.ReadAll(io.LimitReader(file,1024*1024+1))
-	if err!=nil{return Services{GatewayConfigInvalid:true}}
+	if err!=nil{s.GatewayConfigInvalid=true;return s}
 	c,err:=gateways.ParseConnections(raw)
 	s.Gateways=c;s.GatewayConfigInvalid=err!=nil;return s
 }
-func From(ctx context.Context)*Services{return laravel.ServicesOf[*Services](ctx)}
+func baseServices(ctx context.Context)*Services{return laravel.ServicesOf[*Services](ctx)}
+func From(ctx context.Context)*Services{
+ base:=baseServices(ctx);s:=*base
+ g,rev,err:=GatewaySnapshot(ctx)
+ if err!=nil{s.GatewayConfigInvalid=true;s.Gateways=nil;return &s}
+ s.Gateways=g;if rev!="env"{s.GatewayConfigInvalid=false}
+ // A valid encrypted override supersedes the file. An invalid file with no
+ // override remains invalid rather than silently enabling an empty config.
+ return &s
+}
