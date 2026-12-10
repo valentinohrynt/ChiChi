@@ -14,11 +14,12 @@ func parseDiscovery(raw []byte)([]Discovered,string,error){
  };out=append(out,d)}
  if len(r.Result.NextCursor)>1000{return nil,"",errors.New("invalid MCP cursor")};return out,r.Result.NextCursor,nil
 }
-func Discover(ctx context.Context,endpoint,token,id string)([]Discovered,error){
+func Discover(ctx context.Context,endpoint,token,id,protocol string)([]Discovered,error){
  if id!=""&&token==""{old,e:=get(ctx,id);if e!=nil{return nil,e};if old.Tool.Endpoint!=endpoint||old.Tool.Kind!="mcp_approval"{return nil,errors.New("stored credential does not match endpoint")};token=old.Tool.Token}
- t:=Tool{ID:"discovery",Kind:"mcp_approval",Endpoint:endpoint,Token:token,Description:"Discovery",RemoteTool:"discovery"};if e:=t.Validate();e!=nil{return nil,e}
+ t:=Tool{ID:"discovery",Kind:"mcp_approval",Endpoint:endpoint,Token:token,Description:"Discovery",RemoteTool:"discovery",Protocol:protocol};if e:=t.Validate();e!=nil{return nil,e}
+ session,e:=newMCP(ctx,t);if e!=nil{return nil,e};defer session.close(ctx)
  out:=[]Discovered{};cursor:="";seen:=map[string]bool{}
- for i:=0;i<3;i++{p:=map[string]any{"_meta":map[string]any{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":map[string]string{"name":"ChiChi","version":"1.0"}}};if cursor!=""{p["cursor"]=cursor}
-  raw,e:=request(ctx,t,"POST",nil,map[string]any{"jsonrpc":"2.0","id":1,"method":"tools/list","params":p});if e!=nil{return nil,e};list,next,e:=parseDiscovery(raw);if e!=nil{return nil,e};for _,d:=range list{if !seen[d.Name]{seen[d.Name]=true;out=append(out,d)}};if next==""{return out,nil};if next==cursor||len(out)>=100{break};cursor=next
+ for i:=0;i<3;i++{p:=map[string]any{};if cursor!=""{p["cursor"]=cursor}
+  raw,e:=session.send(ctx,"tools/list",p,false);if e!=nil{return nil,e};list,next,e:=parseDiscovery(raw);if e!=nil{return nil,e};for _,d:=range list{if !seen[d.Name]{seen[d.Name]=true;out=append(out,d)}};if next==""{return out,nil};if next==cursor||len(out)>=100{break};cursor=next
  };return out,nil
 }

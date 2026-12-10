@@ -26,7 +26,7 @@ var IDPattern=regexp.MustCompile("^[a-z][a-z0-9_]{0,47}$")
 var fieldPattern=regexp.MustCompile("^[A-Za-z_][A-Za-z0-9_]{0,63}$")
 type Parameter struct{Name string `json:"name"`;Type string `json:"type"`;Description string `json:"description"`}
 type Tool struct{
- Revision string `json:"-"`;ID string `json:"id"`;Description string `json:"description"`;Kind string `json:"kind"`;Endpoint string `json:"endpoint"`;Token string `json:"token,omitempty"`;HasToken bool `json:"has_token,omitempty"`;ClearToken bool `json:"clear_token,omitempty"`;Parameters []Parameter `json:"parameters"`;Output []string `json:"output"`;RemoteTool string `json:"remote_tool"`;SourceID string `json:"source_id"`;Enabled bool `json:"enabled"`
+ Revision string `json:"-"`;ID string `json:"id"`;Description string `json:"description"`;Kind string `json:"kind"`;Endpoint string `json:"endpoint"`;Token string `json:"token,omitempty"`;HasToken bool `json:"has_token,omitempty"`;ClearToken bool `json:"clear_token,omitempty"`;Parameters []Parameter `json:"parameters"`;Output []string `json:"output"`;RemoteTool string `json:"remote_tool"`;Protocol string `json:"protocol,omitempty"`;SourceID string `json:"source_id"`;Enabled bool `json:"enabled"`
 }
 type Row struct{ID string `json:"id"`;Revision string `json:"revision"`;Ciphertext string `json:"-"`;Enabled bool `json:"enabled"`}
 type Entry struct{Row;Tool Tool `json:"tool"`}
@@ -38,7 +38,7 @@ func(t Tool) Validate()error{
  if t.Kind!="get"&&t.Kind!="post_approval"&&t.Kind!="mcp_approval"&&t.Kind!="catalog_query"{return errors.New("unsupported tool kind")}
  if t.Kind=="catalog_query"{if t.SourceID==""||len(t.SourceID)>64||t.Endpoint!=""||t.Token!=""||len(t.Parameters)!=1||t.Parameters[0].Name!="sku"||t.Parameters[0].Type!="string"{return errors.New("catalog query requires approved source and string sku")}}else{
   u,e:=url.Parse(t.Endpoint);if e!=nil||u.Scheme!="https"||u.Hostname()==""||u.User!=nil||u.RawQuery!=""||u.Fragment!=""||u.Port()!=""&&u.Port()!="443"||len(t.Endpoint)>2048{return errors.New("fixed HTTPS endpoint required")}
-  if t.Kind=="mcp_approval"&&(!fieldPattern.MatchString(t.RemoteTool)){return errors.New("invalid MCP tool name")}
+  if t.Kind=="mcp_approval"&&(!fieldPattern.MatchString(t.RemoteTool)||(t.Protocol!=""&&t.Protocol!="2026-07-28"&&t.Protocol!="2025-11-25")){return errors.New("invalid MCP tool name")}
  }
  seen:=map[string]bool{};for _,p:=range t.Parameters{if !fieldPattern.MatchString(p.Name)||seen[p.Name]||len(p.Description)>300||(p.Type!="string"&&p.Type!="integer"&&p.Type!="boolean"){return errors.New("invalid tool parameter")};seen[p.Name]=true}
  seen=map[string]bool{};for _,s:=range t.Output{if !fieldPattern.MatchString(s)||seen[s]{return errors.New("invalid response field")};seen[s]=true}
@@ -114,7 +114,8 @@ func Review(ctx context.Context,id,decision string,authorized func(context.Conte
 }
 // Stateless JSON MCP servers only. Remote mutation is never replayed.
 func callMCP(ctx context.Context,t Tool,args map[string]any)error{
- raw,e:=request(ctx,t,"POST",nil,map[string]any{"jsonrpc":"2.0","id":1,"method":"tools/call","params":map[string]any{"name":t.RemoteTool,"arguments":args,"_meta":map[string]any{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":map[string]string{"name":"ChiChi","version":"1.0"}}}});if e!=nil{return e};var result struct{JSONRPC string;ID int;Error json.RawMessage;Result *struct{IsError bool `json:"isError"`}};if json.Unmarshal(raw,&result)!=nil||result.JSONRPC!="2.0"||result.ID!=1||len(result.Error)>0&&string(result.Error)!="null"||result.Result==nil||result.Result.IsError{return errors.New("MCP result unconfirmed")};return nil
+ s,e:=newMCP(ctx,t);if e!=nil{return e};defer s.close(ctx)
+ raw,e:=s.send(ctx,"tools/call",map[string]any{"name":t.RemoteTool,"arguments":args},false);if e!=nil{return e};var result struct{JSONRPC string;ID int;Error json.RawMessage;Result *struct{IsError bool `json:"isError"`}};if json.Unmarshal(raw,&result)!=nil||result.JSONRPC!="2.0"||result.ID!=1||len(result.Error)>0&&string(result.Error)!="null"||result.Result==nil||result.Result.IsError{return errors.New("MCP result unconfirmed")};return nil
 }
 func Recover(ctx context.Context)error{_,e:=db.Exec(ctx,"update chichi_tool_actions set state='unknown',updated_at=? where state='executing' and updated_at<?",time.Now().UTC(),time.Now().UTC().Add(-2*time.Minute));return e}
 func SortIDs(ids []string)[]string{out:=append([]string{},ids...);sort.Strings(out);return out}

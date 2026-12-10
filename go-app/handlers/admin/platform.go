@@ -95,9 +95,9 @@ func AnalyticsIndex(r *web.Request)*web.Response{
 
 func ToolDiscover(r *web.Request)*web.Response{
  if operators.Role(r)!="admin"{return web.Abort(403)}
- var f struct{Endpoint,Token,ID string};if r.BindInto(&f)!=nil{return web.Abort(422)}
+ var f struct{Endpoint,Token,ID,Protocol string};if r.BindInto(&f)!=nil{return web.Abort(422)}
  ctx,cancel:=context.WithTimeout(r,35*time.Second);defer cancel()
- items,e:=integrations.Discover(ctx,f.Endpoint,f.Token,f.ID);if e!=nil{return web.JSON(map[string]any{"error":"Discovery failed. Verify HTTPS endpoint, bearer token and supported protocol."}).WithStatus(422)};return web.JSON(map[string]any{"tools":items})
+ items,e:=integrations.Discover(ctx,f.Endpoint,f.Token,f.ID,f.Protocol);if e!=nil{return web.JSON(map[string]any{"error":"Discovery failed. Verify HTTPS endpoint, bearer token and supported protocol."}).WithStatus(422)};return web.JSON(map[string]any{"tools":items})
 }
 
 func FeedbackIssue(r *web.Request)*web.Response{

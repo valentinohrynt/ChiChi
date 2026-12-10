@@ -26,6 +26,8 @@ func(c *PlatformSmoke)Run(ctx context.Context,out *console.Console)error{
  if e=integrations.Save(ctx,t2,"");e!=nil{return e};for i:=0;i<2;i++{if _,e=integrations.Execute(ctx,t2.ID,[]byte(`{"sku":"QA"}`),integrations.Scope{EventKey:event,Scope:scope,AgentID:"qa"},true);e!=nil{return e}}
  actions,e:=integrations.Actions(ctx);if e!=nil{return e};if len(actions)!=1||actions[0].State!="pending"{return errors.New("approval dedupe failed")}
  if e=integrations.Review(ctx,actions[0].ID,"reject",func(context.Context,integrations.Action)bool{return false});e!=nil{return e}
- report,e:=analytics.Build(ctx,7);if e!=nil{return e};if report.Conversations!=1||len(report.Daily)!=7||len(report.Automations)!=1{return errors.New("analytics failed")}
+ if _,e=db.Exec(ctx,"update chichi_messages set status='sent' where event_key=?",event);e!=nil{return e};messageID,e:=db.SelectOne[int64](ctx,"select id from chichi_messages where event_key=?",event);if e!=nil{return e}
+ token,e:=crm.IssueFeedback(ctx,messageID);if e!=nil{return e};if e=crm.SubmitFeedback(ctx,token,5);e!=nil{return e};if e=crm.SubmitFeedback(ctx,token,1);e==nil{return errors.New("feedback replay accepted")}
+ report,e:=analytics.Build(ctx,7);if e!=nil{return e};if report.Conversations!=1||len(report.Daily)!=7||len(report.Automations)!=1||report.CSAT.Responses!=1||report.CSAT.Satisfied!=1||len(report.Transitions)!=1{return errors.New("analytics failed")}
  out.Successf("Platform persistence, redaction, CRM, automation idempotency, approval and analytics verified.");return nil
 }
