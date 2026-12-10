@@ -51,3 +51,6 @@ GramRift scoped send keys do not permit /chat/read or /chat/iris-action on main 
 ## Agent Studio
 
 After migration, visit /admin/agents. Configure multiple agents, channel assignments, bounded semantic handoffs, and assigned document knowledge. Existing commerce behavior remains the default until a profile is assigned. See [Agent Studio](../docs/AGENT_STUDIO.md) for limits, PDF prerequisites, and acceptance checks.
+
+## Platform modules (02–07)
+See [Platform](../docs/PLATFORM.md), [Workspace provisioning](../docs/GO_WORKSPACES.md), [Gateway and tool SDK](../docs/PLUGIN_SDK.md). Keep live delivery disabled during setup.

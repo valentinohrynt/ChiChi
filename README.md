@@ -10,6 +10,10 @@ ChiChi is a self-hosted business assistant that connects customer conversations 
 
 > Status: early development. Omnichannel customer service, external catalog sync, visual retrieval, confirmed business-request workflows and operational administration are implemented. Live staging validation is required before production.
 
+## Laravel Go platform
+
+The Laravel Go migration branch adds Agent Studio, dynamic integrations, CRM, local automation, analytics and isolated workspace provisioning. See [Go quick start](go-app/README.md), [platform modules](docs/PLATFORM.md), [workspace provisioning](docs/GO_WORKSPACES.md) and [plugin SDK](docs/PLUGIN_SDK.md). PHP below remains the legacy reference until migration acceptance is complete.
+
 ## Documentation
 
 The running application serves a searchable developer documentation workspace at `/docs`, rendered from the same canonical Markdown files below. No duplicate content or frontend build is required.

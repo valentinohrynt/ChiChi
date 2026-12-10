@@ -1,0 +1,21 @@
+# ChiChi platform modules
+## 02 — Dynamic tools
+/admin/tools defines fixed public HTTPS GET with typed scalar arguments and explicit public response allowlist; approved catalog lookup by exact SKU; POST and stateless MCP actions requiring administrator approval. Assign tools in /admin/agents. Credentials are encrypted and not sent to the model. No arbitrary SQL, URL or code. Never configure GET with side effects or private data. POST/MCP drafts require original message delivery, current revision and agent grant. Unknown results are never replayed; HTTP success is not proof of business outcome. MCP supports fixed stateless JSON HTTP tools/call (2026-07-28), not SSE, OAuth, stdio or discovery. n8n integration uses approved HTTPS webhook.
+
+## 03 — CRM
+/admin/crm lists conversation scopes, names, encrypted notes, labels, pipeline stage, operator and agent assignment. Verified channel links are manual and do not merge memory or permissions. Agent assignment takes precedence over sticky routing. Assignment is operational metadata, not per-contact ACL. Viewer read-only. Erasure clears CRM metadata and requires unresolved tool actions to be reviewed.
+
+## 04 — Automation
+/admin/automation has sequential trigger-condition-action editor, all conditions ANDed. Incoming, confirmed-delivery and UTC daily sweep; conditions gateway, media (incoming only), stage, label. Actions set/remove labels, stage, assign operator/agent, or hold incoming messages. Idempotent ledger and existing scheduler; no arbitrary code, branching graphs, automatic outbound campaigns or mutation actions. Invalid/stale assignment can reject execution; repair or disable rule.
+
+## 05 — Analytics
+/admin/analytics reports 7/30/90-day messages, confirmed delivery, distinct conversations, provider tokens and latency, agent/channel counts, requests, tool execution, automation and current pipeline. Enter known token rates for local USD estimate, not invoice. Pipeline is snapshot, no attributed conversion or CSAT.
+
+## 06 — Workspaces
+Independent process groups sharing a binary, separate database/storage/APP_KEY/credentials. See GO_WORKSPACES.md. Not a shared-database multi-tenant control plane.
+
+## 07 — Ecosystem
+See PLUGIN_SDK.md, examples, contributor guide and security policy. Root license is a release gate for the owner, see LICENSE_DECISION.md. Do not advertise formal open-source licensing until selected.
+
+## Acceptance
+Run CI and database smoke tests, verify separate workspace credentials and data. Live GOWA/GramRift, provider, Voyage, tool endpoints and production DB contracts require authorized sandbox testing. Never migrate PHP database directly or rekey existing data.

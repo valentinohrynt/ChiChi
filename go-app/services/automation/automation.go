@@ -13,7 +13,7 @@ import(
 )
 type Step struct{Action string `json:"action"`;Value string `json:"value"`}
 type Rule struct{ID string `json:"id"`;Name string `json:"name"`;Enabled bool `json:"enabled"`;Trigger string `json:"trigger"`;Gateway string `json:"gateway"`;Media string `json:"media"`;Stage string `json:"stage"`;Label string `json:"label"`;Steps []Step `json:"steps"`}
-type Row struct{ID string `json:"id"`;Revision string `json:"revision"`;Ciphertext string `json:"-"`;Enabled bool `json:"enabled"`}
+type Row struct{ID string `json:"id"`;Revision string `json:"revision"`;Ciphertext string `json:"-"`;Enabled bool `json:"enabled"`;UpdatedAt time.Time `json:"-"`}
 type Entry struct{Row;Rule Rule `json:"rule"`}
 type Event struct{Key,Scope,Gateway,Media,Trigger,RuleID string}
 type Run struct{RuleID string `json:"rule_id"`;State string `json:"state"`;CreatedAt time.Time `json:"created_at"`}
@@ -25,11 +25,11 @@ func(r Rule)Validate()error{
  for _,s:=range r.Steps{switch s.Action{case "add_label","remove_label":if !crm.ValidLabel(s.Value){return errors.New("invalid label")};case "set_stage":if !crm.ValidStage(s.Value){return errors.New("invalid stage")};case "assign_operator","assign_agent":if len(s.Value)>64{return errors.New("invalid assignment")};case "hold":if s.Value!=""||r.Trigger!="incoming"{return errors.New("hold only supported for incoming messages")};default:return errors.New("invalid action")}}
  return nil
 }
-func Entries(ctx context.Context)([]Entry,error){rows,e:=db.Select[Row](ctx,"select id,revision,ciphertext,enabled from chichi_automation_rules order by id limit 32");if e!=nil{return nil,e};out:=[]Entry{};for _,r:=range rows{var v Rule;raw,e:=crypt.DecryptString(ctx,r.Ciphertext);if e!=nil{return nil,e};if e=json.Unmarshal([]byte(raw),&v);e!=nil{return nil,e};out=append(out,Entry{r,v})};return out,nil}
+func Entries(ctx context.Context)([]Entry,error){rows,e:=db.Select[Row](ctx,"select id,revision,ciphertext,enabled,updated_at from chichi_automation_rules order by id limit 32");if e!=nil{return nil,e};out:=[]Entry{};for _,r:=range rows{var v Rule;raw,e:=crypt.DecryptString(ctx,r.Ciphertext);if e!=nil{return nil,e};if e=json.Unmarshal([]byte(raw),&v);e!=nil{return nil,e};out=append(out,Entry{r,v})};return out,nil}
 func Save(ctx context.Context,r Rule,revision string)error{
  if e:=r.Validate();e!=nil{return e}
  acquired,e:=cache.Lock("chichi:automation-rules",15*time.Second).Run(ctx,func(ctx context.Context)error{
-  rows,e:=db.Select[Row](ctx,"select id,revision,ciphertext,enabled from chichi_automation_rules where id=?",r.ID);if e!=nil{return e};if len(rows)==0&&revision!=""||len(rows)==1&&rows[0].Revision!=revision{return errors.New("stale automation revision")}
+  rows,e:=db.Select[Row](ctx,"select id,revision,ciphertext,enabled,updated_at from chichi_automation_rules where id=?",r.ID);if e!=nil{return e};if len(rows)==0&&revision!=""||len(rows)==1&&rows[0].Revision!=revision{return errors.New("stale automation revision")}
   if len(rows)==0{n,e:=db.SelectOne[int64](ctx,"select count(*) from chichi_automation_rules");if e!=nil{return e};if n>=32{return errors.New("automation limit reached")}}
   raw,e:=json.Marshal(r);if e!=nil{return e};sealed,e:=crypt.EncryptString(ctx,string(raw));if e!=nil{return e};rev,e:=integrations.NewID();if e!=nil{return e};now:=time.Now().UTC()
   if len(rows)==0{_,e=db.Exec(ctx,"insert into chichi_automation_rules (id,revision,ciphertext,enabled,created_at,updated_at) values (?,?,?,?,?,?)",r.ID,rev,sealed,r.Enabled,now,now);return e}
@@ -65,7 +65,7 @@ func Schedule(ctx context.Context)error{
  remaining:=32
  for _,entry:=range rules{if remaining<=0{break};r:=entry.Rule;if !entry.Enabled||r.Trigger=="incoming"{continue}
  var rows []candidate
- if r.Trigger=="delivered"{rows,e=db.Select[candidate](ctx,"select m.scope,m.gateway_id,m.event_key,m.id from chichi_messages m where m.status='sent' and m.created_at>=? and not exists (select 1 from chichi_automation_runs a where a.rule_id=? and a.event_key=m.event_key) order by m.id limit 5",now.Add(-24*time.Hour),r.ID)}else{
+ if r.Trigger=="delivered"{start:=now.Add(-24*time.Hour);if entry.UpdatedAt.After(start){start=entry.UpdatedAt};rows,e=db.Select[candidate](ctx,"select m.scope,m.gateway_id,m.event_key,m.id from chichi_messages m where m.status='sent' and m.created_at>=? and not exists (select 1 from chichi_automation_runs a where a.rule_id=? and a.event_key=m.event_key) order by m.id limit 5",start,r.ID)}else{
   // A daily rule processes up to 20 previously unprocessed contacts per tick.
   rows,e=db.Select[candidate](ctx,"select c.scope,c.gateway_id from chichi_contacts c where not exists (select 1 from chichi_automation_runs a where a.rule_id=? and a.scope=c.scope and a.created_at>=?) order by c.scope limit 5",r.ID,time.Date(now.Year(),now.Month(),now.Day(),0,0,0,0,time.UTC))
  };if e!=nil{return e}

@@ -1,0 +1,6 @@
+# Extension SDK v1
+Extensions are language-independent HTTP services, never arbitrary code loaded into ChiChi. Use examples/plugins/stock.json as configuration in /admin/tools. GET query parameters and JSON object response, scalar output allowlist; POST JSON arguments with admin review. Catalog query uses published synchronized source by exact SKU. MCP fixed stateless JSON tools/call supports 2026-07-28. Only public HTTPS fixed endpoints, no redirects/private hosts; do not route private data. Reference server stock_server.py uses synthetic local data; direct loopback is rejected by production runtime.
+
+Generic gateway: use examples/plugins/generic_gateway.json and docs/GATEWAYS.md, existing go-app/services/gateways/contracts.go and delivery.go. Set account, allowed sender IDs, unique HMAC secret, fixed send path/receipt mapping. Signed connection-specific webhook envelope must pass contract tests. Text-only gateway need not implement optional media, typing or social capabilities. GOWA and GramRift remain primary, nonofficial adapters; no guarantee against platform changes or restrictions.
+
+Contributions should include synthetic fixtures, parameter validation, scope, dedupe, explicit permissions, rollback/fallback, and passing CI. Never commit credentials. Preserve compatible license notices.

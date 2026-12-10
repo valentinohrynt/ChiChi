@@ -72,7 +72,7 @@ func safeClient()*http.Client{
 func request(ctx context.Context,t Tool,method string,args map[string]any,body any)([]byte,error){
  u,e:=url.Parse(t.Endpoint);if e!=nil{return nil,e};var reader io.Reader
  if method=="GET"{q:=u.Query();for k,v:=range args{q.Set(k,fmt.Sprint(v))};u.RawQuery=q.Encode()}else{raw,e:=json.Marshal(body);if e!=nil{return nil,e};reader=bytes.NewReader(raw)}
- r,e:=http.NewRequestWithContext(ctx,method,u.String(),reader);if e!=nil{return nil,e};r.Header.Set("Accept","application/json");if method!="GET"{r.Header.Set("Content-Type","application/json")};if t.Token!=""{r.Header.Set("Authorization","Bearer "+t.Token)}
+ r,e:=http.NewRequestWithContext(ctx,method,u.String(),reader);if e!=nil{return nil,e};r.Header.Set("Accept","application/json");if t.Kind=="mcp_approval"{r.Header.Set("Accept","application/json, text/event-stream");r.Header.Set("MCP-Protocol-Version","2026-07-28");r.Header.Set("Mcp-Method","tools/call");r.Header.Set("Mcp-Name",t.RemoteTool)};if method!="GET"{r.Header.Set("Content-Type","application/json")};if t.Token!=""{r.Header.Set("Authorization","Bearer "+t.Token)}
  res,e:=safeClient().Do(r);if e!=nil{return nil,errors.New("external request failed")};defer res.Body.Close();raw,e:=io.ReadAll(io.LimitReader(res.Body,65537));if e!=nil||len(raw)>65536||res.StatusCode<200||res.StatusCode>=300{return nil,errors.New("external response unconfirmed")};return raw,nil
 }
 func project(raw []byte,fields []string)(string,error){
@@ -85,7 +85,7 @@ func catalogQuery(ctx context.Context,t Tool,args map[string]any)(string,error){
  rows,e:=db.Select[catalogRow](ctx,"select sku,name,description,currency,price_minor,stock from chichi_offerings where published=? and source_id=? and sku=? limit 1",true,t.SourceID,args["sku"]);if e!=nil{return "",e};if len(rows)==0{return "No matching published offering.",nil};b,e:=json.Marshal(rows[0]);if len(b)>6000{return "",errors.New("catalog result too large")};return string(b),e
 }
 func Execute(ctx context.Context,id string,raw json.RawMessage,scope Scope,allowApproval bool)(result string,err error){
- started:=time.Now();state:="failed";defer func(){if err==nil{state="ok"};_,_=db.Exec(context.WithoutCancel(ctx),"insert into chichi_tool_usage (tool_id,agent_id,state,duration_ms,created_at) values (?,?,?,?,?)",id,scope.AgentID,state,time.Since(started).Milliseconds(),time.Now().UTC())}()
+ started:=time.Now();state:="failed";defer func(){if err==nil{state="ok"};end,cancel:=context.WithTimeout(context.WithoutCancel(ctx),2*time.Second);defer cancel();_,_=db.Exec(end,"insert into chichi_tool_usage (tool_id,agent_id,state,duration_ms,created_at) values (?,?,?,?,?)",id,scope.AgentID,state,time.Since(started).Milliseconds(),time.Now().UTC())}()
  entry,e:=get(ctx,id);if e!=nil{return "",e};t:=entry.Tool;if !entry.Enabled||!t.Enabled||scope.Revision!=""&&scope.Revision!=entry.Revision{return "",errors.New("tool disabled or revision changed")};if e=t.Validate();e!=nil{return "",e};a,e:=t.Args(raw);if e!=nil{return "",e}
  if t.Kind=="catalog_query"{return catalogQuery(ctx,t,a)}
  if t.Kind=="get"{b,e:=request(ctx,t,"GET",a,nil);if e!=nil{return "",e};return project(b,t.Output)}
@@ -114,7 +114,7 @@ func Review(ctx context.Context,id,decision string,authorized func(context.Conte
 }
 // Stateless JSON MCP servers only. Remote mutation is never replayed.
 func callMCP(ctx context.Context,t Tool,args map[string]any)error{
- raw,e:=request(ctx,t,"POST",nil,map[string]any{"jsonrpc":"2.0","id":1,"method":"tools/call","params":map[string]any{"name":t.RemoteTool,"arguments":args}});if e!=nil{return e};var result struct{JSONRPC string;ID int;Error json.RawMessage;Result *struct{IsError bool `json:"isError"`}};if json.Unmarshal(raw,&result)!=nil||result.JSONRPC!="2.0"||result.ID!=1||len(result.Error)>0&&string(result.Error)!="null"||result.Result==nil||result.Result.IsError{return errors.New("MCP result unconfirmed")};return nil
+ raw,e:=request(ctx,t,"POST",nil,map[string]any{"jsonrpc":"2.0","id":1,"method":"tools/call","params":map[string]any{"name":t.RemoteTool,"arguments":args,"_meta":map[string]any{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":map[string]string{"name":"ChiChi","version":"1.0"}}}});if e!=nil{return e};var result struct{JSONRPC string;ID int;Error json.RawMessage;Result *struct{IsError bool `json:"isError"`}};if json.Unmarshal(raw,&result)!=nil||result.JSONRPC!="2.0"||result.ID!=1||len(result.Error)>0&&string(result.Error)!="null"||result.Result==nil||result.Result.IsError{return errors.New("MCP result unconfirmed")};return nil
 }
 func Recover(ctx context.Context)error{_,e:=db.Exec(ctx,"update chichi_tool_actions set state='unknown',updated_at=? where state='executing' and updated_at<?",time.Now().UTC(),time.Now().UTC().Add(-2*time.Minute));return e}
 func SortIDs(ids []string)[]string{out:=append([]string{},ids...);sort.Strings(out);return out}

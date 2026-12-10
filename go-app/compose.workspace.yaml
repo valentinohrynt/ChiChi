@@ -1,0 +1,17 @@
+services:
+  chichi:
+    image: chichi-go:local
+    build: .
+    ports:
+      - "127.0.0.1:${CHICHI_WORKSPACE_PORT:-8101}:8081"
+    env_file:
+      - ${CHICHI_WORKSPACE_ENV:?Set a distinct private environment file}
+    environment:
+      APP_BASE_PATH: /data
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: 8081
+    volumes:
+      - workspace-data:/data
+    restart: unless-stopped
+volumes:
+  workspace-data:
