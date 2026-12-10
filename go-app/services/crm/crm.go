@@ -11,6 +11,7 @@ import(
  "go.laravel.com/crypt"
  "go.laravel.com/db"
 )
+var ErrAssigneeUnavailable=errors.New("assignee unavailable")
 var scopePattern=regexp.MustCompile("^[a-f0-9]{64}$")
 var labelPattern=regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9 _-]{0,39}$")
 type Profile struct{Name string `json:"name"`;Notes string `json:"notes"`;Labels []string `json:"labels"`;Agent string `json:"agent"`}
@@ -45,7 +46,7 @@ func Save(ctx context.Context,scope,revision string,p Profile,stage,assignee str
 // Update is called while the conversation lock is held, including by automation.
 func Update(ctx context.Context,c Contact,p Profile,stage,assignee string)error{
  if !ValidStage(stage)||p.Validate()!=nil{return errors.New("invalid contact update")}
- if assignee!=""{n,e:=db.SelectOne[int64](ctx,"select count(*) from chichi_operators where username=? and enabled=? and role=?",assignee,true,"support");if e!=nil{return e};if n!=1{return errors.New("assignee unavailable")}}
+ if assignee!=""{n,e:=db.SelectOne[int64](ctx,"select count(*) from chichi_operators where username=? and enabled=? and role=?",assignee,true,"support");if e!=nil{return e};if n!=1{return ErrAssigneeUnavailable}}
  raw,e:=json.Marshal(p);if e!=nil{return e};sealed,e:=crypt.EncryptString(ctx,string(raw));if e!=nil{return e};rev,e:=integrations.NewID();if e!=nil{return e};var owner any;if assignee!=""{owner=assignee}
  res,e:=db.Exec(ctx,"update chichi_contacts set ciphertext=?,revision=?,stage=?,assignee=?,updated_at=? where scope=? and revision=?",sealed,rev,stage,owner,time.Now().UTC(),c.Scope,c.Revision);if e!=nil{return e};n,e:=res.RowsAffected();if e!=nil||n!=1{return errors.New("contact changed")};return nil
 }

@@ -52,7 +52,7 @@ func Execute(ctx context.Context,ev Event)(bool,error){
   e=db.Transaction(ctx,func(ctx context.Context)error{
    n,e:=db.SelectOne[int64](ctx,"select count(*) from chichi_automation_runs where id=?",id);if e!=nil||n>0{return e}
    c,e:=crm.Get(ctx,ev.Scope);if e!=nil{return e};if c.Scope==""{return nil}
-   state:="skipped";if matches(r,ev,c){p,stage,owner,stop:=apply(r,c);if e=crm.Update(ctx,c,p,stage,owner);e!=nil{return e};if stop{now:=time.Now().UTC();if _,e=db.Table("chichi_controls").Upsert(ctx,[]db.Values{{"scope":ev.Scope,"paused":true,"created_at":now,"updated_at":now}},[]string{"scope"},[]string{"paused","updated_at"});e!=nil{return e};hold=true};state="applied"}
+   state:="skipped";if matches(r,ev,c){p,stage,owner,stop:=apply(r,c);if e=crm.Update(ctx,c,p,stage,owner);e!=nil{if errors.Is(e,crm.ErrAssigneeUnavailable){_,e=db.Exec(ctx,"insert into chichi_automation_runs (id,rule_id,event_key,scope,state,created_at) values (?,?,?,?,?,?)",id,r.ID,ev.Key,ev.Scope,"failed",time.Now().UTC());return e};return e};if stop{now:=time.Now().UTC();if _,e=db.Table("chichi_controls").Upsert(ctx,[]db.Values{{"scope":ev.Scope,"paused":true,"created_at":now,"updated_at":now}},[]string{"scope"},[]string{"paused","updated_at"});e!=nil{return e};hold=true};state="applied"}
    _,e=db.Exec(ctx,"insert into chichi_automation_runs (id,rule_id,event_key,scope,state,created_at) values (?,?,?,?,?,?)",id,r.ID,ev.Key,ev.Scope,state,time.Now().UTC());return e
   });if e!=nil{return hold,e}
  };return hold,nil

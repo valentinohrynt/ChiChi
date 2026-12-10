@@ -11,6 +11,8 @@ import(
  "app/services/automation"
  "app/services/crm"
  "app/services/integrations"
+ "app/services/inbox"
+ "go.laravel.com/crypt"
  "app/services/operators"
  "go.laravel.com/cache"
  "go.laravel.com/db"
@@ -38,8 +40,10 @@ func ToolReview(r *web.Request)*web.Response{
  var a integrations.Action;for _,x:=range actions{if x.ID==f.ID{a=x;break}};if a.ID==""{return web.Abort(404)}
  acquired,e:=cache.Lock("chichi:conversation:"+a.Scope,40*time.Second).Run(r,func(ctx context.Context)error{
   return integrations.Review(ctx,f.ID,f.Decision,func(ctx context.Context,a integrations.Action)bool{
-   if !services.From(ctx).LiveEnabled{return false}
-   n,e:=db.SelectOne[int64](ctx,"select count(*) from chichi_messages where event_key=? and scope=? and status='sent' and remote_change is null and outgoing_change is null",a.EventKey,a.Scope);if e!=nil||n!=1{return false}
+   cfg:=services.From(ctx);if !cfg.LiveEnabled||cfg.GatewayConfigInvalid{return false}
+   row,e:=inbox.Load(ctx,a.EventKey);if e!=nil||row.Scope!=a.Scope||row.Status!="sent"||row.RemoteChange!=nil||row.OutgoingChange!=nil||row.Answer==nil{return false}
+   c,ok:=cfg.Gateways[row.GatewayID];if !ok||!c.Enabled||c.RouteHash()!=row.RouteHash{return false};m,e:=row.Message(ctx);if e!=nil||!c.AllowsMessage(m){return false}
+   answer,e:=crypt.DecryptString(ctx,*row.Answer);if e!=nil||!strings.Contains(answer,"Reference: "+a.ID[:12]){return false}
    s,_,e:=agent.LoadStudio(ctx);if e!=nil{return false};p,ok:=s.Find(a.AgentID);if !ok{return false};for _,id:=range p.CustomTools{if id==a.ToolID{return true}};return false
   })
  });if e!=nil||!acquired{return web.Text("Action rejected or busy. Verify state, current authorization and live configuration.").WithStatus(409)}
@@ -56,6 +60,7 @@ func CRMIndex(r *web.Request)*web.Response{
 func CRMSave(r *web.Request)*web.Response{
  role:=operators.Role(r);if role!="admin"&&role!="support"{return web.Abort(403)}
  var f struct{Scope,Revision,Stage,Assignee string;Profile crm.Profile};if r.BindInto(&f)!=nil{return web.Abort(422)}
+ if role!="admin"{current,e:=crm.Get(r,f.Scope);if e!=nil{return web.Abort(503)};if current.Profile.Agent!=f.Profile.Agent{return web.Abort(403)}}
  if f.Profile.Agent!=""{s,_,e:=agent.LoadStudio(r);if e!=nil{return web.Abort(503)};if _,ok:=s.Find(f.Profile.Agent);!ok{return web.Abort(422)}}
  if e:=crm.Save(r,f.Scope,f.Revision,f.Profile,f.Stage,f.Assignee);e!=nil{return web.Text(e.Error()).WithStatus(422)};return web.Redirect("/admin/crm?result=saved")
 }
