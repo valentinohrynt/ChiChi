@@ -12,3 +12,5 @@ Run chichi list for framework and registered commands. Application commands incl
 - chichi:agent-smoke and chichi:platform-smoke with --confirm-disposable-db (fresh test databases ONLY).
 
 For upgrade: backup .env, APP_KEY, database and private storage; stop processes, build updated binary, migrate, restart. Monitor dashboard message states, queue and provider usage. Unknown delivery must be reconciled externally, not blindly retried. CI/CD is paused; run LOCAL_TESTING.md manually.
+
+Optional queue isolation, AI review/repair and bounded queue-worker restart: see [CORE_PARITY.md](CORE_PARITY.md). All are opt-in; use isolated staging before enabling.

@@ -14,3 +14,6 @@ Run gofmt on modified Go files, go test ./..., build frontend and binary. Exerci
 CHICHI_CONTEXT_BOUNDARIES=true limits implicit recent/older history after a persisted transaction submission, including uncertain outcomes, while retaining the receipt and later turns. Explicit outgoing quotes resolve by exact scoped ID even beyond the latest 50 turns. Topic/cancellation boundaries and structured preference state remain unfinished.
 
 Remaining: durable debounce/merge, structured conversation state, full response repair, richer catalog/media delivery and retrieval, per-worker restart/heartbeat, production benchmarks and comprehensive regression suite.
+
+## Optional worker restart
+Set inherited process environment CHICHI_RESTART_WORKERS=true before chichi start. Only queue workers restart independently after a confirmed exit, with a two-second backoff and at most three restarts per worker per rolling five minutes. Server/scheduler exit and worker crash loops remain fail-fast. A restart does not reconcile an ambiguous remote send: durable inbox recovery still marks interrupted sending rows unknown. Validate actual process shutdown and restart on Windows and Linux; no live queue load tests have been run.
