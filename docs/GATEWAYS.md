@@ -1,10 +1,10 @@
 # Multi-gateway integration
 
-ChiChi is an omnichannel operator, not a gateway itself. It processes a common signed inbound envelope and sends the response through the connection that received the message. One installation shares a business profile and knowledge catalog across its connections, but conversation histories are isolated by connection, external account, conversation and sender. No cross-platform identity matching is attempted.
+ChiChi is an omnichannel operator, not a gateway itself. It processes a common signed inbound envelope and sends the response through the connection that received the message. One installation shares a business profile and knowledge catalog across its connections, but conversation histories are isolated by connection, external account, conversation and sender. Verified identity linking is manual; histories remain scoped and only explicitly consented facts may be shared.
 
 ## Configure connections
 
-Recommended: copy [examples/gateways.example.json](../examples/gateways.example.json) to storage/app/private/gateways.json and set CHICHI_GATEWAYS_FILE=storage/app/private/gateways.json in .env. Alternatively set CHICHI_GATEWAYS to a single-line JSON object (single-quoted in dotenv). See [GOWA setup](GOWA.md) and [GramRift setup](GRAMRIFT.md). Each key is a stable connection ID. Configure a distinct secret and the actual account identifier for each connection. The account ID must match the signed device_id field, not the local profile name.
+Recommended: copy [examples/gateways.example.json](../examples/gateways.example.json) to storage/app/private/gateways.json and set CHICHI_GATEWAYS_FILE=storage/app/private/gateways.json in .env. The dashboard also supports encrypted gateway settings. See [GOWA setup](GOWA.md) and [GramRift setup](GRAMRIFT.md). Each key is a stable connection ID. Configure a distinct secret and the actual account identifier for each connection. The account ID must match the signed device_id field, not the local profile name.
 
 Example structure (replace every placeholder; enabled=false is intentional):
 
@@ -42,7 +42,7 @@ Example structure (replace every placeholder; enabled=false is intentional):
 }
 ```
 
-Enable a connection after replacing credentials, then enable CHICHI_ENABLED globally. Restart queue workers and clear/rebuild configuration cache after edits. Do not share credentials or expose unencrypted gateway traffic across untrusted networks. Use private networking or HTTPS. Each additional account should have its own connection ID and secret. Do not reuse IDs for different accounts or endpoints.
+Enable a connection after replacing credentials, then enable CHICHI_GO_LIVE globally. Restart the ChiChi process group after environment edits. Do not share credentials or expose unencrypted gateway traffic across untrusted networks. Use private networking or HTTPS. Each additional account should have its own connection ID and secret. Do not reuse IDs for different accounts or endpoints.
 
 ## Webhook URLs
 
@@ -50,7 +50,7 @@ Enable a connection after replacing credentials, then enable CHICHI_ENABLED glob
 - GramRift connection: POST /api/webhooks/ig-shop
 - Generic connection: POST /api/webhooks/custom-support
 
-Configure the actual ChiChi URL in each gateway. The legacy GOWA route /api/webhooks/gowa remains available with the original GOWA_* environment values if no explicit gowa connection is defined. Legacy connections retain the original history scope and may accept multiple devices; new connections require explicit account pinning. Do not configure legacy and new connections for the same source simultaneously.
+Configure the actual ChiChi URL in each gateway. Use an explicit connection ID and signed account pinning for each gateway.
 
 For GramRift, use the selected account's Webhooks page, set the destination, and use the same secret. Create a Read + Send API key for that profile in Operations. The normal message webhook uses the Instagram account ID in device_id and session_id=default even for additional profiles. ChiChi deliberately does not use that session_id to select the sending profile. Use the configured profile UUID for additional profiles, or omit the profile header for default. GramRift permits HTTPS or loopback HTTP destinations; use HTTPS if ChiChi runs on another host.
 
@@ -70,12 +70,8 @@ GOWA sends phone, message and reply_message_id with X-Device-Id; expects code=SU
 
 ## Extend the core
 
-Implement App\\Services\\Gateways\\GatewayAdapter with normalize() and sendText(), then register its type in GatewayRegistry. Neither the conversation agent nor the queue should require platform-specific changes. All send endpoints and credentials come from trusted operator configuration, never from inbound messages or the LLM. Unknown outcomes are recorded without automatic retransmission.
+Use the generic adapter contract in services/gateways/contracts.go and delivery.go, or implement a new adapter in those Go packages with regression tests. See PLUGIN_SDK.md. Never blindly retransmit unknown delivery.
 
-## Operations and limitations
 
-/admin lists configured connections and delivery state counts, not live connection health or credentials. chichi:status groups by gateway. This version handles inbound text and outbound text replies, plus optional validated GOWA image/PDF input. The operations dashboard supports gateway overrides, held-message human takeover and manual replies through the originating gateway. Recommendation photos and optional generic image/PDF input are implemented. Compatible generic social gateways can ingest comments and publish approved text or replies. Native GramRift inbound attachment retrieval, audio/video and direct social publication adapters remain unsupported. See [media and social operations](SOCIAL.md). No native API adapter for other platforms is claimed. Real gateway sessions, identifier compatibility and LLM outputs must be verified in staging; the automated tests use synthetic payloads and mocked HTTP.
-
-## Capability registry
-
-See [CAPABILITIES.md](CAPABILITIES.md) for adapter-specific support, required flags and the distinction between configured support and verified live delivery. Run `php artisan chichi:capabilities CONNECTION_ID` and inspect `/admin/gateways`. GramRift photo delivery requires an additional explicit `allow_experimental_media: true` opt-in; text delivery is unchanged.
+## Verification
+Use the dashboard gateway settings and provider probe, and a signed synthetic webhook.test (examples/plugins/sign_webhook.py). Verify actual delivery with explicit authorized test accounts. See CAPABILITIES.md and LOCAL_TESTING.md.

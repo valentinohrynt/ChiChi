@@ -1,8 +1,0 @@
-@extends('layout-operations')
-@section('title','Operations')
-@section('content')
-<section class="hero"><div><small>BUSINESS WORKSPACE</small><h2>{{ $name }}</h2><p>Assistant {{ $enabled ? 'enabled' : 'disabled' }} · {{ $provider }}</p></div><a class="primary" href="/admin/messages">Open inbox</a></section>
-<div class="grid"><section><small>Published offerings</small><div class="metric">{{ number_format($offerings) }}</div></section><section><small>Knowledge entries</small><div class="metric">{{ number_format($knowledge) }}</div></section><section><small>Configured connections</small><div class="metric">{{ count($gateways) }}</div></section><section><small>Recorded turns</small><div class="metric">{{ number_format($states->sum('total')) }}</div></section></div>
-<section><h2>Gateway connections</h2><p><small>Configuration state, not live connectivity.</small></p><div class="table"><table>@forelse($gateways as $gateway)<tr><td>{{ $gateway['id'] }}</td><td>{{ $gateway['type'] }}</td><td><span class="pill">{{ $gateway['enabled'] ? 'Configured / enabled' : 'Disabled' }}</span></td></tr>@empty<tr><td>No gateways configured</td></tr>@endforelse</table></div></section>
-<section><h2>Delivery states</h2><div class="table"><table>@forelse($states as $state)<tr><td>{{ $state->gateway_id }}</td><td>{{ $state->status }}</td><td>{{ $state->total }}</td></tr>@empty<tr><td>No messages yet</td></tr>@endforelse</table></div></section>
-@endsection

@@ -1,15 +1,24 @@
-FROM composer:2 AS composer-bin
-FROM php:8.2-apache
-RUN apt-get update && apt-get install -y --no-install-recommends libsqlite3-dev libonig-dev libxml2-dev libcurl4-openssl-dev unzip git \
-    && docker-php-ext-install pdo_sqlite pdo_mysql mbstring dom xml curl pcntl \
-    && a2enmod rewrite \
-    && rm -rf /var/lib/apt/lists/*
-COPY --from=composer-bin /usr/bin/composer /usr/local/bin/composer
-WORKDIR /var/www/html
+FROM node:24-bookworm-slim AS frontend
+WORKDIR /src
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY resources ./resources
+COPY public ./public
+COPY tsconfig.json vite.config.ts ./
+RUN npm run build
+
+FROM golang:1.27-bookworm AS builder
+WORKDIR /src
 COPY . .
-RUN composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader \
-    && mkdir -p storage/app/private storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
-    && chown -R www-data:www-data storage bootstrap/cache \
-    && sed -ri 's!/var/www/html!/var/www/html/public!g' /etc/apache2/sites-available/000-default.conf \
-    && printf '<Directory /var/www/html/public>\nAllowOverride All\nRequire all granted\n</Directory>\n' > /etc/apache2/conf-available/chichi.conf \
-    && a2enconf chichi
+COPY --from=frontend /src/public/build ./public/build
+RUN go mod tidy && CGO_ENABLED=0 go build -trimpath -o /out/chichi .
+
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates poppler-utils && rm -rf /var/lib/apt/lists/* && mkdir /data && chown 10001:10001 /data
+COPY --from=builder /out/chichi /usr/local/bin/chichi
+USER 10001:10001
+WORKDIR /data
+ENV APP_BASE_PATH=/data SERVER_HOST=0.0.0.0 SERVER_PORT=8081 APP_ENV=production APP_DEBUG=false DATABASE_URL=sqlite:storage/chichi-go.sqlite CACHE_STORE=database SESSION_DRIVER=database QUEUE_CONNECTION=database DB_QUEUE=chatbot CHICHI_GO_LIVE=false
+EXPOSE 8081
+ENTRYPOINT ["/usr/local/bin/chichi"]
+CMD ["start"]

@@ -8,7 +8,7 @@ ChiChi operates on business-approved, published data, not an unrestricted extern
 
 Copy examples/business.json to a private working file, replace sample entries, and use:
 ```bash
-php artisan chichi:import storage/app/private/business.json
+chichi chichi:import --file storage/app/private/business.json
 ```
 The command validates the JSON then upserts within one database transaction by SKU for offerings and slug for knowledge. Omitted rows are not deleted. Set published=false for entries that should no longer be visible. Reimport the full desired values for each entry; omitted optional columns may retain their prior value on update. Use explicit null to clear nullable price, description and stock.
 
@@ -43,7 +43,7 @@ All examples are fictional. Publish only verified information relevant to your o
 
 ## Tool selection
 
-The model selects semantic capabilities, while PHP validates all arguments. Available tools include welcome_customer, catalog_overview, search_offerings, filter_offerings, count_offerings, get_offering_details, get_knowledge, respond and finish. Optional features add find_similar_offerings and prepare_business_request. Keyword search is a bound SQL LIKE query; structured filters use fixed allowlisted columns and typed price bounds. Exact SKUs are public identifiers. Price sorting/filtering requires a currency; no cross-currency conversion. Count means matching catalog entries, not total stock units. Pagination uses offsets of five, with a bounded maximum; it is not a snapshot across changing stock. Results are server-rendered from published records, and finish selects only IDs returned during the current turn. General free-form model replies are not guaranteed grounded business facts.
+The model selects semantic capabilities, while Go validates all arguments. Available tools include welcome_customer, catalog_overview, search_offerings, filter_offerings, count_offerings, get_offering_details, get_knowledge, respond and finish. Optional features add find_similar_offerings and prepare_business_request. Keyword search is a bound SQL LIKE query; structured filters use fixed allowlisted columns and typed price bounds. Exact SKUs are public identifiers. Price sorting/filtering requires a currency; no cross-currency conversion. Count means matching catalog entries, not total stock units. Pagination uses offsets of five, with a bounded maximum; it is not a snapshot across changing stock. Results are server-rendered from published records, and finish selects only IDs returned during the current turn. General free-form model replies are not guaranteed grounded business facts.
 
 For efficient QA, use distinct categories, normalized SKU values, a complete FAQ, and a sandbox scenario suite: opening, budget filter, product details, unavailable stock, unknown policy, continuation, reply to an earlier message, and attempted access to unpublished data.
 

@@ -1,13 +1,12 @@
 # Manual local acceptance — Windows
 
-CI/CD is paused. Work on feature/agent-studio, not main. Back up existing databases and APP_KEY before migrations. Use an isolated disposable workspace for synthetic tests.
+CI/CD is paused. Work on main. Back up existing databases and APP_KEY before migrations. Use an isolated disposable workspace for synthetic tests.
 
 ## Build
 ```powershell
 git fetch origin
-git switch feature/agent-studio
-git pull --ff-only origin feature/agent-studio
-cd go-app
+git switch main
+git pull --ff-only origin main
 go mod tidy
 npm ci
 npm run types:check
@@ -16,7 +15,7 @@ go test ./...
 go vet ./...
 go build -o chichi.exe .
 ```
-If the local branch does not exist, use git switch --track origin/feature/agent-studio instead. Go 1.27+ and the Node version compatible with package.json are required. Check each command's exit code before continuing.
+Go 1.27+ and the Node version compatible with package.json are required. Check each command's exit code before continuing.
 
 ## Start
 ```powershell

@@ -1,12 +1,12 @@
 # Manual acceptance on Windows (CI paused)
 
-Use the feature/agent-studio branch. No GitHub Actions are needed. New code since the last verified workflow is untested. Back up .env, database, storage and APP_KEY first if migrating an existing test installation. Prefer a fresh clone and disposable SQLite DB. Do not copy a PHP database directly.
+Use the main branch. No GitHub Actions are needed. New code since the last verified workflow is untested. Back up .env, database, storage and APP_KEY first if migrating an existing test installation. Prefer a fresh clone and disposable SQLite DB. Do not copy a PHP database directly.
 
 ## Build and initialize
 
 ```powershell
-git clone --branch feature/agent-studio --single-branch https://github.com/valentinohrynt/ChiChi.git ChiChi-test
-cd ChiChi-test\go-app
+git clone --branch main --single-branch https://github.com/valentinohrynt/ChiChi.git ChiChi-test
+cd ChiChi-test
 go mod tidy
 npm ci
 npm run build
@@ -17,7 +17,7 @@ go build -o chichi.exe .
 .\chichi.exe migrate
 ```
 
-Set CHICHI_ADMIN_USERNAME and CHICHI_ADMIN_PASSWORD (16+ characters) in go-app/.env. Keep CHICHI_GO_LIVE=false, CHICHI_CAMPAIGNS_ENABLED=false, CHICHI_CONTACT_ACL=false initially. Do not use production API keys or gateway accounts for the first run.
+Set CHICHI_ADMIN_USERNAME and CHICHI_ADMIN_PASSWORD (16+ characters) in .env. Keep CHICHI_GO_LIVE=false, CHICHI_CAMPAIGNS_ENABLED=false, CHICHI_CONTACT_ACL=false initially. Do not use production API keys or gateway accounts for the first run.
 
 ```powershell
 .\chichi.exe start

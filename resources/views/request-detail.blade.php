@@ -1,5 +1,0 @@
-@extends('layout-operations')
-@section('title','Request details')
-@section('content')
-<section><p>{{ $row->id }} · {{ $row->kind }} · {{ $row->status }}</p><p>External reference: {{ $row->external_id??'None' }}</p><p><a href="/admin/messages/{{ $row->review_message_id }}">Review message</a> @if($row->confirmation_message_id) · <a href="/admin/messages/{{ $row->confirmation_message_id }}">Confirmation message</a>@endif</p><table><tr><th>SKU</th><th>Name</th><th>Quantity</th><th>Unit price</th></tr>@foreach($details['items'] as $item)<tr><td>{{ $item['sku'] }}</td><td>{{ $item['name'] }}</td><td>{{ $item['quantity'] }}</td><td>{{ $item['currency'] }} {{ $item['price']??'Quote' }}</td></tr>@endforeach</table><p>Requested time: {{ $details['slot']??'Not applicable' }}</p>@if($row->status==='received')<form method="post" action="/admin/requests/{{ $row->id }}">@csrf<p>Local staff decision only; verify stock, calendar, fulfillment and payment separately. Does not send an automated message.</p><button name="action" value="approved">Approve</button> <button name="action" value="rejected">Reject</button></form>@endif</section>
-@endsection

@@ -1,29 +1,24 @@
-name: Laravel Go migration
+name: ChiChi Go
 on:
   push:
-    branches: [refactor/laravel-go]
-    paths: ['go-app/**', '.github/workflows/laravel-go.yml']
+    branches: [main]
   pull_request:
-    paths: ['go-app/**', '.github/workflows/laravel-go.yml']
 permissions:
   contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: go-app
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go-app/go.mod
-          cache-dependency-path: go-app/go.sum
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: go-app/package-lock.json
+          cache-dependency-path: package-lock.json
       - run: go mod tidy
       - run: go test ./...
       - run: go vet ./...
@@ -56,7 +51,7 @@ jobs:
             curl -fsS -u "$CHICHI_ADMIN_USERNAME:$CHICHI_ADMIN_PASSWORD" "http://127.0.0.1:8081/admin/$section" | grep -q ChiChi
           done
           ./chichi schedule:list
-          ./chichi chichi:import --file ../examples/business.json
+          ./chichi chichi:import --file examples/business.json
       - name: Isolated workspaces and platform persistence
         run: |
           export CHICHI_WORKSPACE_ROOT="$(mktemp -d)"
@@ -98,5 +93,5 @@ jobs:
           CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -o dist/chichi-darwin-arm64 .
       - uses: actions/upload-artifact@v4
         with:
-          name: chichi-go-preview
-          path: go-app/dist/
+          name: chichi-go
+          path: dist/

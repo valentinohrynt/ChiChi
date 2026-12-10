@@ -41,7 +41,7 @@ For another profile use its exact UUID, a different key and secret, and a distin
 ## 4. Configure GramRift webhook
 
 Select the same profile in the dashboard. Open Webhooks (or profile Settings for the installed version). Set:
-- Destination: http://127.0.0.1:8000/api/webhooks/ig-shop on the same host, or an HTTPS ChiChi URL on another host.
+- Destination: http://127.0.0.1:8081/api/webhooks/ig-shop on the same host, or an HTTPS ChiChi URL on another host.
 - Signing secret: exact same random secret used in ChiChi.
 - Events: message.
 - Include outgoing: false.
@@ -49,11 +49,11 @@ Select the same profile in the dashboard. Open Webhooks (or profile Settings for
 
 Save. GramRift supports only HTTPS or loopback HTTP webhook destinations. Container hostnames and remote plain HTTP do not meet that policy; use a protected HTTPS reverse proxy if needed. Before the first settings save, GramRift .env may seed INSTAGRAM_WEBHOOK, INSTAGRAM_WEBHOOK_SECRET, INSTAGRAM_WEBHOOK_EVENTS=message and INSTAGRAM_WEBHOOK_INCLUDE_OUTGOING=false. Persisted UI settings override bootstrap variables, so update the UI for existing profiles.
 
-Use the profile's Webhook Test action. It should report a 2xx destination response; ChiChi returns verified for synthetic test events and sends no reply. Run php artisan chichi:webhook-test ig-shop to test the receiver from ChiChi as well.
+Use the profile's Webhook Test action. It should report a 2xx destination response; ChiChi returns verified for synthetic test events and sends no reply. See GATEWAYS.md for the signed synthetic receiver test.
 
 ## 5. Test account delivery
 
-Check php artisan chichi:gateways and php artisan chichi:probe-ai. Enable CHICHI_ENABLED=true and restart queue worker. Send a fresh DM from the allowed separate account to the connected profile. Verify the original Instagram chat shows the reply and chichi:status reports sent for ig-shop.
+Review gateway settings and the provider probe in the dashboard. Enable CHICHI_GO_LIVE=true only for an authorized sandbox and restart ChiChi. Send a fresh DM from the allowed separate account and verify the reply and delivery state.
 
 For troubleshooting, use the GramRift gateway event journal to distinguish an inbound event from failed webhook delivery. Check its HTTP status and dead-letter state. Inspect actual thread_id, thread_fbid and message_id in the event/inbox. ChiChi uses thread_id when available and otherwise the signed chat_id (FBID). The route accepts both forms, but upstream acceptance of FBID-only events must be tested with your account. Never guess another thread ID or send to a username instead.
 
@@ -63,14 +63,3 @@ ChiChi uses POST /send/message with chat_id, message, and reply_to_message_id on
 
 Use authorized accounts, respect platform rules and avoid unsolicited bulk messaging. ChiChi is independent of Instagram/Meta and does not bypass private account restrictions.
 
-## Optional recommendation photo delivery
-
-Set CHICHI_RECOMMENDATION_PHOTOS=true in ChiChi and both outbound_photos=true and allow_experimental_media=true on the GramRift connection. Without the additional opt-in ChiChi sends text only. Run php artisan chichi:capabilities ig-shop to inspect the configured state; this is not a live test. ChiChi uses multipart POST /send/media with file and the signed conversation's numeric chat_id (thread FBID). GramRift's endpoint is experimental and no caption is supported; text results are sent separately. Verify the actual media receipt and inbox before enabling for customers. Do not retry uncertain uploads. GramRift schema v2 adds a matching account-scoped inbound media API, documented below. Feed publishing/comment replies still require a separate compatible adapter. See [media and social operations](SOCIAL.md).
-
-## Schema v2 incoming attachments
-
-Use GramRift version containing commit c1980b3e7b75e9ad561ae609b3c10a90fb104205 or compatible later release. Enable inbound_media and allow_experimental_media for images; inbound_audio additionally requires the configured transcription service. ChiChi accepts one recognized image/audio attachment with a validated 64-hex ID and retrieves only /media/ID on the configured gateway, preserving scoped Bearer credentials and profile. No CDN URLs, view-once, arbitrary links or video downloads. Enable observe_receipts for exact outgoing-ID matching and configure message.read webhook events. Scoped keys cannot invoke typing, reaction or mark-read mutations. See [WORKSPACE.md](WORKSPACE.md).
-
-## Extended messaging (experimental)
-
-Enable operator_media plus allow_experimental_media for manual image, audio and MP4 delivery through the existing scoped send key. Enable operator_preview for permitted incoming attachments, inbound_video for manual review of supported schema v2 video, and observe_changes for exact-ID edit/delete observation. Configure the upstream webhook event filters accordingly. See [MESSAGING.md](MESSAGING.md). Scoped mutation permissions remain unchanged.

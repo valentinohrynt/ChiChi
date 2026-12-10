@@ -1,4 +1,4 @@
-# ChiChi platform status — manual testing branch
+# ChiChi platform status — main
 
 GitHub Actions workflow files are temporarily removed. The following is implementation/source status only. Changes after the last successful CI have not been built or tested; run MANUAL_TESTING.md locally before deployment.
 

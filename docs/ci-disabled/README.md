@@ -1,1 +1,2 @@
-CI/CD paused at maintainer request due to monthly Actions quota. Restore these exact YAML files into .github/workflows only when the maintainer authorizes reactivation. Manual checks: go test ./..., go vet ./..., npm ci, npm run types:check, npm run build, go build, migrate a disposable database. Workflows on other branches are not changed by this commit.
+# CI/CD paused
+No active .github/workflows files. The Laravel Go workflow template is archived here for later review; do not restore it without maintainer approval. Historical PHP CI and release workflows are available in the previous combined commit, not part of the Go project. The Go template has been adjusted to the root layout and must be validated when reactivated. Use LOCAL_TESTING.md for manual checks.
