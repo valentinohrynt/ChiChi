@@ -22,7 +22,7 @@ type definition struct{Name string;Description string;Parameters map[string]any}
 type RequestItem struct{SKU string `json:"sku"`;Quantity int64 `json:"quantity"`}
 type RequestArgs struct{Kind string `json:"kind"`;Items []RequestItem `json:"items"`;Slot *string `json:"slot"`}
 type RequestPrepare func(context.Context,RequestArgs)(string,error)
-type RunOptions struct{ PrivateLookup func(context.Context,string)(string,error);Attachments []gateways.Attachment; Prepare RequestPrepare; Quoted *Turn; OlderContext string; Vector vector.Config; Studio *StudioRuntime}
+type RunOptions struct{ PrivateLookup func(context.Context,string)(string,error);Attachments []gateways.Attachment; Prepare RequestPrepare; Quoted *Turn; OlderContext string; Vector vector.Config; Studio *StudioRuntime; nextCall func(context.Context,Config,*dialogue,[]definition)(Call,error); documentSearch func(context.Context,[]string,string)(string,[]string,error)}
 type Call struct{ID,Name string;Args json.RawMessage}
 type dialogue struct{input []any;messages []any;contents []any;system string}
 func decodeArgs(raw json.RawMessage,dst any)error{
@@ -74,7 +74,7 @@ func runAgent(ctx context.Context,c Config,question string,history []Turn,quote 
    d.contents[0]=map[string]any{"role":"user","parts":[]any{map[string]any{"text":text},map[string]any{"inlineData":map[string]string{"mimeType":a.MIME,"data":encoded}}}}
   }else{return "",errors.New("unsupported model attachment")}
  }
- results:=map[string]string{};docResults:=map[string]bool{};seen:=map[string]bool{}
+ results:=map[string]string{};docResults:=map[string][]string{};seen:=map[string]bool{}
  for *budget>0{
   terminal:=*budget==1&&len(results)>0
   definitions:=defs(terminal,options.Prepare!=nil)
@@ -89,7 +89,7 @@ func runAgent(ctx context.Context,c Config,question string,history []Turn,quote 
   if options.PrivateLookup!=nil&&*budget>1{definitions=append(definitions,definition{Name:"lookup_customer_status",Description:"For an explicit customer request about their own order or booking status, using their exact reference. Never request or accept another customer identity.",Parameters:map[string]any{"type":"object","properties":map[string]any{"reference":map[string]any{"type":"string"}},"required":[]string{"reference"},"additionalProperties":false}})}
   if options.Vector.Enabled&&*budget>1{definitions=append(definitions,definition{Name:"find_similar_offerings",Description:"Search verified published catalog by semantic text or the attached image.",Parameters:map[string]any{"type":"object","properties":map[string]any{"query":map[string]any{"type":"string"},"use_image":map[string]any{"type":"boolean"}},"required":[]string{"query","use_image"},"additionalProperties":false}})}
   *budget--
-  call,err:=next(ctx,c,&d,definitions);if err!=nil{return "",err}
+  invoke:=next;if options.nextCall!=nil{invoke=options.nextCall};call,err:=invoke(ctx,c,&d,definitions);if err!=nil{return "",err}
   allowed:=false;for _,def:=range definitions{if call.Name==def.Name{allowed=true}}
   if !allowed||call.ID==""||seen[call.ID]{return "",errors.New("invalid tool call")};seen[call.ID]=true
   switch call.Name{
@@ -98,9 +98,9 @@ func runAgent(ctx context.Context,c Config,question string,history []Turn,quote 
    permitted:=false;for _,id:=range options.Studio.Current.Delegates{if id==a.ID{permitted=true}};target,ok:=options.Studio.Config.Find(a.ID);if !permitted||!ok{return "",errors.New("delegation denied")}
    baseOptions.Studio=&StudioRuntime{Config:options.Studio.Config,Current:target};return runAgent(ctx,baseConfig,question,history,quote,baseOptions,budget,visited,depth+1)
   case "search_documents":
-   var a struct{Query string `json:"query"`};if options.Studio==nil||decodeArgs(call.Args,&a)!=nil{return "",errors.New("invalid document query")};result,e:=SearchDocuments(ctx,options.Studio.Current.Documents,a.Query);if e!=nil{return "",e};id:=fmt.Sprintf("result_%d",len(results)+1);results[id]=result;docResults[id]=true;output,_:=json.Marshal(map[string]string{"id":id,"result":result});d.addResult(c.Provider,call,string(output))
+   var a struct{Query string `json:"query"`};if options.Studio==nil||decodeArgs(call.Args,&a)!=nil{return "",errors.New("invalid document query")};search:=SearchDocuments;if options.documentSearch!=nil{search=options.documentSearch};result,sources,e:=search(ctx,options.Studio.Current.Documents,a.Query);if e!=nil{return "",e};id:=fmt.Sprintf("result_%d",len(results)+1);results[id]=result;docResults[id]=sources;output,_:=json.Marshal(map[string]string{"id":id,"result":result});d.addResult(c.Provider,call,string(output))
   case "answer_documents":
-   var a struct{Reply string `json:"reply"`;IDs []string `json:"ids"`};if len(docResults)==0||len(docResults)!=len(results)||decodeArgs(call.Args,&a)!=nil||strings.TrimSpace(a.Reply)==""||utf8.RuneCountInString(a.Reply)>2000||len(a.IDs)==0||len(a.IDs)>4{return "",errors.New("invalid document answer")};sources:=[]string{};chosen:=map[string]bool{};for _,id:=range a.IDs{if !docResults[id]||chosen[id]{return "",errors.New("invalid document citation")};chosen[id]=true;for _,line:=range strings.Split(results[id],"\n"){if strings.HasPrefix(line,"Source: "){sources=append(sources,line)}}};if len(sources)==0{return "",errors.New("no document evidence; use finish to report no match")};return strings.TrimSpace(a.Reply)+"\n\n"+strings.Join(sources,"\n"),nil
+   var a struct{Reply string `json:"reply"`;IDs []string `json:"ids"`};if len(docResults)==0||len(docResults)!=len(results)||decodeArgs(call.Args,&a)!=nil||strings.TrimSpace(a.Reply)==""||utf8.RuneCountInString(a.Reply)>2000||len(a.IDs)==0||len(a.IDs)>4{return "",errors.New("invalid document answer")};sources:=[]string{};chosen:=map[string]bool{};for _,id:=range a.IDs{labels,ok:=docResults[id];if !ok||len(labels)==0||chosen[id]{return "",errors.New("invalid document citation")};chosen[id]=true;sources=append(sources,labels...)};if len(sources)==0{return "",errors.New("no document evidence; use finish to report no match")};return strings.TrimSpace(a.Reply)+"\n\n"+strings.Join(sources,"\n"),nil
   case "lookup_customer_status":
    var a struct{Reference string};if options.PrivateLookup==nil||decodeArgs(call.Args,&a)!=nil{return "",errors.New("invalid status lookup")};return options.PrivateLookup(ctx,a.Reference)
   case "prepare_business_request":

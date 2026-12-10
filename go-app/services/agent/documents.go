@@ -30,7 +30,7 @@ func ListDocuments(ctx context.Context)([]DocumentInfo,error){
 }
 func SaveDocument(ctx context.Context,title,body string)(string,error){
  title=strings.TrimSpace(title);body=strings.TrimSpace(body)
- if title==""||len(title)>180||body==""||len(body)>maxDocumentBytes||!utf8.ValidString(body){return "",errors.New("document must contain 1–28000 UTF-8 bytes of text")}
+ if title==""||len(title)>180||strings.ContainsAny(title,"\r\n")||body==""||len(body)>maxDocumentBytes||!utf8.ValidString(body){return "",errors.New("document must contain 1–28000 UTF-8 bytes of text")}
  id,e:=randomID();if e!=nil{return "",e};cipher,e:=crypt.EncryptString(ctx,body);if e!=nil{return "",e}
  now:=time.Now().UTC()
  acquired,e:=cache.Lock("chichi:settings:agent_studio",15*time.Second).Run(ctx,func(ctx context.Context)error{
@@ -98,15 +98,15 @@ func rankDocument(title,body,query string)[]evidence{
   if end==len(r){break}
  };return out
 }
-func SearchDocuments(ctx context.Context,ids []string,query string)(string,error){
- if len(ids)==0||len(ids)>8||len(query)>500||len(terms(query))==0{return "",errors.New("invalid document search")}
- for _,id:=range ids{if !studioID.MatchString(id){return "",errors.New("invalid document scope")}}
- rows,e:=db.Select[documentRow](ctx,"select id,title,ciphertext from chichi_agent_documents where id in (?) order by id limit 8",db.In(ids));if e!=nil{return "",e}
+func SearchDocuments(ctx context.Context,ids []string,query string)(string,[]string,error){
+ if len(ids)==0||len(ids)>8||len(query)>500||len(terms(query))==0{return "",nil,errors.New("invalid document search")}
+ for _,id:=range ids{if !studioID.MatchString(id){return "",nil,errors.New("invalid document scope")}}
+ rows,e:=db.Select[documentRow](ctx,"select id,title,ciphertext from chichi_agent_documents where id in (?) order by id limit 8",db.In(ids));if e!=nil{return "",nil,e}
  candidates:=[]evidence{}
- for _,r:=range rows{body,e:=crypt.DecryptString(ctx,r.Ciphertext);if e!=nil{return "",e};if len(body)>maxDocumentBytes{return "",errors.New("document exceeds limit")};candidates=append(candidates,rankDocument(r.Title,body,query)...)}
+ for _,r:=range rows{body,e:=crypt.DecryptString(ctx,r.Ciphertext);if e!=nil{return "",nil,e};if len(body)>maxDocumentBytes{return "",nil,errors.New("document exceeds limit")};candidates=append(candidates,rankDocument(r.Title,body,query)...)}
  sort.SliceStable(candidates,func(i,j int)bool{return candidates[i].Score>candidates[j].Score})
- if len(candidates)==0{return "No matching document evidence was found.",nil}
+ if len(candidates)==0{return "No matching document evidence was found.",nil,nil}
  if len(candidates)>3{candidates=candidates[:3]}
- parts:=[]string{};for _,v:=range candidates{parts=append(parts,fmt.Sprintf("Source: %s (chunk %d)\n%s",v.Title,v.Chunk,v.Text))}
- return strings.Join(parts,"\n\n"),nil
+ parts:=[]string{};sources:=[]string{};for _,v:=range candidates{label:=fmt.Sprintf("Source: %s (chunk %d)",v.Title,v.Chunk);sources=append(sources,label);parts=append(parts,label+"\n"+v.Text)}
+ return strings.Join(parts,"\n\n"),sources,nil
 }

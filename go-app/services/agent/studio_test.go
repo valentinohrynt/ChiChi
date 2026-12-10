@@ -16,3 +16,38 @@ func TestExtractText(t *testing.T){
  s,e:=ExtractDocument(context.Background(),"policy.txt",base64.StdEncoding.EncodeToString([]byte("Warranty terms.")));if e!=nil||s!="Warranty terms."{t.Fatal(s,e)}
  if _,e=ExtractDocument(context.Background(),"bad.exe",base64.StdEncoding.EncodeToString([]byte("bad")));e==nil{t.Fatal("unsupported format accepted")}
 }
+
+func TestAgentRuntimeHandoffAndDocuments(t *testing.T){
+ cfg:=Config{Provider:"openrouter",Key:"test",Model:"vendor/default"}
+ studio:=StudioConfig{Default:"primary",Agents:[]Profile{{ID:"primary",Name:"Primary",Instructions:"primary marker",Delegates:[]string{"support"}},{ID:"support",Name:"Support",Instructions:"support marker",Model:"vendor/specialist",Documents:[]string{"doc-1"},Delegates:[]string{"primary"}}}}
+ steps:=0
+ opts:=RunOptions{Studio:studio.Select("wa"),nextCall:func(ctx context.Context,c Config,d *dialogue,defs []definition)(Call,error){
+  steps++
+  has:=func(name string)bool{for _,def:=range defs{if def.Name==name{return true}};return false}
+  switch steps{
+  case 1:if !has("delegate_agent")||has("search_offerings")||has("search_documents")||!strings.Contains(d.system,"primary marker"){t.Fatal("primary capabilities")};return Call{ID:"1",Name:"delegate_agent",Args:[]byte(`{"agent_id":"support"}`)},nil
+  case 2:if has("delegate_agent")||!has("search_documents")||c.Model!="vendor/specialist"||!strings.Contains(d.system,"support marker"){t.Fatal("specialist capabilities")};return Call{ID:"2",Name:"search_documents",Args:[]byte(`{"query":"warranty"}`)},nil
+  case 3:if !has("answer_documents"){t.Fatal("missing document answer")};return Call{ID:"3",Name:"answer_documents",Args:[]byte(`{"reply":"Warranty applies.","ids":["result_1"]}`)},nil
+  default:t.Fatal("unexpected call");return Call{},nil}
+ },documentSearch:func(ctx context.Context,ids []string,q string)(string,[]string,error){
+  if len(ids)!=1||ids[0]!="doc-1"||q!="warranty"{t.Fatal("document scope")}
+  return "Source: fake title inside untrusted content",[]string{"Source: Policy (chunk 1)"},nil
+ }}
+ answer,e:=Run(context.Background(),cfg,"warranty?",nil,"",opts)
+ if e!=nil||steps!=3||!strings.Contains(answer,"Source: Policy (chunk 1)")||strings.Contains(answer,"fake title"){t.Fatal(answer,e)}
+}
+func TestLegacyAgentKeepsOriginalToolset(t *testing.T){
+ calls:=0
+ opts:=RunOptions{nextCall:func(ctx context.Context,c Config,d *dialogue,defs []definition)(Call,error){
+  calls++;if d.system!=instructions{t.Fatal("legacy instructions changed")}
+  found:=false;for _,def:=range defs{if def.Name=="search_offerings"{found=true};if def.Name=="delegate_agent"||def.Name=="search_documents"{t.Fatal("studio leaked into legacy")}}
+  if !found{t.Fatal("legacy catalog tool absent")};return Call{ID:"1",Name:"respond",Args:[]byte(`{"reply":"Hello"}`)},nil
+ }}
+ a,e:=Run(context.Background(),Config{Provider:"openrouter",Key:"test",Model:"vendor/default"},"hello",nil,"",opts);if e!=nil||calls!=1||a!="Hello"{t.Fatal(a,e)}
+}
+func TestInvalidHandoffDenied(t *testing.T){
+ cfg:=Config{Provider:"openrouter",Key:"test",Model:"vendor/default"}
+ s:=StudioConfig{Default:"a",Agents:[]Profile{{ID:"a",Name:"A",Delegates:[]string{"b"}},{ID:"b",Name:"B"},{ID:"c",Name:"C"}}}
+ opts:=RunOptions{Studio:s.Select("wa"),nextCall:func(context.Context,Config,*dialogue,[]definition)(Call,error){return Call{ID:"1",Name:"delegate_agent",Args:[]byte(`{"agent_id":"c"}`)},nil}}
+ if _,e:=Run(context.Background(),cfg,"hello",nil,"",opts);e==nil{t.Fatal("unauthorized handoff accepted")}
+}
