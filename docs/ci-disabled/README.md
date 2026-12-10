@@ -1,0 +1,1 @@
+CI/CD paused at maintainer request due to monthly Actions quota. Restore these exact YAML files into .github/workflows only when the maintainer authorizes reactivation. Manual checks: go test ./..., go vet ./..., npm ci, npm run types:check, npm run build, go build, migrate a disposable database. Workflows on other branches are not changed by this commit.
