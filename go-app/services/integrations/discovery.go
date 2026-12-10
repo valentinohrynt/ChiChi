@@ -1,6 +1,6 @@
 package integrations
 import("context";"encoding/json";"errors";"strings";"sort")
-type Discovered struct{Name string `json:"name"`;Description string `json:"description"`;Parameters []Parameter `json:"parameters"`;Compatible bool `json:"compatible"`}
+type Discovered struct{Name string `json:"name"`;Description string `json:"description"`;Parameters []Parameter `json:"parameters"`;Compatible bool `json:"compatible"`;InputSchema json.RawMessage `json:"input_schema,omitempty"`}
 type discoveryResponse struct{JSONRPC string;ID int;Error json.RawMessage;Result *struct{Tools []struct{Name,Description string;InputSchema json.RawMessage `json:"inputSchema"`};NextCursor string `json:"nextCursor"`}}
 func parseDiscovery(raw []byte)([]Discovered,string,error){
  var r discoveryResponse;if json.Unmarshal(raw,&r)!=nil||r.JSONRPC!="2.0"||r.ID!=1||r.Result==nil||len(r.Error)>0&&string(r.Error)!="null"{return nil,"",errors.New("invalid MCP discovery response")}
@@ -11,7 +11,7 @@ func parseDiscovery(raw []byte)([]Discovered,string,error){
    // Reject constraints the local manifest cannot preserve.
    var fields map[string]json.RawMessage;_ =json.Unmarshal(p,&fields);for k:=range fields{if k!="type"&&k!="description"&&k!="title"{d.Compatible=false}};if len(v.Description)>300{v.Description=""};d.Parameters=append(d.Parameters,Parameter{Name:name,Type:v.Type,Description:v.Description})
   };var root map[string]json.RawMessage;_ =json.Unmarshal(t.InputSchema,&root);for k:=range root{if k!="type"&&k!="properties"&&k!="required"&&k!="additionalProperties"&&k!="title"&&k!="description"&&k!="$schema"{d.Compatible=false}};sort.Slice(d.Parameters,func(i,j int)bool{return d.Parameters[i].Name<d.Parameters[j].Name})
- };out=append(out,d)}
+ };if !d.Compatible{if _,e:=schemaMap(t.InputSchema);e==nil{d.Compatible=true;d.Parameters=[]Parameter{};d.InputSchema=t.InputSchema}};out=append(out,d)}
  if len(r.Result.NextCursor)>1000{return nil,"",errors.New("invalid MCP cursor")};return out,r.Result.NextCursor,nil
 }
 func Discover(ctx context.Context,endpoint,token,id,protocol string)([]Discovered,error){

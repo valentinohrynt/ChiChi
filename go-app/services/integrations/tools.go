@@ -26,7 +26,7 @@ var IDPattern=regexp.MustCompile("^[a-z][a-z0-9_]{0,47}$")
 var fieldPattern=regexp.MustCompile("^[A-Za-z_][A-Za-z0-9_]{0,63}$")
 type Parameter struct{Name string `json:"name"`;Type string `json:"type"`;Description string `json:"description"`}
 type Tool struct{
- Revision string `json:"-"`;ID string `json:"id"`;Description string `json:"description"`;Kind string `json:"kind"`;Endpoint string `json:"endpoint"`;Token string `json:"token,omitempty"`;HasToken bool `json:"has_token,omitempty"`;ClearToken bool `json:"clear_token,omitempty"`;Parameters []Parameter `json:"parameters"`;Output []string `json:"output"`;RemoteTool string `json:"remote_tool"`;Protocol string `json:"protocol,omitempty"`;SourceID string `json:"source_id"`;Enabled bool `json:"enabled"`
+ Revision string `json:"-"`;ID string `json:"id"`;Description string `json:"description"`;Kind string `json:"kind"`;Endpoint string `json:"endpoint"`;Token string `json:"token,omitempty"`;HasToken bool `json:"has_token,omitempty"`;ClearToken bool `json:"clear_token,omitempty"`;Parameters []Parameter `json:"parameters"`;InputSchema json.RawMessage `json:"input_schema,omitempty"`;Output []string `json:"output"`;RemoteTool string `json:"remote_tool"`;Protocol string `json:"protocol,omitempty"`;SourceID string `json:"source_id"`;Enabled bool `json:"enabled"`
 }
 type Row struct{ID string `json:"id"`;Revision string `json:"revision"`;Ciphertext string `json:"-"`;Enabled bool `json:"enabled"`}
 type Entry struct{Row;Tool Tool `json:"tool"`}
@@ -40,14 +40,16 @@ func(t Tool) Validate()error{
   u,e:=url.Parse(t.Endpoint);if e!=nil||u.Scheme!="https"||u.Hostname()==""||u.User!=nil||u.RawQuery!=""||u.Fragment!=""||u.Port()!=""&&u.Port()!="443"||len(t.Endpoint)>2048{return errors.New("fixed HTTPS endpoint required")}
   if t.Kind=="mcp_approval"&&(!fieldPattern.MatchString(t.RemoteTool)||(t.Protocol!=""&&t.Protocol!="2026-07-28"&&t.Protocol!="2025-11-25")){return errors.New("invalid MCP tool name")}
  }
+ if len(t.InputSchema)>0{if t.Kind!="mcp_approval"&&t.Kind!="post_approval"{return errors.New("nested schemas only for approved actions")};if len(t.Parameters)>0{return errors.New("choose typed parameters or a nested schema")};if _,e:=schemaMap(t.InputSchema);e!=nil{return e}}
  seen:=map[string]bool{};for _,p:=range t.Parameters{if !fieldPattern.MatchString(p.Name)||seen[p.Name]||len(p.Description)>300||(p.Type!="string"&&p.Type!="integer"&&p.Type!="boolean"){return errors.New("invalid tool parameter")};seen[p.Name]=true}
  seen=map[string]bool{};for _,s:=range t.Output{if !fieldPattern.MatchString(s)||seen[s]{return errors.New("invalid response field")};seen[s]=true}
  if t.Kind=="get"&&len(t.Output)==0{return errors.New("GET requires explicit public response field allowlist")}
  return nil
 }
-func(t Tool) Schema()map[string]any{props:=map[string]any{};required:=[]string{};for _,p:=range t.Parameters{props[p.Name]=map[string]any{"type":p.Type,"description":p.Description};required=append(required,p.Name)};return map[string]any{"type":"object","properties":props,"required":required,"additionalProperties":false}}
+func(t Tool) Schema()map[string]any{if len(t.InputSchema)>0{v,_:=schemaMap(t.InputSchema);return v};props:=map[string]any{};required:=[]string{};for _,p:=range t.Parameters{props[p.Name]=map[string]any{"type":p.Type,"description":p.Description};required=append(required,p.Name)};return map[string]any{"type":"object","properties":props,"required":required,"additionalProperties":false}}
 func(t Tool) Args(raw json.RawMessage)(map[string]any,error){
  if len(raw)>8192||len(bytes.TrimSpace(raw))==0||bytes.TrimSpace(raw)[0]!='{'{return nil,errors.New("invalid tool arguments")}
+ if len(t.InputSchema)>0{return schemaArgs(t.InputSchema,raw)}
  var a map[string]json.RawMessage;if json.Unmarshal(raw,&a)!=nil||len(a)!=len(t.Parameters){return nil,errors.New("unexpected tool arguments")};out:=map[string]any{}
  for _,p:=range t.Parameters{v,ok:=a[p.Name];if !ok||string(v)=="null"{return nil,errors.New("missing parameter")};switch p.Type{case "string":var s string;if json.Unmarshal(v,&s)!=nil||len(s)>1000{return nil,errors.New("invalid string parameter")};out[p.Name]=s;case "integer":var n int64;if json.Unmarshal(v,&n)!=nil||n>1000000000||n< -1000000000{return nil,errors.New("invalid integer")};out[p.Name]=n;case "boolean":var b bool;if json.Unmarshal(v,&b)!=nil{return nil,errors.New("invalid boolean")};out[p.Name]=b;default:return nil,errors.New("unknown parameter")}}
  return out,nil
