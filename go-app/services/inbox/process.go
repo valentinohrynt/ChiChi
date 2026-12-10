@@ -56,7 +56,7 @@ func(j Process) Handle(ctx context.Context)error{
     requestScope:=requests.Scope{MessageID:r.ID,Scope:r.Scope,Gateway:r.GatewayID,Message:m}
     action,code,isCommand:=requests.Command(m.Text)
     if m.MediaKind==""&&isCommand{answer,err=s.Requests.Apply(ctx,requestScope,action,code);if err!=nil{return err}}else{
-     older,e:=OlderContext(ctx,r);if e!=nil{return e};options:=agent.RunOptions{Attachments:attachments,OlderContext:older,Vector:s.Vector}
+     older,e:=OlderContext(ctx,r);if e!=nil{return e};studio,_,e:=agent.LoadStudio(ctx);if e!=nil{return e};options:=agent.RunOptions{Attachments:attachments,OlderContext:older,Vector:s.Vector,Studio:studio.Select(r.GatewayID)}
      if s.Requests.Enabled&&m.MediaKind==""{options.Prepare=func(ctx context.Context,args agent.RequestArgs)(string,error){return s.Requests.Prepare(ctx,requestScope,args)}}
      if m.MediaKind==""{eligible,e:=datasource.Eligible(ctx,r.GatewayID,c,m);if e!=nil{return e};if eligible{options.PrivateLookup=func(ctx context.Context,reference string)(string,error){result,e:=datasource.Lookup(ctx,r.GatewayID,c,m,reference);if e!=nil{return "",e};if result.Source!=""{source,rev:=result.Source,result.Revision;if _,e=db.Exec(ctx,"update chichi_messages set private_source=?,private_revision=? where event_key=? and status='pending'",source,rev,r.EventKey);e!=nil{return "",e};r.PrivateSource=&source;r.PrivateRevision=&rev};return result.Text,nil}}}
      options.Quoted,err=Quoted(ctx,r,m.QuoteID);if err!=nil{return err}

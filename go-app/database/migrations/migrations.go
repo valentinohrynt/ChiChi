@@ -20,4 +20,5 @@ var All = []db.Migration{
  {Name:"2026_12_09_100011_create_data_sources",Run:createDataSources},
  {Name:"2026_12_09_100012_add_source_images",Run:addSourceImages},
  {Name:"2026_12_09_100013_add_private_reply",Run:addPrivateReply},
+ {Name:"2026_12_10_100014_create_agent_documents",Run:createAgentDocuments},
 }
