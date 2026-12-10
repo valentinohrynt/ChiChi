@@ -1,7 +1,7 @@
 package analytics
 import("context";"encoding/csv";"errors";"io";"regexp";"strconv";"strings";"time";"app/services/integrations";"go.laravel.com/cache";"go.laravel.com/db")
 var currencyPattern=regexp.MustCompile("^[A-Z]{3}$")
-type Invoice struct{Provider string `json:"provider"`;Reference string `json:"reference"`;PeriodStart string `json:"period_start"`;PeriodEnd string `json:"period_end"`;AmountMicroUSD int64 `json:"amount_microusd"`;ReportedMicroUSD int64 `json:"reported_microusd"`;ReportedCalls int64 `json:"reported_calls"`;TotalCalls int64 `json:"total_calls"`}
+type Invoice struct{Provider string `json:"provider"`;Reference string `json:"reference"`;PeriodStart string `json:"period_start"`;PeriodEnd string `json:"period_end"`;AmountMicroUSD int64 `db:"amount_microusd" json:"amount_microusd"`;ReportedMicroUSD int64 `json:"reported_microusd"`;ReportedCalls int64 `json:"reported_calls"`;TotalCalls int64 `json:"total_calls"`}
 type Revenue struct{RequestID string `json:"request_id"`;Reference string `json:"reference"`;Currency string `json:"currency"`;BookedDate string `json:"booked_date"`;AmountMinor int64 `json:"amount_minor"`;GatewayID string `json:"gateway_id"`}
 type RevenueTotal struct{GatewayID string `json:"gateway_id"`;Currency string `json:"currency"`;AmountMinor int64 `json:"amount_minor"`;Entries int64 `json:"entries"`}
 func validReference(s string)bool{return strings.TrimSpace(s)==s&&len(s)>0&&len(s)<=191&&!strings.ContainsAny(s,"\r\n\x00")}

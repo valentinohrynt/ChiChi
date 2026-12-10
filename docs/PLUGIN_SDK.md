@@ -7,3 +7,6 @@ Contributions should include synthetic fixtures, parameter validation, scope, de
 
 ### Local stdio MCP
 Only host-installed, trusted executables can run. Set CHICHI_MCP_STDIO_FILE to the absolute path of a private JSON file, e.g. `{"example":{"executable":"C:/trusted/mcp-server.exe","args":[],"directory":"C:/trusted","env":{}}}`. Use endpoint `stdio:example` with MCP 2025-11-25. Each session starts a process with bounded JSON lines and a deadline, without inheriting ChiChi credentials. Do not use untrusted executables; this is not an OS sandbox. Mutating tool calls still require human approval. On Windows use an executable directly, not a shell script.
+
+## Plugin catalog
+The administrator-only Plugin catalog supports built-in examples, a host-curated JSON array configured by CHICHI_PLUGIN_CATALOG_FILE, and pasted manifest preview/import. A manifest includes id, name, version, description, license and 1–8 disabled tools. No credentials, local executables, or automatic enabling are accepted. Imported tools are disabled drafts and must be reviewed and configured separately. This is a local curated extension registry, not a hosted public marketplace or an executable package manager.

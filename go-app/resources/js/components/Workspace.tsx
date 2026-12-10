@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 const groups=[
  {label:'Workspace',items:[['overview','Overview','grid'],['conversations','Conversations','chat'],['crm','Contacts & CRM','building'],['workspaces','Workspaces','layers']]},
  {label:'Data & catalog',items:[['databases','Database connections','layers'],['catalog','Products & services','box'],['indexing','AI indexing','layers'],['knowledge','Knowledge base','book']]},
- {label:'Chatbot & channels',items:[['agents','AI Agent Studio','sliders'],['tools','Custom tools','link'],['automation','Automation','layers'],['campaigns','Consent campaigns','send'],['behavior','Bot behavior','sliders'],['gateways','Gateway connections','link'],['social','Social operations','send']]},
+ {label:'Chatbot & channels',items:[['agents','AI Agent Studio','sliders'],['tools','Custom tools','link'],['plugins','Plugin catalog','box'],['automation','Automation','layers'],['campaigns','Consent campaigns','send'],['behavior','Bot behavior','sliders'],['gateways','Gateway connections','link'],['social','Social operations','send']]},
  {label:'Operations',items:[['monitoring','System monitoring','activity'],['usage','AI usage','chart'],['analytics','Analytics','chart'],['finance','Billing & revenue','chart']]},
  {label:'Settings',items:[['company','Business profile','building'],['security','Access & security','shield'],['configuration','System configuration','settings']]}
 ];
@@ -18,7 +18,7 @@ export function allowsSection(role:string,section:string){
  if(role==='publisher')return section==='social';
  return ['viewer','support'].includes(role)&&['conversations','monitoring','usage','crm','analytics'].includes(section);
 }
-export function hrefFor(section:string){return ['tools','crm','automation','analytics','workspaces','finance','campaigns'].includes(section)?'/admin/'+section:section==='agents'?'/admin/agents':section==='databases'?'/admin/databases':section==='social'?'/admin/social':section==='overview'?'/admin':'/admin?section='+section}
+export function hrefFor(section:string){return ['tools','crm','automation','analytics','workspaces','finance','campaigns','plugins'].includes(section)?'/admin/'+section:section==='agents'?'/admin/agents':section==='databases'?'/admin/databases':section==='social'?'/admin/social':section==='overview'?'/admin':'/admin?section='+section}
 export function Workspace({role,section,children,business='ChiChi workspace'}:{role:string;section:string;children:ReactNode;business?:string}){
  const [collapsed,setCollapsed]=useState(()=>{try{return localStorage.getItem('chichi-sidebar')==='collapsed'}catch{return false}});
  const [mobile,setMobile]=useState(false);
