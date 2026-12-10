@@ -30,3 +30,24 @@ func TestReviewerBudgetAndInvalidTool(t *testing.T) {
  budget=1
  if reviewDecision(context.Background(),Config{},opts,Profile{},&budget,"intent","buy",nil,nil,RequestArgs{},nil)||budget!=0||calls!=1{t.Fatal("invalid review accepted")}
 }
+
+func TestResponseRepairMustBeReviewedAgain(t *testing.T){
+ for _,final:=range []string{"allow","deny","uncertain"}{
+  t.Run(final,func(t *testing.T){
+   calls:=0
+   opts:=RunOptions{ResponseReview:true,ResponseRepair:true,nextCall:func(_ context.Context,_ Config,_ *dialogue,defs []definition)(Call,error){
+    calls++
+    switch calls{
+    case 1:return Call{ID:"1",Name:"respond",Args:[]byte(`{"reply":"bad answer"}`)},nil
+    case 2:return Call{ID:"2",Name:"assess_candidate",Args:[]byte(`{"decision":"deny"}`)},nil
+    case 3:if len(defs)!=1||defs[0].Name!="rewrite_response"{t.Fatal("repair has other tools")};return Call{ID:"3",Name:"rewrite_response",Args:[]byte(`{"reply":"corrected"}`)},nil
+    case 4:return Call{ID:"4",Name:"assess_candidate",Args:[]byte(`{"decision":"`+final+`"}`)},nil
+    default:t.Fatal("too many calls");return Call{},nil
+    }
+   }}
+   answer,e:=Run(context.Background(),Config{Provider:"openrouter",Key:"test",Model:"vendor/model"},"hello",nil,"",opts)
+   if final=="allow"{if answer!="corrected"||e!=nil{t.Fatal(answer,e)}}else if e!=ErrHumanHandoff||answer!=""{t.Fatal(answer,e)}
+   if calls!=4{t.Fatal(calls)}
+  })
+ }
+}
