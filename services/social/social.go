@@ -1,5 +1,5 @@
 package social
-import("context";"crypto/rand";"crypto/sha256";"encoding/hex";"encoding/json";"errors";"strings";"time";"app/services";"app/services/gateways";"go.laravel.com/cache";"go.laravel.com/crypt";"go.laravel.com/db";"go.laravel.com/queue")
+import("context";"crypto/rand";"crypto/sha256";"encoding/hex";"encoding/json";"errors";"strings";"time";"app/services";"app/services/gateways";"app/services/queuerouting";"go.laravel.com/cache";"go.laravel.com/crypt";"go.laravel.com/db";"go.laravel.com/queue")
 type CommentRow struct{ID int64 `json:"id"`;GatewayID string `json:"gateway"`;RouteHash string `json:"-"`;Ciphertext string `json:"-"`;CreatedAt time.Time `json:"created_at"`}
 type Action struct{ID string `json:"id"`;GatewayID string `json:"gateway"`;RouteHash string `json:"-"`;Kind,Status,Actor string;CommentID *int64 `json:"comment_id"`;Ciphertext string `json:"-"`;ExternalID *string `json:"external_id"`;CreatedAt time.Time `json:"created_at"`}
 func Ingest(ctx context.Context,gateway string,c gateways.Connection,e gateways.Envelope)(string,error){
@@ -19,7 +19,7 @@ func Draft(ctx context.Context,gateway,kind,body,actor string,comment *int64)err
 }
 func Approve(ctx context.Context,id string)error{
  if !services.From(ctx).LiveEnabled{return errors.New("live operations disabled")}
- result,e:=db.Exec(ctx,"update chichi_social_actions set status='queued',updated_at=? where id=? and status='draft'",time.Now().UTC(),id);if e!=nil{return e};n,e:=result.RowsAffected();if e!=nil||n!=1{return errors.New("draft unavailable")};_,e=queue.OnQueue("chatbot").Dispatch(ctx,Execute{ID:id});return e
+ result,e:=db.Exec(ctx,"update chichi_social_actions set status='queued',updated_at=? where id=? and status='draft'",time.Now().UTC(),id);if e!=nil{return e};n,e:=result.RowsAffected();if e!=nil||n!=1{return errors.New("draft unavailable")};_,e=queue.OnQueue(queuerouting.SocialQueue()).Dispatch(ctx,Execute{ID:id});return e
 }
 type Execute struct{ID string}
 func(Execute)JobOptions()queue.Options{return queue.Options{Queue:"chatbot",Tries:3,Timeout:60*time.Second}}
@@ -37,5 +37,5 @@ func Recover(ctx context.Context)error{
  cutoff:=time.Now().UTC().Add(-5*time.Minute)
  if _,e:=db.Exec(ctx,"update chichi_social_actions set status='unknown',updated_at=? where status='sending' and updated_at<?",time.Now().UTC(),cutoff);e!=nil{return e}
  rows,e:=db.Select[Action](ctx,"select * from chichi_social_actions where status='queued' and updated_at<? limit 30",cutoff);if e!=nil{return e}
- for _,r:=range rows{if _,e=queue.OnQueue("chatbot").Dispatch(ctx,Execute{ID:r.ID});e!=nil{return e}};return nil
+ for _,r:=range rows{if _,e=queue.OnQueue(queuerouting.SocialQueue()).Dispatch(ctx,Execute{ID:r.ID});e!=nil{return e}};return nil
 }

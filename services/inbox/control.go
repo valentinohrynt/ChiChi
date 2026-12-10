@@ -3,6 +3,7 @@ import(
  "context"
  "app/services/crm"
  "app/services/operators"
+ "app/services/queuerouting"
  "errors"
  "strings"
  "time"
@@ -55,6 +56,6 @@ func control(ctx context.Context,id int64,action,text string,cutoff *time.Time)e
   }
  })
  if err!=nil{return err};if !acquired{return errors.New("conversation busy")}
- if dispatch{_,err=queue.OnQueue("chatbot").Dispatch(ctx,Process{EventKey:row.EventKey})}
+ if dispatch{_,err=queue.OnQueue(queuerouting.Conversation(row.Scope)).Dispatch(ctx,Process{EventKey:row.EventKey})}
  return err
 }

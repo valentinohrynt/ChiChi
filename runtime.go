@@ -2,6 +2,7 @@ package main
 
 import(
  "bytes"
+ "app/services/queuerouting"
  "context"
  "embed"
  "errors"
@@ -52,7 +53,8 @@ func supervise()error{
  exe,e:=os.Executable();if e!=nil{return e}
  if len(os.Args)!=2{return errors.New("usage: chichi start")}
  // Use the same executable for all roles, never a shell or a PHP/Node runtime.
- roles:=[][]string{{},{"queue:work","--queue=chatbot"},{"queue:work","--queue=catalog"},{"schedule:work"}}
+ roles:=[][]string{{},{"queue:work","--queue=catalog"},{"schedule:work"}}
+ for _,name:=range queuerouting.Workers(queuerouting.Shards()){roles=append(roles,[]string{"queue:work","--queue="+name})}
  type result struct{name string;err error};done:=make(chan result,len(roles))
  children:=[]*exec.Cmd{}
  for _,args:=range roles{

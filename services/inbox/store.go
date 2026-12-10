@@ -8,6 +8,7 @@ import (
 
  "app/services/gateways"
  "app/services/legacy"
+ "app/services/queuerouting"
  "go.laravel.com/cache"
  "go.laravel.com/crypt"
  "go.laravel.com/db"
@@ -55,7 +56,7 @@ func Enqueue(ctx context.Context,gateway string,c gateways.Connection,m gateways
  // The inbox itself is durable; scheduled recovery covers the commit-to-dispatch gap.
  // A duplicate dispatch is harmless: workers lock the scope and check the row state.
  if duplicate{return true,nil}
- if _,err=queue.OnQueue("chatbot").Dispatch(ctx,Process{EventKey:key});err!=nil{return duplicate,err}
+ if _,err=queue.OnQueue(queuerouting.Conversation(scope)).Dispatch(ctx,Process{EventKey:key});err!=nil{return duplicate,err}
  return duplicate,nil
 }
 func Load(ctx context.Context,key string)(Row,error){
@@ -82,7 +83,7 @@ func Recover(ctx context.Context)error{
    _,err=cache.Lock("chichi:conversation:"+r.Scope,200*time.Second).Run(ctx,func(ctx context.Context)error{
     _,e:=Set(ctx,r.EventKey,"sending","delivery_unknown",r.Answer,nil);return e
    })
-  }else{_,err=queue.OnQueue("chatbot").Dispatch(ctx,Process{EventKey:r.EventKey})}
+  }else{_,err=queue.OnQueue(queuerouting.Conversation(r.Scope)).Dispatch(ctx,Process{EventKey:r.EventKey})}
   if err!=nil{return err}
  }
  return nil
