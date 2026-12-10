@@ -9,6 +9,8 @@ import (
  "app/services"
  "app/services/agent"
  "app/services/integrations"
+ "app/services/crm"
+ "app/services/automation"
  "app/services/gateways"
  "app/services/requests"
  "app/services/datasource"
@@ -33,6 +35,8 @@ func(j Process) Handle(ctx context.Context)error{
   // Older unresolved rows must finish before a new turn is processed.
   earlier,err:=db.SelectOne[int64](ctx,"select count(*) from chichi_messages where scope=? and id<? and status in ('pending','ready','sending','delivery_unknown','human_pending','manual_ready')",r.Scope,r.ID)
   if err!=nil{return err};if earlier>0{return errors.New("earlier conversation turn unresolved")}
+  if err=crm.Ensure(ctx,r.Scope,r.GatewayID);err!=nil{return err}
+  if r.Status=="pending"{if _,err=automation.Execute(ctx,automation.Event{Key:r.EventKey,Scope:r.Scope,Gateway:r.GatewayID,Media:m.MediaKind,Trigger:"incoming"});err!=nil{return err}}
   paused,err:=db.SelectOne[int64](ctx,"select count(*) from chichi_controls where scope=? and paused=?",r.Scope,true)
   if err!=nil{return err};if paused>0&&r.Status!="manual_ready"{_,err=Set(ctx,r.EventKey,r.Status,"human_pending",nil,nil);return err}
   if m.MediaKind=="video"&&r.Status!="manual_ready"{_,err=Set(ctx,r.EventKey,r.Status,"human_pending",nil,nil);return err}
@@ -58,7 +62,7 @@ func(j Process) Handle(ctx context.Context)error{
     requestScope:=requests.Scope{MessageID:r.ID,Scope:r.Scope,Gateway:r.GatewayID,Message:m}
     action,code,isCommand:=requests.Command(m.Text)
     if m.MediaKind==""&&isCommand{answer,err=s.Requests.Apply(ctx,requestScope,action,code);if err!=nil{return err}}else{
-     older,e:=OlderContext(ctx,r);if e!=nil{return e};studio,rev,e:=agent.LoadStudio(ctx);if e!=nil{return e};runtime:=studio.Select(r.GatewayID);if runtime!=nil{studioRevision=rev;if studio.Sticky{prior,e:=db.Select[Row](ctx,"select * from chichi_messages where scope=? and id<? and status=? and studio_revision=? and agent_id is not null and agent_trace is not null and remote_change is null and outgoing_change is null and created_at>=? order by id desc limit 1",r.Scope,r.ID,"sent",rev,r.CreatedAt.Add(-30*time.Minute));if e!=nil{return e};if len(prior)==1{if p,ok:=studio.Find(*prior[0].AgentID);ok{runtime.Current=p}}}};options:=agent.RunOptions{Attachments:attachments,OlderContext:older,Vector:s.Vector,Studio:runtime,ExternalScope:integrations.Scope{EventKey:r.EventKey,Scope:r.Scope},Embedding:agent.DocumentEmbedding{Key:s.Vector.VoyageKey,Model:s.Vector.Model},Trace:func(t agent.TraceStep){if runtime!=nil{trace=append(trace,t);agentID=t.Agent}}}
+     older,e:=OlderContext(ctx,r);if e!=nil{return e};studio,rev,e:=agent.LoadStudio(ctx);if e!=nil{return e};runtime:=studio.Select(r.GatewayID);contact,e:=crm.Get(ctx,r.Scope);if e!=nil{return e};if contact.Profile.Agent!=""{if p,ok:=studio.Find(contact.Profile.Agent);ok{runtime=&agent.StudioRuntime{Config:studio,Current:p}}};if runtime!=nil{studioRevision=rev;if studio.Sticky&&contact.Profile.Agent==""{prior,e:=db.Select[Row](ctx,"select * from chichi_messages where scope=? and id<? and status=? and studio_revision=? and agent_id is not null and agent_trace is not null and remote_change is null and outgoing_change is null and created_at>=? order by id desc limit 1",r.Scope,r.ID,"sent",rev,r.CreatedAt.Add(-30*time.Minute));if e!=nil{return e};if len(prior)==1{if p,ok:=studio.Find(*prior[0].AgentID);ok{runtime.Current=p}}}};options:=agent.RunOptions{Attachments:attachments,OlderContext:older,Vector:s.Vector,Studio:runtime,ExternalScope:integrations.Scope{EventKey:r.EventKey,Scope:r.Scope},Embedding:agent.DocumentEmbedding{Key:s.Vector.VoyageKey,Model:s.Vector.Model},Trace:func(t agent.TraceStep){if runtime!=nil{trace=append(trace,t);agentID=t.Agent}}}
      if s.Requests.Enabled&&m.MediaKind==""{options.Prepare=func(ctx context.Context,args agent.RequestArgs)(string,error){return s.Requests.Prepare(ctx,requestScope,args)}}
      if m.MediaKind==""{eligible,e:=datasource.Eligible(ctx,r.GatewayID,c,m);if e!=nil{return e};if eligible{options.PrivateLookup=func(ctx context.Context,reference string)(string,error){result,e:=datasource.Lookup(ctx,r.GatewayID,c,m,reference);if e!=nil{return "",e};if result.Source!=""{source,rev:=result.Source,result.Revision;if _,e=db.Exec(ctx,"update chichi_messages set private_source=?,private_revision=? where event_key=? and status='pending'",source,rev,r.EventKey);e!=nil{return "",e};r.PrivateSource=&source;r.PrivateRevision=&rev};return result.Text,nil}}}
      options.Quoted,err=Quoted(ctx,r,m.QuoteID);if err!=nil{return err}

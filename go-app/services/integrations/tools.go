@@ -26,11 +26,11 @@ var IDPattern=regexp.MustCompile("^[a-z][a-z0-9_]{0,47}$")
 var fieldPattern=regexp.MustCompile("^[A-Za-z_][A-Za-z0-9_]{0,63}$")
 type Parameter struct{Name string `json:"name"`;Type string `json:"type"`;Description string `json:"description"`}
 type Tool struct{
- ID string `json:"id"`;Description string `json:"description"`;Kind string `json:"kind"`;Endpoint string `json:"endpoint"`;Token string `json:"token,omitempty"`;HasToken bool `json:"has_token,omitempty"`;ClearToken bool `json:"clear_token,omitempty"`;Parameters []Parameter `json:"parameters"`;Output []string `json:"output"`;RemoteTool string `json:"remote_tool"`;SourceID string `json:"source_id"`;Enabled bool `json:"enabled"`
+ Revision string `json:"-"`;ID string `json:"id"`;Description string `json:"description"`;Kind string `json:"kind"`;Endpoint string `json:"endpoint"`;Token string `json:"token,omitempty"`;HasToken bool `json:"has_token,omitempty"`;ClearToken bool `json:"clear_token,omitempty"`;Parameters []Parameter `json:"parameters"`;Output []string `json:"output"`;RemoteTool string `json:"remote_tool"`;SourceID string `json:"source_id"`;Enabled bool `json:"enabled"`
 }
 type Row struct{ID string `json:"id"`;Revision string `json:"revision"`;Ciphertext string `json:"-"`;Enabled bool `json:"enabled"`}
 type Entry struct{Row;Tool Tool `json:"tool"`}
-type Scope struct{EventKey,Scope,AgentID string}
+type Scope struct{EventKey,Scope,AgentID,Revision string}
 func NewID()(string,error){b:=make([]byte,16);if _,e:=rand.Read(b);e!=nil{return "",e};return hex.EncodeToString(b),nil}
 func Digest(s string)string{h:=sha256.Sum256([]byte(s));return hex.EncodeToString(h[:])}
 func(t Tool) Validate()error{
@@ -63,7 +63,7 @@ func Save(ctx context.Context,t Tool,rev string)error{
   r,e:=db.Exec(ctx,"update chichi_custom_tools set revision=?,ciphertext=?,enabled=?,updated_at=? where id=? and revision=?",next,sealed,t.Enabled,now,t.ID,rev);if e!=nil{return e};n,e:=r.RowsAffected();if e!=nil||n!=1{return errors.New("stale tool revision")};return nil
  });if e!=nil{return e};if !acquired{return errors.New("tool registry busy")};return nil
 }
-func Assigned(ctx context.Context,ids []string,allowApproval bool)([]Tool,error){if len(ids)==0{return nil,nil};if len(ids)>12{return nil,errors.New("too many tools")};out:=[]Tool{};for _,id:=range ids{v,e:=get(ctx,id);if e!=nil{return nil,e};if !v.Enabled||!v.Tool.Enabled||(!allowApproval&&v.Tool.Kind!="get"&&v.Tool.Kind!="catalog_query"){continue};if e=v.Tool.Validate();e!=nil{return nil,e};v.Tool.Token="";out=append(out,v.Tool)};return out,nil}
+func Assigned(ctx context.Context,ids []string,allowApproval bool)([]Tool,error){if len(ids)==0{return nil,nil};if len(ids)>12{return nil,errors.New("too many tools")};out:=[]Tool{};for _,id:=range ids{v,e:=get(ctx,id);if e!=nil{return nil,e};if !v.Enabled||!v.Tool.Enabled||(!allowApproval&&v.Tool.Kind!="get"&&v.Tool.Kind!="catalog_query"){continue};if e=v.Tool.Validate();e!=nil{return nil,e};v.Tool.Token="";v.Tool.Revision=v.Revision;out=append(out,v.Tool)};return out,nil}
 func publicIP(ip net.IP)bool{a,ok:=netip.AddrFromSlice(ip);if !ok{return false};a=a.Unmap();if !a.IsGlobalUnicast()||a.IsPrivate()||a.IsLoopback()||a.IsLinkLocalUnicast(){return false};for _,p:=range []string{"100.64.0.0/10","192.0.0.0/24","192.0.2.0/24","198.18.0.0/15","198.51.100.0/24","203.0.113.0/24","240.0.0.0/4","2001:db8::/32","64:ff9b::/96","64:ff9b:1::/48","2002::/16","2001::/32"}{if netip.MustParsePrefix(p).Contains(a){return false}};return true}
 func safeClient()*http.Client{
  tr:=&http.Transport{DialContext:func(ctx context.Context,network,addr string)(net.Conn,error){host,port,e:=net.SplitHostPort(addr);if e!=nil||port!="443"{return nil,errors.New("endpoint port denied")};ips,e:=net.DefaultResolver.LookupIPAddr(ctx,host);if e!=nil||len(ips)==0{return nil,errors.New("endpoint resolution failed")};for _,v:=range ips{if !publicIP(v.IP){return nil,errors.New("nonpublic endpoint denied")}};d:=net.Dialer{Timeout:4*time.Second};return d.DialContext(ctx,network,net.JoinHostPort(ips[0].IP.String(),port))},TLSHandshakeTimeout:4*time.Second,DisableKeepAlives:true}
@@ -86,7 +86,7 @@ func catalogQuery(ctx context.Context,t Tool,args map[string]any)(string,error){
 }
 func Execute(ctx context.Context,id string,raw json.RawMessage,scope Scope,allowApproval bool)(result string,err error){
  started:=time.Now();state:="failed";defer func(){if err==nil{state="ok"};_,_=db.Exec(context.WithoutCancel(ctx),"insert into chichi_tool_usage (tool_id,agent_id,state,duration_ms,created_at) values (?,?,?,?,?)",id,scope.AgentID,state,time.Since(started).Milliseconds(),time.Now().UTC())}()
- entry,e:=get(ctx,id);if e!=nil{return "",e};t:=entry.Tool;if !entry.Enabled||!t.Enabled{return "",errors.New("tool disabled")};if e=t.Validate();e!=nil{return "",e};a,e:=t.Args(raw);if e!=nil{return "",e}
+ entry,e:=get(ctx,id);if e!=nil{return "",e};t:=entry.Tool;if !entry.Enabled||!t.Enabled||scope.Revision!=""&&scope.Revision!=entry.Revision{return "",errors.New("tool disabled or revision changed")};if e=t.Validate();e!=nil{return "",e};a,e:=t.Args(raw);if e!=nil{return "",e}
  if t.Kind=="catalog_query"{return catalogQuery(ctx,t,a)}
  if t.Kind=="get"{b,e:=request(ctx,t,"GET",a,nil);if e!=nil{return "",e};return project(b,t.Output)}
  if !allowApproval||scope.EventKey==""||scope.Scope==""{return "",errors.New("external mutations require a live conversation and human approval")}
