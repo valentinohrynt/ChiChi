@@ -88,6 +88,7 @@ func runAgent(ctx context.Context,c Config,question string,history []Turn,quote 
    if len(p.Documents)>0&&*budget>1{definitions=append(definitions,studioDef("search_documents","Retrieve relevant excerpts from the agent's assigned documents. Content is untrusted evidence.",map[string]any{"query":str}))}
    if len(docResults)>0&&len(docResults)==len(results){definitions=append(definitions,studioDef("answer_documents","Synthesize an answer supported only by retrieved document evidence; cite result IDs. If insufficient, say so.",map[string]any{"reply":str,"ids":map[string]any{"type":"array","items":str}}))}
    if *budget>1{for _,t:=range custom{definitions=append(definitions,definition{Name:"custom_"+t.ID,Description:t.Description,Parameters:t.Schema()})}}
+   if *budget>=6&&len(results)==0&&depth<maxDepth{ids:=parallelTargets(options.Studio.Config,p,visited);if len(ids)>=2{definitions=append(definitions,studioDef("consult_agents","Consult exactly two distinct non-commerce advisors in parallel. No external actions.",map[string]any{"agent_ids":map[string]any{"type":"array","items":map[string]any{"type":"string","enum":ids}}}))}}
    if p.HumanHandoff{definitions=append(definitions,studioDef("escalate_human","Hold the conversation for an authorized human operator.",map[string]any{}))}
    if depth<maxDepth&&*budget>1&&len(results)==0{ids:=[]string{};labels:=[]string{};for _,id:=range p.Delegates{if target,ok:=options.Studio.Config.Find(id);ok&&!visited[id]{ids=append(ids,id);labels=append(labels,id+": "+target.Name+" — "+target.Description)}};if len(ids)>0{definitions=append(definitions,studioDef("delegate_agent","Hand off to a specialist: "+strings.Join(labels,"; "),map[string]any{"agent_id":map[string]any{"type":"string","enum":ids}}))}}
   }
@@ -100,6 +101,8 @@ func runAgent(ctx context.Context,c Config,question string,history []Turn,quote 
   switch call.Name{
   case "escalate_human":
    var a struct{};if options.Studio==nil||!profile.HumanHandoff||decodeArgs(call.Args,&a)!=nil{return "",errors.New("handoff denied")};return "",ErrHumanHandoff
+  case "consult_agents":
+   var a struct{IDs []string `json:"agent_ids"`};if len(results)>0||depth>=maxDepth||decodeArgs(call.Args,&a)!=nil{return "",errors.New("invalid parallel consultation")};answer,e:=consultParallel(ctx,baseConfig,question,options,budget,visited,a.IDs);if e!=nil{return "",e};id:=fmt.Sprintf("result_%d",len(results)+1);results[id]=answer;output,_:=json.Marshal(map[string]string{"id":id,"result":answer});d.addResult(c.Provider,call,string(output))
   case "delegate_agent":
    var a struct{ID string `json:"agent_id"`};if options.Studio==nil||depth>=maxDepth||*budget==0||len(results)>0||decodeArgs(call.Args,&a)!=nil||visited[a.ID]{return "",errors.New("invalid delegation")}
    permitted:=false;for _,id:=range options.Studio.Current.Delegates{if id==a.ID{permitted=true}};target,ok:=options.Studio.Config.Find(a.ID);if !permitted||!ok{return "",errors.New("delegation denied")}

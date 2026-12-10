@@ -22,3 +22,6 @@ Open /admin/agents as root administrator after migrating. The legacy commerce as
 Run go test ./..., go vet ./..., npm run types:check, npm run build, migrate a backup, test legacy behavior, multi-provider/handoff, sandbox WhatsApp/Instagram, document indexing and playground with authorized credentials before enabling live operation.
 
 CI additionally runs chichi:agent-smoke --confirm-disposable-db against a fresh sandbox database (no provider calls), verifying persisted settings, key redaction, document scoping, assigned-document deletion protection, stale revisions and rollback snapshots. Do not run this command against a real installation.
+
+## Optional parallel advice
+Enable on a non-commerce supervisor, assign at least two non-commerce delegates and set global call limit to 6–8. The supervisor may consult exactly two advisors concurrently with two calls each, then return their evidence. Advisors have no custom tools, private lookups, mutations, media, recursive handoffs, or independent delivery. The default serial path is unchanged. This is bounded advisory fan-out, not an unrestricted agent swarm.
