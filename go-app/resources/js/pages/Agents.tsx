@@ -1,13 +1,13 @@
 import { Head, router } from '@inertiajs/react';
 import { useState } from 'react';
 import { Workspace, PageHead, Panel, Empty } from '../components/Workspace';
-type Agent={id:string;name:string;description:string;instructions:string;model:string;provider?:string;key?:string;has_key?:boolean;clear_key?:boolean;commerce:boolean;restrict_tools?:boolean;tools?:string[];retrieval?:string;human_handoff?:boolean;documents:string[];delegates:string[]};
+type Agent={id:string;name:string;description:string;instructions:string;model:string;provider?:string;key?:string;has_key?:boolean;clear_key?:boolean;commerce:boolean;restrict_tools?:boolean;tools?:string[];custom_tools?:string[];retrieval?:string;human_handoff?:boolean;documents:string[];delegates:string[]};
 type Studio={default:string;gateways:Record<string,string>;agents:Agent[];max_calls?:number;max_depth?:number;sticky?:boolean};
 type Doc={id:string;title:string;chunk_count?:number|null};
 type Trace={agent:string;provider:string;model:string;tool:string;duration_ms:number};
 type PlayResult={status:string;answer:string;trace:Trace[]};
 type Turn={customer:string;assistant:string};
-type Props={role:string;studio:Studio;revision:string;documents:Doc[];gateways:string[];result:string;revisions?:{revision:string;created_at:string}[];embedding_ready?:boolean;index_progress?:Record<string,number>};
+type Props={custom_tools?:{id:string;description:string;enabled:boolean}[];role:string;studio:Studio;revision:string;documents:Doc[];gateways:string[];result:string;revisions?:{revision:string;created_at:string}[];embedding_ready?:boolean;index_progress?:Record<string,number>};
 const commerceTools=['welcome_customer','catalog_overview','search_offerings','get_knowledge','get_offering_details','filter_offerings','count_offerings','find_similar_offerings','prepare_business_request','lookup_customer_status'];
 export default function Agents(p:Props){
  const [s,setS]=useState<Studio>(()=>({sticky:p.studio.sticky??false,max_calls:p.studio.max_calls??5,max_depth:p.studio.max_depth??2,default:p.studio.default??'',gateways:p.studio.gateways??{},agents:(p.studio.agents??[]).map(a=>({...a,documents:a.documents??[],delegates:a.delegates??[]}))}));
@@ -43,6 +43,7 @@ export default function Agents(p:Props){
  <label className="cc-field"><input type="checkbox" checked={!!a.restrict_tools} onChange={e=>update({restrict_tools:e.target.checked,tools:a.tools??[]})}/> Restrict commerce tools individually</label>
  {a.commerce&&a.restrict_tools&&commerceTools.map(t=><label key={t}><input type="checkbox" checked={(a.tools??[]).includes(t)} onChange={e=>update({tools:e.target.checked?[...(a.tools??[]),t]:(a.tools??[]).filter(x=>x!==t)})}/>{t}</label>)}
  <label className="cc-field"><input type="checkbox" checked={!!a.human_handoff} onChange={e=>update({human_handoff:e.target.checked})}/> Allow human escalation</label>
+ <h3>Custom integrations</h3>{(p.custom_tools??[]).map(t=><label key={t.id}><input type="checkbox" checked={(a.custom_tools??[]).includes(t.id)} disabled={!(a.custom_tools??[]).includes(t.id)&&((a.custom_tools??[]).length>=12||!t.enabled)} onChange={e=>update({custom_tools:e.target.checked?[...(a.custom_tools??[]),t.id]:(a.custom_tools??[]).filter(x=>x!==t.id)})}/>{t.id} — {t.description}{!t.enabled?" (disabled)":""}</label>)}
  <h3>Document knowledge</h3><label className="cc-field">Retrieval mode<select value={a.retrieval??"lexical"} onChange={e=>update({retrieval:e.target.value})}><option value="lexical">Lexical (local)</option><option value="semantic">Semantic (Voyage)</option><option value="hybrid">Hybrid (Voyage + lexical fallback)</option></select></label>{docs.length===0?<Empty>Upload a document below.</Empty>:docs.map(d=><label key={d.id}><input type="checkbox" checked={a.documents.includes(d.id)} disabled={!a.documents.includes(d.id)&&a.documents.length>=8} onChange={e=>update({documents:e.target.checked?[...a.documents,d.id]:a.documents.filter(x=>x!==d.id)})}/>{d.title}</label>)}
  <h3>Allowed agent handoffs</h3>{s.agents.filter(x=>x.id!==a.id).map(x=><label key={x.id}><input type="checkbox" checked={a.delegates.includes(x.id)} disabled={!a.delegates.includes(x.id)&&a.delegates.length>=8} onChange={e=>update({delegates:e.target.checked?[...a.delegates,x.id]:a.delegates.filter(v=>v!==x.id)})}/>{x.name} — {x.description}</label>)}
  <button className="cc-btn" onClick={remove}>Remove agent</button></>}

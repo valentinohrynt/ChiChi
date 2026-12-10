@@ -8,6 +8,7 @@ import(
  "strings"
  "app/services"
  "app/services/agent"
+ "app/services/integrations"
  "app/services/operators"
  "go.laravel.com/inertia"
  "go.laravel.com/web"
@@ -19,7 +20,8 @@ func renderAgentStudio(r *web.Request,play any)*web.Response{
  docs,e:=agent.ListDocuments(r);if e!=nil{return web.Abort(503)}
  gatewayIDs:=[]string{};for id:=range services.From(r).Gateways{gatewayIDs=append(gatewayIDs,id)}
  revisions,e:=agent.StudioRevisions(r);if e!=nil{return web.Abort(503)};v:=services.From(r).Vector;embedding:=agent.DocumentEmbedding{Key:v.VoyageKey,Model:v.Model};progress,e:=agent.DocumentProgress(r,embedding);if e!=nil{return web.Abort(503)}
- return inertia.Render("Agents",inertia.Props{"role":"admin","playground":play,"revisions":revisions,"embedding_ready":embedding.Ready(),"index_progress":progress,"studio":s.Public(),"revision":revision,"documents":docs,"gateways":gatewayIDs,"result":r.URL.Query().Get("result")})
+ tools,e:=integrations.Entries(r);if e!=nil{return web.Abort(503)};choices:=[]map[string]any{};for _,t:=range tools{choices=append(choices,map[string]any{"id":t.ID,"enabled":t.Enabled,"description":t.Tool.Description})}
+ return inertia.Render("Agents",inertia.Props{"custom_tools":choices,"role":"admin","playground":play,"revisions":revisions,"embedding_ready":embedding.Ready(),"index_progress":progress,"studio":s.Public(),"revision":revision,"documents":docs,"gateways":gatewayIDs,"result":r.URL.Query().Get("result")})
 }
 func SaveAgentStudio(r *web.Request)*web.Response{
  if operators.Role(r)!="admin"{return web.Abort(403)}

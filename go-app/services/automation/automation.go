@@ -15,12 +15,12 @@ type Step struct{Action string `json:"action"`;Value string `json:"value"`}
 type Rule struct{ID string `json:"id"`;Name string `json:"name"`;Enabled bool `json:"enabled"`;Trigger string `json:"trigger"`;Gateway string `json:"gateway"`;Media string `json:"media"`;Stage string `json:"stage"`;Label string `json:"label"`;Steps []Step `json:"steps"`}
 type Row struct{ID string `json:"id"`;Revision string `json:"revision"`;Ciphertext string `json:"-"`;Enabled bool `json:"enabled"`}
 type Entry struct{Row;Rule Rule `json:"rule"`}
-type Event struct{Key,Scope,Gateway,Media,Trigger string}
+type Event struct{Key,Scope,Gateway,Media,Trigger,RuleID string}
 type Run struct{RuleID string `json:"rule_id"`;State string `json:"state"`;CreatedAt time.Time `json:"created_at"`}
 func(r Rule)Validate()error{
  if !integrations.IDPattern.MatchString(r.ID)||strings.TrimSpace(r.Name)==""||len(r.Name)>100||len(r.Gateway)>64||len(r.Steps)==0||len(r.Steps)>6{return errors.New("invalid automation")}
  if r.Trigger!="incoming"&&r.Trigger!="delivered"&&r.Trigger!="daily"{return errors.New("invalid trigger")}
- if r.Media!=""&&r.Media!="text"&&r.Media!="image"&&r.Media!="audio"&&r.Media!="document"&&r.Media!="video"{return errors.New("invalid media condition")}
+ if r.Trigger!="incoming"&&r.Media!=""{return errors.New("media condition only supported on incoming events")};if r.Media!=""&&r.Media!="text"&&r.Media!="image"&&r.Media!="audio"&&r.Media!="document"&&r.Media!="video"{return errors.New("invalid media condition")}
  if r.Stage!=""&&!crm.ValidStage(r.Stage)||r.Label!=""&&!crm.ValidLabel(r.Label){return errors.New("invalid conditions")}
  for _,s:=range r.Steps{switch s.Action{case "add_label","remove_label":if !crm.ValidLabel(s.Value){return errors.New("invalid label")};case "set_stage":if !crm.ValidStage(s.Value){return errors.New("invalid stage")};case "assign_operator","assign_agent":if len(s.Value)>64{return errors.New("invalid assignment")};case "hold":if s.Value!=""||r.Trigger!="incoming"{return errors.New("hold only supported for incoming messages")};default:return errors.New("invalid action")}}
  return nil
@@ -48,7 +48,7 @@ func apply(r Rule,c crm.Contact)(crm.Profile,string,string,bool){
 // commit atomically. No outbound messages or external tools are run here.
 func Execute(ctx context.Context,ev Event)(bool,error){
  rules,e:=Entries(ctx);if e!=nil{return false,e};hold:=false
- for _,entry:=range rules{r:=entry.Rule;if !entry.Enabled||r.Trigger!=ev.Trigger{continue};id:=integrations.Digest(ev.Key+"|"+r.ID)
+ for _,entry:=range rules{r:=entry.Rule;if !entry.Enabled||r.Trigger!=ev.Trigger||ev.RuleID!=""&&ev.RuleID!=r.ID{continue};id:=integrations.Digest(ev.Key+"|"+r.ID)
   e=db.Transaction(ctx,func(ctx context.Context)error{
    n,e:=db.SelectOne[int64](ctx,"select count(*) from chichi_automation_runs where id=?",id);if e!=nil||n>0{return e}
    c,e:=crm.Get(ctx,ev.Scope);if e!=nil{return e};if c.Scope==""{return nil}
@@ -62,13 +62,14 @@ type candidate struct{Scope,GatewayID,EventKey string;ID int64}
 func Schedule(ctx context.Context)error{
  rules,e:=Entries(ctx);if e!=nil{return e};now:=time.Now().UTC()
  // Replay only local idempotent delivered/daily automation. No gateway send.
- for _,entry:=range rules{r:=entry.Rule;if !entry.Enabled||r.Trigger=="incoming"{continue}
+ remaining:=32
+ for _,entry:=range rules{if remaining<=0{break};r:=entry.Rule;if !entry.Enabled||r.Trigger=="incoming"{continue}
  var rows []candidate
- if r.Trigger=="delivered"{rows,e=db.Select[candidate](ctx,"select m.scope,m.gateway_id,m.event_key,m.id from chichi_messages m where m.status='sent' and m.created_at>=? and not exists (select 1 from chichi_automation_runs a where a.rule_id=? and a.event_key=m.event_key) order by m.id limit 20",now.Add(-24*time.Hour),r.ID)}else{
+ if r.Trigger=="delivered"{rows,e=db.Select[candidate](ctx,"select m.scope,m.gateway_id,m.event_key,m.id from chichi_messages m where m.status='sent' and m.created_at>=? and not exists (select 1 from chichi_automation_runs a where a.rule_id=? and a.event_key=m.event_key) order by m.id limit 5",now.Add(-24*time.Hour),r.ID)}else{
   // A daily rule processes up to 20 previously unprocessed contacts per tick.
-  rows,e=db.Select[candidate](ctx,"select c.scope,c.gateway_id from chichi_contacts c where not exists (select 1 from chichi_automation_runs a where a.rule_id=? and a.scope=c.scope and a.created_at>=?) order by c.scope limit 20",r.ID,time.Date(now.Year(),now.Month(),now.Day(),0,0,0,0,time.UTC))
+  rows,e=db.Select[candidate](ctx,"select c.scope,c.gateway_id from chichi_contacts c where not exists (select 1 from chichi_automation_runs a where a.rule_id=? and a.scope=c.scope and a.created_at>=?) order by c.scope limit 5",r.ID,time.Date(now.Year(),now.Month(),now.Day(),0,0,0,0,time.UTC))
  };if e!=nil{return e}
- for _,v:=range rows{key:=v.EventKey;if r.Trigger=="daily"{key=integrations.Digest("daily|"+now.Format("2006-01-02")+"|"+v.Scope)}
-  _,e=cache.Lock("chichi:conversation:"+v.Scope,30*time.Second).Run(ctx,func(ctx context.Context)error{_,e:=Execute(ctx,Event{Key:key,Scope:v.Scope,Gateway:v.GatewayID,Trigger:r.Trigger});return e});if e!=nil{return e}}
+ for _,v:=range rows{if remaining<=0{break};remaining--;key:=v.EventKey;if r.Trigger=="daily"{key=integrations.Digest("daily|"+now.Format("2006-01-02")+"|"+v.Scope)}
+  _,e=cache.Lock("chichi:conversation:"+v.Scope,30*time.Second).Run(ctx,func(ctx context.Context)error{_,e:=Execute(ctx,Event{Key:key,Scope:v.Scope,Gateway:v.GatewayID,Trigger:r.Trigger,RuleID:r.ID});return e});if e!=nil{return e}}
  };return nil
 }

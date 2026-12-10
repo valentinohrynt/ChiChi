@@ -1,0 +1,88 @@
+package admin
+import(
+ "context"
+ "encoding/json"
+ "strconv"
+ "strings"
+ "time"
+ "app/services"
+ "app/services/agent"
+ "app/services/analytics"
+ "app/services/automation"
+ "app/services/crm"
+ "app/services/integrations"
+ "app/services/operators"
+ "go.laravel.com/cache"
+ "go.laravel.com/db"
+ "go.laravel.com/inertia"
+ "go.laravel.com/web"
+)
+func ToolIndex(r *web.Request)*web.Response{
+ if operators.Role(r)!="admin"{return web.Abort(403)}
+ entries,e:=integrations.Entries(r);if e!=nil{return web.Abort(503)};actions,e:=integrations.Actions(r);if e!=nil{return web.Abort(503)}
+ return inertia.Render("Platform",inertia.Props{"role":"admin","section":"tools","tools":entries,"actions":actions,"result":r.URL.Query().Get("result")})
+}
+func ToolSave(r *web.Request)*web.Response{
+ if operators.Role(r)!="admin"{return web.Abort(403)}
+ var f struct{Snapshot,Revision string};if r.BindInto(&f)!=nil||len(f.Snapshot)>16000{return web.Abort(422)}
+ var t integrations.Tool;d:=json.NewDecoder(strings.NewReader(f.Snapshot));d.DisallowUnknownFields();if d.Decode(&t)!=nil||!json.Valid([]byte(f.Snapshot)){return web.Abort(422)}
+ if t.Kind=="catalog_query"{n,e:=db.SelectOne[int64](r,"select count(*) from chichi_data_sources where id=?",t.SourceID);if e!=nil||n!=1{return web.Text("Unknown catalog source.").WithStatus(422)}}
+ if e:=integrations.Save(r,t,f.Revision);e!=nil{return web.Text(e.Error()).WithStatus(422)};return web.Redirect("/admin/tools?result=saved")
+}
+func ToolReview(r *web.Request)*web.Response{
+ if operators.Role(r)!="admin"{return web.Abort(403)}
+ var f struct{ID,Decision,Confirmation string};if r.BindInto(&f)!=nil||len(f.ID)!=64{return web.Abort(422)}
+ if f.Decision=="approve"&&f.Confirmation!="APPROVE"||f.Decision=="reconcile"&&f.Confirmation!="REVIEWED"{return web.Abort(422)}
+ // Recheck the originating conversation and live agent's current tool grant.
+ actions,e:=integrations.Actions(r);if e!=nil{return web.Abort(503)}
+ var a integrations.Action;for _,x:=range actions{if x.ID==f.ID{a=x;break}};if a.ID==""{return web.Abort(404)}
+ acquired,e:=cache.Lock("chichi:conversation:"+a.Scope,40*time.Second).Run(r,func(ctx context.Context)error{
+  return integrations.Review(ctx,f.ID,f.Decision,func(ctx context.Context,a integrations.Action)bool{
+   if !services.From(ctx).LiveEnabled{return false}
+   n,e:=db.SelectOne[int64](ctx,"select count(*) from chichi_messages where event_key=? and scope=? and status='sent' and remote_change is null and outgoing_change is null",a.EventKey,a.Scope);if e!=nil||n!=1{return false}
+   s,_,e:=agent.LoadStudio(ctx);if e!=nil{return false};p,ok:=s.Find(a.AgentID);if !ok{return false};for _,id:=range p.CustomTools{if id==a.ToolID{return true}};return false
+  })
+ });if e!=nil||!acquired{return web.Text("Action rejected or busy. Verify state, current authorization and live configuration.").WithStatus(409)}
+ return web.Redirect("/admin/tools?result=reviewed")
+}
+func CRMIndex(r *web.Request)*web.Response{
+ role:=operators.Role(r);if role!="admin"&&role!="support"&&role!="viewer"{return web.Abort(403)}
+ offset,_:=strconv.Atoi(r.URL.Query().Get("offset"));if offset<0{offset=0}
+ contacts,summaries,e:=crm.Contacts(r,offset);if e!=nil{return web.Abort(503)}
+ s,_,e:=agent.LoadStudio(r);if e!=nil{return web.Abort(503)};agents:=[]map[string]string{};for _,p:=range s.Agents{agents=append(agents,map[string]string{"id":p.ID,"name":p.Name})}
+ type owner struct{Username string `json:"username"`};owners,e:=db.Select[owner](r,"select username from chichi_operators where enabled=? and role=? order by username",true,"support");if e!=nil{return web.Abort(503)}
+ return inertia.Render("Platform",inertia.Props{"role":role,"section":"crm","contacts":contacts,"summaries":summaries,"agents":agents,"owners":owners,"offset":offset,"result":r.URL.Query().Get("result")})
+}
+func CRMSave(r *web.Request)*web.Response{
+ role:=operators.Role(r);if role!="admin"&&role!="support"{return web.Abort(403)}
+ var f struct{Scope,Revision,Stage,Assignee string;Profile crm.Profile};if r.BindInto(&f)!=nil{return web.Abort(422)}
+ if f.Profile.Agent!=""{s,_,e:=agent.LoadStudio(r);if e!=nil{return web.Abort(503)};if _,ok:=s.Find(f.Profile.Agent);!ok{return web.Abort(422)}}
+ if e:=crm.Save(r,f.Scope,f.Revision,f.Profile,f.Stage,f.Assignee);e!=nil{return web.Text(e.Error()).WithStatus(422)};return web.Redirect("/admin/crm?result=saved")
+}
+func CRMLink(r *web.Request)*web.Response{
+ if operators.Role(r)!="admin"{return web.Abort(403)}
+ var f struct{Scope,Other,Action,Confirmation string};if r.BindInto(&f)!=nil{return web.Abort(422)}
+ var e error;if f.Action=="link"{e=crm.Link(r,f.Scope,f.Other,f.Confirmation=="VERIFIED")}else if f.Action=="unlink"{e=crm.Unlink(r,f.Scope)}else{return web.Abort(422)}
+ if e!=nil{return web.Text(e.Error()).WithStatus(422)};return web.Redirect("/admin/crm?result=updated")
+}
+func AutomationIndex(r *web.Request)*web.Response{
+ if operators.Role(r)!="admin"{return web.Abort(403)}
+ entries,e:=automation.Entries(r);if e!=nil{return web.Abort(503)};runs,e:=automation.Recent(r);if e!=nil{return web.Abort(503)}
+ gateways:=[]string{};for id:=range services.From(r).Gateways{gateways=append(gateways,id)}
+ s,_,e:=agent.LoadStudio(r);if e!=nil{return web.Abort(503)};agents:=[]map[string]string{};for _,p:=range s.Agents{agents=append(agents,map[string]string{"id":p.ID,"name":p.Name})}
+ return inertia.Render("Platform",inertia.Props{"role":"admin","section":"automation","rules":entries,"runs":runs,"gateways":gateways,"agents":agents,"result":r.URL.Query().Get("result")})
+}
+func AutomationSave(r *web.Request)*web.Response{
+ if operators.Role(r)!="admin"{return web.Abort(403)}
+ var f struct{Snapshot,Revision string};if r.BindInto(&f)!=nil||len(f.Snapshot)>12000{return web.Abort(422)}
+ var rule automation.Rule;d:=json.NewDecoder(strings.NewReader(f.Snapshot));d.DisallowUnknownFields();if d.Decode(&rule)!=nil||!json.Valid([]byte(f.Snapshot)){return web.Abort(422)}
+ s,_,e:=agent.LoadStudio(r);if e!=nil{return web.Abort(503)}
+ if rule.Gateway!=""{if _,ok:=services.From(r).Gateways[rule.Gateway];!ok{return web.Abort(422)}}
+ for _,v:=range rule.Steps{if v.Action=="assign_agent"&&v.Value!=""{if _,ok:=s.Find(v.Value);!ok{return web.Abort(422)}};if v.Action=="assign_operator"&&v.Value!=""{n,e:=db.SelectOne[int64](r,"select count(*) from chichi_operators where username=? and role=? and enabled=?",v.Value,"support",true);if e!=nil||n!=1{return web.Abort(422)}}}
+ if e=automation.Save(r,rule,f.Revision);e!=nil{return web.Text(e.Error()).WithStatus(422)};return web.Redirect("/admin/automation?result=saved")
+}
+func AnalyticsIndex(r *web.Request)*web.Response{
+ role:=operators.Role(r);if role!="admin"&&role!="viewer"&&role!="support"{return web.Abort(403)}
+ days,_:=strconv.Atoi(r.URL.Query().Get("days"));report,e:=analytics.Build(r,days);if e!=nil{return web.Abort(503)}
+ return inertia.Render("Platform",inertia.Props{"role":role,"section":"analytics","report":report})
+}
