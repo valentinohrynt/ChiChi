@@ -2,6 +2,7 @@ package main
 
 import(
  "bytes"
+ "context"
  "embed"
  "errors"
  "fmt"
@@ -64,7 +65,8 @@ func supervise()error{
  }
  sig:=make(chan os.Signal,1);signal.Notify(sig,os.Interrupt,syscall.SIGTERM);defer signal.Stop(sig)
  remaining:=len(children);var cause error
- select{case <-sig:case r:=<-done:remaining--;cause=fmt.Errorf("%s exited: %v",r.name,r.err)}
+ stopCtx,cancelStop:=context.WithCancel(context.Background());defer cancelStop();abs,_:=filepath.Abs(baseDir());stop:=supervisorStopChannel(stopCtx,abs)
+ select{case <-stop:case <-sig:case r:=<-done:remaining--;cause=fmt.Errorf("%s exited: %v",r.name,r.err)}
  for _,c:=range children{if c.Process!=nil{if e:=c.Process.Signal(os.Interrupt);e!=nil{_ = c.Process.Kill()}}}
  timeout:=time.NewTimer(25*time.Second);defer timeout.Stop()
  for remaining>0{select{case <-done:remaining--;case <-timeout.C:for _,c:=range children{_ = c.Process.Kill()};return errors.New("process shutdown timed out")}}

@@ -1,0 +1,21 @@
+{
+  "demo": {
+    "type": "generic",
+    "enabled": false,
+    "url": "https://example.com",
+    "account": "demo-account",
+    "secret": "REPLACE_WITH_UNIQUE_RANDOM_SECRET",
+    "auth": "bearer",
+    "token": "REPLACE",
+    "allowed": [
+      "demo-sender"
+    ],
+    "allow_all": false,
+    "send_path": "/send",
+    "id_path": "id",
+    "fields": {
+      "chat": "chat_id",
+      "text": "message"
+    }
+  }
+}

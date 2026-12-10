@@ -1,0 +1,2 @@
+# Contributing to ChiChi
+Use go-app for new platform work; PHP remains migration reference. Read go-app/AGENTS.md. Run go test ./..., go vet ./..., npm run types:check and npm run build. Submit focused changes with synthetic fixtures, migration/rollback notes and opt-in behavior. Never commit real messages or credentials. Verify third-party licensing and preserve notices. Root license must be selected by maintainer before accepting external contributions under a defined license.

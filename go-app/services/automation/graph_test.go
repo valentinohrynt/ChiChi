@@ -1,0 +1,3 @@
+package automation
+import("testing";"app/services/crm")
+func TestGraph(t *testing.T){r:=Rule{ID:"qa",Name:"QA",Trigger:"incoming",Start:"check",Nodes:[]Node{{ID:"check",Kind:"condition",Action:"label",Value:"VIP",Yes:"hold",No:"lead"},{ID:"hold",Kind:"action",Action:"hold"},{ID:"lead",Kind:"action",Action:"set_stage",Value:"lead"}}};if e:=r.Validate();e!=nil{t.Fatal(e)};_,stage,_,hold,path:=r.Evaluate(crm.Contact{Stage:"new"},Event{});if stage!="lead"||hold||len(path)!=2{t.Fatal(stage,hold,path)};_,_,_,hold,_=r.Evaluate(crm.Contact{Stage:"new",Profile:crm.Profile{Labels:[]string{"VIP"}}},Event{});if !hold{t.Fatal("yes branch")};r.Nodes[1].Next="check";if r.Validate()==nil{t.Fatal("cycle accepted")}}

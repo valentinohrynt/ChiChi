@@ -1,6 +1,8 @@
 package inbox
 import(
  "context"
+ "app/services/crm"
+ "app/services/operators"
  "errors"
  "strings"
  "time"
@@ -16,7 +18,7 @@ func control(ctx context.Context,id int64,action,text string,cutoff *time.Time)e
  row,err:=db.SelectOne[Row](ctx,"select * from chichi_messages where id=?",id);if err!=nil{return err}
  dispatch:=false
  acquired,err:=cache.Lock("chichi:conversation:"+row.Scope,200*time.Second).Run(ctx,func(ctx context.Context)error{
-  r,err:=Load(ctx,row.EventKey);if err!=nil{return err};if r.Status=="erased"{return errors.New("erased conversation")}
+  r,err:=Load(ctx,row.EventKey);if err!=nil{return err};if !operators.CanScope(ctx,r.Scope){return errors.New("contact access denied")};if r.Status=="erased"{return errors.New("erased conversation")}
   now:=time.Now().UTC()
   switch action{
   case "pause","resume":
@@ -29,7 +31,7 @@ func control(ctx context.Context,id int64,action,text string,cutoff *time.Time)e
    n,e:=db.SelectOne[int64](ctx,"select count(*) from chichi_controls where scope=? and paused=?",r.Scope,true);if e!=nil{return e};if n!=1{return errors.New("pause the conversation first")}
    sealed,e:=crypt.EncryptString(ctx,text);if e!=nil{return e}
    if r.PrivateSource!=nil{return errors.New("dismiss revoked private response; do not reuse its row for manual delivery")}
-   changed,e:=Set(ctx,r.EventKey,"human_pending","manual_ready",&sealed,nil);dispatch=changed;return e
+   return db.Transaction(ctx,func(ctx context.Context)error{changed,e:=Set(ctx,r.EventKey,"human_pending","manual_ready",&sealed,nil);if e!=nil||!changed{return e};if _,e=db.Exec(ctx,"update chichi_messages set agent_id=null,studio_revision=null where event_key=?",r.EventKey);e!=nil{return e};dispatch=true;return nil})
   case "dismiss":
    if r.Status!="human_pending"{return errors.New("only held messages may be dismissed")}
    _,err:=Set(ctx,r.EventKey,"human_pending","dismissed",nil,nil);return err
@@ -42,11 +44,12 @@ func control(ctx context.Context,id int64,action,text string,cutoff *time.Time)e
    n,e:=db.SelectOne[int64](ctx,"select count(*) from chichi_messages where scope=? and status in ('pending','ready','manual_ready','sending','delivery_unknown','human_pending')",r.Scope);if e!=nil{return e};if n>0{return errors.New("unresolved conversation")}
    n,e=db.SelectOne[int64](ctx,"select count(*) from chichi_requests where scope=? and status in ('draft','processing','unknown','received')",r.Scope);if e!=nil{return e};if n>0{return errors.New("unresolved business requests")}
    n,e=db.SelectOne[int64](ctx,"select count(*) from chichi_operator_media where scope=? and status in ('sending','delivery_unknown')",r.Scope);if e!=nil||n>0{return errors.New("unresolved media delivery")}
+   unresolved,e:=crm.HasUnresolvedAction(ctx,r.Scope);if e!=nil{return e};if unresolved{return errors.New("unresolved external tool action")}
    sealed,e:=crypt.EncryptString(ctx,"{}");if e!=nil{return e}
    return db.Transaction(ctx,func(ctx context.Context)error{
-    _,e:=db.Exec(ctx,"update chichi_messages set payload=?,transcript=null,answer=null,outgoing_id=null,chat_key=null,remote_change=null,outgoing_change=null,receipt=null,status='erased',updated_at=? where scope=?",sealed,now,r.Scope);if e!=nil{return e}
+    _,e:=db.Exec(ctx,"update chichi_messages set payload=?,transcript=null,answer=null,agent_trace=null,studio_revision=null,agent_id=null,outgoing_id=null,chat_key=null,remote_change=null,outgoing_change=null,receipt=null,status='erased',updated_at=? where scope=?",sealed,now,r.Scope);if e!=nil{return e}
     _,e=db.Exec(ctx,"delete from chichi_operator_media where scope=?",r.Scope);if e!=nil{return e}
-    _,e=db.Exec(ctx,"delete from chichi_controls where scope=?",r.Scope);return e
+    if e=crm.Erase(ctx,r.Scope);e!=nil{return e};_,e=db.Exec(ctx,"delete from chichi_controls where scope=?",r.Scope);return e
    })
   default:return errors.New("unknown control")
   }
