@@ -1,16 +1,16 @@
 # Platform completion checklist
 
-Code status, not a promise of production readiness. See the latest pull request CI for test results.
+Source implementation status only. GitHub Actions are temporarily paused at the owner's request. New changes have not been compiled or tested locally; do not treat this as production acceptance.
 
-| Area | Implemented | Remaining |
+| Area | Implemented in source | Remaining / limits |
 |---|---|---|
-| Agent Studio | Configurable multi-agent profiles, provider credentials, delegation, sticky routing, playground, history, tool grants, traces | Authorized live model/gateway evaluation, more advanced parallel orchestration if needed |
-| RAG | TXT/MD/DOCX/text PDF, lexical/semantic/hybrid, document scoping, source IDs | OCR, larger document ingestion and live Voyage validation |
-| Tools | REST GET, approval-gated POST/MCP, approved catalog read, typed schemas, redacted secrets, execution ledger | Full OAuth flows, native stdio, unsupported nested MCP schemas, live integrations |
-| CRM | Scoped profiles, notes, labels, assignment, pipeline, manual verified links | Per-contact ACL/teams and cross-channel memory not included |
-| Automation | Sequential or draggable DAG, yes/no conditions, trigger filters, local actions, durable dedupe, daily/delivery scheduler | External action nodes, arbitrary graph plugins, outbound campaigns and richer schedules |
-| Analytics | Provider usage, token-rate estimates, delivery/agent/channel metrics, customer-submitted CSAT, stage transition history and distinct conversion-to-customer by gateway | Verified revenue, causal marketing attribution, billing reconciliation |
-| Workspaces | CLI provisioning, independent credentials/database/storage, admin directory links, Compose | Shared-DB multi-tenancy, central provisioning UI/SSO (intentionally separate process model) |
-| Ecosystem | SDK examples, docs, security and contribution guide | Owner-selected root license, community release, verified compatibility/redistribution rights |
+| Agent Studio | Multi-agent profiles, provider credentials, delegation, bounded parallel specialist advice, playground, history, grants, traces | Live provider validation; parallel advice is bounded and does not execute side effects |
+| RAG | TXT/MD/DOCX/PDF, optional local OCR, 512 KB extracted text, batched indexing, lexical/semantic/hybrid, scope, sources | Poppler/Tesseract installation, live embedding validation, mixed text/scanned PDFs may need preprocessing |
+| Tools | REST/MCP, nested bounded schemas, OAuth PKCE/client credentials/refresh, host-approved stdio, approval ledger | Real provider compatibility, no unrestricted JSON Schema or arbitrary shell execution |
+| CRM | Profiles, assignment, teams, optional contact ACL, pipeline, verified links, consented shared memory | Live isolation and consent-revocation validation |
+| Automation | DAG, conditions, triggers, schedules, UTC cron, external action drafts, dedupe, campaigns with recipient consent and approval | Gateway delivery and failure-path validation; campaign limits intentional |
+| Analytics | Usage, CSAT, pipeline, invoice CSV reconciliation, confirmed request-linked verified payment/refund attribution | Real invoice/payment data, no automatic proof of payment or causal marketing attribution |
+| Workspaces | Separate database/credentials/storage/processes, provisioning CLI and loopback GUI, optional trusted identity proxy | External identity provider/proxy setup; shared-database tenancy not implemented |
+| Ecosystem | SDK, local plugin catalog, manifest preview/import as disabled tool, examples, security/contribution guides | Public hosted marketplace, root project license decision, community release and redistribution review |
 
-Live production acceptance requires authorized GOWA/GramRift accounts, actual provider/model and Voyage credentials, approved external tools, production database and staging backup. Do not enable live traffic based on CI alone. Feedback links are bearer secrets; share only with the intended recipient and redact token paths in reverse-proxy access logs.
+See [LOCAL_TESTING.md](LOCAL_TESTING.md). Do not enable live delivery before controlled sandbox acceptance. Keep production credentials, database and accounts separate. Never blindly retry uncertain external mutations.
