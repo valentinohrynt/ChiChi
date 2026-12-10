@@ -1,5 +1,5 @@
 package agent
-import("context";"encoding/base64";"strings";"testing")
+import("context";"encoding/base64";"encoding/json";"io";"net/http";"strings";"testing")
 func TestStudioRouting(t *testing.T){
  s:=StudioConfig{Default:"general",Gateways:map[string]string{"ig":"support"},Agents:[]Profile{{ID:"general",Name:"General",Delegates:[]string{"support"}},{ID:"support",Name:"Support"}}}
  if e:=s.Validate();e!=nil{t.Fatal(e)}
@@ -70,4 +70,28 @@ func TestHumanHandoff(t *testing.T){
  cfg:=Config{Provider:"openrouter",Key:"test",Model:"vendor/default"};s:=StudioConfig{Default:"a",Agents:[]Profile{{ID:"a",Name:"A",HumanHandoff:true}}}
  opts:=RunOptions{Studio:s.Select("wa"),nextCall:func(context.Context,Config,*dialogue,[]definition)(Call,error){return Call{ID:"1",Name:"escalate_human",Args:[]byte("{}")},nil}}
  if _,e:=Run(context.Background(),cfg,"human please",nil,"",opts);e!=ErrHumanHandoff{t.Fatal(e)}
+}
+
+type embedTransport func(*http.Request)(*http.Response,error)
+func(f embedTransport)RoundTrip(r *http.Request)(*http.Response,error){return f(r)}
+func TestDocumentEmbeddingContract(t *testing.T){
+ c:=DocumentEmbedding{Key:"synthetic",Model:"voyage-test",transport:embedTransport(func(r *http.Request)(*http.Response,error){
+  if r.URL.Host!="api.voyageai.com"||r.Header.Get("Authorization")!="Bearer synthetic"{t.Fatal("unexpected embedding route")}
+  var p struct{InputType string `json:"input_type"`;Inputs []json.RawMessage}
+  if json.NewDecoder(r.Body).Decode(&p)!=nil||p.InputType!="query"||len(p.Inputs)!=1{t.Fatal("invalid embedding request")}
+  v:=make([]float32,embeddingSize);v[0]=2
+  b,_:=json.Marshal(map[string]any{"data":[]any{map[string]any{"index":0,"embedding":v}}})
+  return &http.Response{StatusCode:200,Body:io.NopCloser(strings.NewReader(string(b))),Header:make(http.Header)},nil
+ })}
+ v,e:=c.embed(context.Background(),[]string{"question"},true);if e!=nil||len(v)!=1||v[0][0]!=1{t.Fatal(e)}
+}
+func TestStudioBudgetAndTrace(t *testing.T){
+ cfg:=Config{Provider:"openrouter",Key:"test",Model:"vendor/default"};s:=StudioConfig{Default:"a",MaxCalls:2,MaxDepth:1,Agents:[]Profile{{ID:"a",Name:"A",Delegates:[]string{"b"}},{ID:"b",Name:"B",Delegates:[]string{"c"}},{ID:"c",Name:"C"}}}
+ traces:=[]TraceStep{};steps:=0
+ opts:=RunOptions{Studio:s.Select("wa"),Trace:func(step TraceStep){traces=append(traces,step)},nextCall:func(ctx context.Context,c Config,d *dialogue,defs []definition)(Call,error){
+  steps++;if steps==1{return Call{ID:"1",Name:"delegate_agent",Args:[]byte(`{"agent_id":"b"}`)},nil}
+  for _,def:=range defs{if def.Name=="delegate_agent"{t.Fatal("handoff beyond depth/budget")}}
+  return Call{ID:"2",Name:"respond",Args:[]byte(`{"reply":"done"}`)},nil
+ }}
+ a,e:=Run(context.Background(),cfg,"test",nil,"",opts);if e!=nil||a!="done"||len(traces)!=2||traces[0].Agent!="a"||traces[1].Agent!="b"{t.Fatal(a,e,traces)}
 }

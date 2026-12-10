@@ -51,6 +51,7 @@ jobs:
           done
           curl -fsS -u "$CHICHI_ADMIN_USERNAME:$CHICHI_ADMIN_PASSWORD" http://127.0.0.1:8081/admin/databases | grep -q ChiChi
           curl -fsS -u "$CHICHI_ADMIN_USERNAME:$CHICHI_ADMIN_PASSWORD" http://127.0.0.1:8081/admin/agents | grep -q ChiChi
+          ./chichi chichi:agent-smoke --confirm-disposable-db
           ./chichi schedule:list
           ./chichi chichi:import --file ../examples/business.json
       - name: Offline SQLite relocation smoke test

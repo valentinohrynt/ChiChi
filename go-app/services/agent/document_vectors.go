@@ -19,7 +19,7 @@ import(
  "go.laravel.com/db"
 )
 const embeddingSize=1024
-type DocumentEmbedding struct{Key,Model string}
+type DocumentEmbedding struct{Key,Model string; transport http.RoundTripper}
 func(c DocumentEmbedding) Ready()bool{return c.Key!=""&&c.Model!=""}
 func(c DocumentEmbedding) version()string{h:=sha256.Sum256([]byte(c.Model+"|1024|chunk900-800|v1"));return hex.EncodeToString(h[:])}
 func(c DocumentEmbedding) embed(ctx context.Context,texts []string,query bool)([][]float32,error){
@@ -29,7 +29,7 @@ func(c DocumentEmbedding) embed(ctx context.Context,texts []string,query bool)([
  raw,e:=json.Marshal(map[string]any{"model":c.Model,"input_type":mode,"truncation":false,"inputs":inputs});if e!=nil{return nil,e}
  req,e:=http.NewRequestWithContext(ctx,"POST","https://api.voyageai.com/v1/multimodalembeddings",bytes.NewReader(raw));if e!=nil{return nil,e}
  req.Header.Set("Authorization","Bearer "+c.Key);req.Header.Set("Content-Type","application/json")
- client:=&http.Client{Timeout:20*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return errors.New("redirect denied")}}
+ client:=&http.Client{Transport:c.transport,Timeout:20*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return errors.New("redirect denied")}}
  res,e:=client.Do(req);if e!=nil{return nil,errors.New("embedding request failed")};defer res.Body.Close()
  body,e:=io.ReadAll(io.LimitReader(res.Body,2*1024*1024+1));if e!=nil||len(body)>2*1024*1024||res.StatusCode!=200{return nil,errors.New("embedding response failed")}
  var out struct{Data []struct{Index int;Embedding []float32}}
