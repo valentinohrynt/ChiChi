@@ -20,7 +20,7 @@ import(
  "go.laravel.com/db"
  "go.laravel.com/cache"
 )
-const maxDocumentBytes=128000
+const maxDocumentBytes=512000
 const maxUploadBytes=8*1024*1024
 type DocumentInfo struct{ID string `json:"id"`;Title string `json:"title"`;ChunkCount *int `json:"chunk_count"`}
 type documentRow struct{ID,Title,Ciphertext string}
@@ -30,7 +30,7 @@ func ListDocuments(ctx context.Context)([]DocumentInfo,error){
 }
 func SaveDocument(ctx context.Context,title,body string)(string,error){
  title=strings.TrimSpace(title);body=strings.TrimSpace(body)
- if title==""||len(title)>180||strings.ContainsAny(title,"\r\n")||body==""||len(body)>maxDocumentBytes||!utf8.ValidString(body){return "",errors.New("document must contain 1–128000 UTF-8 bytes of text")}
+ if title==""||len(title)>180||strings.ContainsAny(title,"\r\n")||body==""||len(body)>maxDocumentBytes||!utf8.ValidString(body){return "",errors.New("document must contain 1–512000 UTF-8 bytes of text")}
  id,e:=randomID();if e!=nil{return "",e};cipher,e:=crypt.EncryptString(ctx,"");if e!=nil{return "",e}
  now:=time.Now().UTC()
  acquired,e:=cache.Lock("chichi:settings:agent_studio",15*time.Second).Run(ctx,func(ctx context.Context)error{
@@ -77,15 +77,15 @@ func ExtractDocument(ctx context.Context,name,encoded string)(string,error){
   };if !found{return "",errors.New("DOCX body missing")}
  case ".pdf":
   if !bytes.HasPrefix(raw,[]byte("%PDF-")){return "",errors.New("invalid PDF")}
-  ctx,cancel:=context.WithTimeout(ctx,10*time.Second);defer cancel()
+  extractCtx,cancel:=context.WithTimeout(ctx,10*time.Second);defer cancel()
   path,e:=exec.LookPath("pdftotext");if e!=nil{return "",errors.New("PDF extraction needs Poppler pdftotext")}
-  cmd:=exec.CommandContext(ctx,path,"-enc","UTF-8","-","-");cmd.Stdin=bytes.NewReader(raw)
+  cmd:=exec.CommandContext(extractCtx,path,"-enc","UTF-8","-","-");cmd.Stdin=bytes.NewReader(raw)
   var out limitedDocumentWriter;cmd.Stdout=&out
-  if e=cmd.Run();e!=nil{return "",errors.New("PDF extraction failed or exceeded text limit")};text=out.b.String()
+  if e=cmd.Run();e!=nil{return "",errors.New("PDF extraction failed or exceeded text limit")};text=out.b.String();if strings.TrimSpace(text)==""{text,e=OCRPDF(ctx,raw);if e!=nil{return "",e}}
  default:return "",errors.New("supported formats: TXT, MD, DOCX, PDF")
  }
  text=strings.TrimSpace(strings.TrimPrefix(text,"\uFEFF"))
- if text==""||len(text)>maxDocumentBytes||!utf8.ValidString(text){return "",errors.New("no usable text or document text exceeds 128000 bytes")}
+ if text==""||len(text)>maxDocumentBytes||!utf8.ValidString(text){return "",errors.New("no usable text or document text exceeds 512000 bytes")}
  return text,nil
 }
 type limitedDocumentWriter struct{b bytes.Buffer}
@@ -107,7 +107,7 @@ func rankDocument(title,body,query string)[]evidence{
 }
 func loadDocumentBody(ctx context.Context,r documentRow)(string,error){
  raw,e:=crypt.DecryptString(ctx,r.Ciphertext);if e!=nil{return "",e};if raw!=""{if len(raw)>maxDocumentBytes{return "",errors.New("document exceeds limit")};return raw,nil}
- parts,e:=db.Select[vectorRow](ctx,"select ordinal,ciphertext from chichi_document_parts where document_id=? order by ordinal limit 100",r.ID);if e!=nil{return "",e};var b strings.Builder;for i,p:=range parts{if p.Ordinal!=i{return "",errors.New("document part missing")};v,e:=crypt.DecryptString(ctx,p.Ciphertext);if e!=nil{return "",e};b.WriteString(v);if b.Len()>maxDocumentBytes{return "",errors.New("document exceeds limit")}};if b.Len()==0{return "",errors.New("document content missing")};return b.String(),nil
+ parts,e:=db.Select[vectorRow](ctx,"select ordinal,ciphertext from chichi_document_parts where document_id=? order by ordinal limit 104",r.ID);if e!=nil{return "",e};var b strings.Builder;for i,p:=range parts{if p.Ordinal!=i{return "",errors.New("document part missing")};v,e:=crypt.DecryptString(ctx,p.Ciphertext);if e!=nil{return "",e};b.WriteString(v);if b.Len()>maxDocumentBytes{return "",errors.New("document exceeds limit")}};if b.Len()==0{return "",errors.New("document content missing")};return b.String(),nil
 }
 func SearchDocuments(ctx context.Context,ids []string,query string)(string,[]string,error){return RetrieveDocuments(ctx,ids,query,DocumentEmbedding{},"lexical")}
 func RetrieveDocuments(ctx context.Context,ids []string,query string,embedding DocumentEmbedding,mode string)(string,[]string,error){

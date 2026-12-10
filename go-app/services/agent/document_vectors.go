@@ -55,9 +55,9 @@ func IndexDocument(ctx context.Context,id string,c DocumentEmbedding)(int,error)
  acquired,e:=cache.Lock("chichi:document:index",120*time.Second).Run(ctx,func(ctx context.Context)error{
   rows,e:=db.Select[documentRow](ctx,"select id,title,ciphertext from chichi_agent_documents where id=?",id);if e!=nil{return e};if len(rows)!=1{return errors.New("document not found")}
   body,e:=loadDocumentBody(ctx,rows[0]);if e!=nil{return e}
-  chunks:=allChunks(rows[0].Title,body);if _,e=db.Exec(ctx,"update chichi_agent_documents set chunk_count=? where id=?",len(chunks),id);e!=nil{return e};if len(chunks)>160{return errors.New("semantic index limited to 160 chunks; split this document")}
+  chunks:=allChunks(rows[0].Title,body);if _,e=db.Exec(ctx,"update chichi_agent_documents set chunk_count=? where id=?",len(chunks),id);e!=nil{return e};if len(chunks)>640{return errors.New("semantic index limited to 640 chunks; split this document")}
   // Resume after interruption; immutable documents and versioned vectors.
-  indexed,e:=db.Select[vectorRow](ctx,"select ordinal,ciphertext from chichi_document_vectors where document_id=? and version=? order by ordinal",id,c.version());if e!=nil{return e}
+  indexed,e:=db.Select[struct{Ordinal int}](ctx,"select ordinal from chichi_document_vectors where document_id=? and version=? order by ordinal",id,c.version());if e!=nil{return e}
   have:=map[int]bool{};for _,v:=range indexed{have[v.Ordinal]=true}
   pending:=[]evidence{};for _,ch:=range chunks{if !have[ch.Chunk]{pending=append(pending,ch)}}
   if len(pending)>32{pending=pending[:32]}
@@ -88,11 +88,10 @@ func scoreHybrid(ctx context.Context,rows []documentRow,query string,c DocumentE
  candidates:=[]evidence{};q:=terms(query)
  for _,r:=range rows{
   body,e:=loadDocumentBody(ctx,r);if e!=nil{return nil,e}
-  vectors,e:=db.Select[vectorRow](ctx,"select ordinal,ciphertext from chichi_document_vectors where document_id=? and version=? order by ordinal limit 160",r.ID,c.version());if e!=nil{return nil,e}
-  chunks:=allChunks(r.Title,body);m:=map[int][]float32{}
-  for _,v:=range vectors{raw,e:=crypt.DecryptString(ctx,v.Ciphertext);if e!=nil{return nil,e};m[v.Ordinal],e=readVector(raw);if e!=nil{return nil,e}}
+  chunks:=allChunks(r.Title,body);m:=map[int]float64{}
+  for last:=0;;{vectors,e:=db.Select[vectorRow](ctx,"select ordinal,ciphertext from chichi_document_vectors where document_id=? and version=? and ordinal>? order by ordinal limit 32",r.ID,c.version(),last);if e!=nil{return nil,e};for _,v:=range vectors{raw,e:=crypt.DecryptString(ctx,v.Ciphertext);if e!=nil{return nil,e};vec,e:=readVector(raw);if e!=nil{return nil,e};m[v.Ordinal]=similarity(vec,vs[0]);last=v.Ordinal};if len(vectors)<32{break};if e=ctx.Err();e!=nil{return nil,e}}
   for _,ch:=range chunks{
-   sim:=-1.0;if v,ok:=m[ch.Chunk];ok{sim=similarity(v,vs[0])}
+   sim:=-1.0;if v,ok:=m[ch.Chunk];ok{sim=v}
    lexical:=0;words:=terms(ch.Text);for term:=range q{if words[term]{lexical++}}
    if sim<0.35&&(mode=="semantic"||lexical==0){continue}
    if mode=="semantic"{ch.Score=int(sim*1000)}else{ch.Score=int(math.Max(0,sim)*700)+int(float64(lexical)/float64(len(q))*300)}
