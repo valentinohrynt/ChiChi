@@ -44,6 +44,7 @@ func ToolReview(r *web.Request)*web.Response{
    cfg:=services.From(ctx);if !cfg.LiveEnabled||cfg.GatewayConfigInvalid{return false}
    row,e:=inbox.Load(ctx,a.EventKey);if e!=nil||row.Scope!=a.Scope||row.Status!="sent"||row.RemoteChange!=nil||row.OutgoingChange!=nil||row.Answer==nil{return false}
    c,ok:=cfg.Gateways[row.GatewayID];if !ok||!c.Enabled||c.RouteHash()!=row.RouteHash{return false};m,e:=row.Message(ctx);if e!=nil||!c.AllowsMessage(m){return false}
+   if strings.HasPrefix(a.AgentID,"automation:"){return automation.Authorizes(ctx,a)}
    answer,e:=crypt.DecryptString(ctx,*row.Answer);if e!=nil||!strings.Contains(answer,"Reference: "+a.ID[:12]){return false}
    s,_,e:=agent.LoadStudio(ctx);if e!=nil{return false};p,ok:=s.Find(a.AgentID);if !ok{return false};for _,id:=range p.CustomTools{if id==a.ToolID{return true}};return false
   })
@@ -84,7 +85,7 @@ func AutomationSave(r *web.Request)*web.Response{
  var rule automation.Rule;d:=json.NewDecoder(strings.NewReader(f.Snapshot));d.DisallowUnknownFields();if d.Decode(&rule)!=nil||!json.Valid([]byte(f.Snapshot)){return web.Abort(422)}
  s,_,e:=agent.LoadStudio(r);if e!=nil{return web.Abort(503)}
  if rule.Gateway!=""{if _,ok:=services.From(r).Gateways[rule.Gateway];!ok{return web.Abort(422)}}
- for _,v:=range rule.AllSteps(){if v.Action=="assign_agent"&&v.Value!=""{if _,ok:=s.Find(v.Value);!ok{return web.Abort(422)}};if v.Action=="assign_operator"&&v.Value!=""{n,e:=db.SelectOne[int64](r,"select count(*) from chichi_operators where username=? and role=? and enabled=?",v.Value,"support",true);if e!=nil||n!=1{return web.Abort(422)}}}
+ for _,v:=range rule.AllSteps(){if v.Action=="external_approval"{d,e:=integrations.ParseDraft(v.Value);if e!=nil{return web.Abort(422)};if _,e=integrations.ValidateDraft(r,d);e!=nil{return web.Text("Select an enabled approval tool and valid fixed arguments.").WithStatus(422)}};if v.Action=="assign_agent"&&v.Value!=""{if _,ok:=s.Find(v.Value);!ok{return web.Abort(422)}};if v.Action=="assign_operator"&&v.Value!=""{n,e:=db.SelectOne[int64](r,"select count(*) from chichi_operators where username=? and role=? and enabled=?",v.Value,"support",true);if e!=nil||n!=1{return web.Abort(422)}}}
  if e=automation.Save(r,rule,f.Revision);e!=nil{return web.Text(e.Error()).WithStatus(422)};return web.Redirect("/admin/automation?result=saved")
 }
 func AnalyticsIndex(r *web.Request)*web.Response{
