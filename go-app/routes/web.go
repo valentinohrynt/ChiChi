@@ -37,6 +37,8 @@ func Web(route *routing.Router, cfg *config.Config) {
  secure.Get("/automation",admin.AutomationIndex)
  secure.Post("/automation",admin.AutomationSave)
  secure.Get("/analytics",admin.AnalyticsIndex)
+ secure.Get("/finance",admin.FinanceIndex)
+ secure.Post("/finance",admin.FinanceSave)
  secure.Get("/agents",admin.AgentStudio)
  secure.Post("/agents",admin.SaveAgentStudio)
  secure.Post("/agents/documents",admin.AgentDocument)

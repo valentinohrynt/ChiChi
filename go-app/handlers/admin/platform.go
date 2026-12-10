@@ -130,3 +130,14 @@ func TeamSave(r *web.Request)*web.Response{
 func ContactTeam(r *web.Request)*web.Response{
  if operators.Role(r)!="admin"{return web.Abort(403)};var f struct{Scope string;TeamID string `json:"team_id"`};if r.BindInto(&f)!=nil{return web.Abort(422)};if e:=operators.SetContactTeam(r,f.Scope,f.TeamID);e!=nil{return web.Text(e.Error()).WithStatus(422)};return web.Redirect("/admin/crm?result=team_assigned")
 }
+
+func FinanceIndex(r *web.Request)*web.Response{
+ if operators.Role(r)!="admin"{return web.Abort(403)};invoices,e:=analytics.Invoices(r);if e!=nil{return web.Abort(503)};revenue,totals,e:=analytics.RevenueReport(r);if e!=nil{return web.Abort(503)}
+ return inertia.Render("Finance",inertia.Props{"role":"admin","invoices":invoices,"revenue":revenue,"totals":totals,"result":r.URL.Query().Get("result")})
+}
+func FinanceSave(r *web.Request)*web.Response{
+ if operators.Role(r)!="admin"{return web.Abort(403)}
+ var f struct{Action,CSV,Confirmation string;Revenue analytics.Revenue};if r.BindInto(&f)!=nil{return web.Abort(422)}
+ var e error;switch f.Action{case "invoices":if f.Confirmation!="VERIFIED"{return web.Abort(422)};var rows []analytics.Invoice;rows,e=analytics.ParseInvoiceCSV(f.CSV);if e==nil{e=analytics.SaveInvoices(r,rows)};case "revenue":e=analytics.RecordRevenue(r,f.Revenue,f.Confirmation);default:return web.Abort(422)}
+ if e!=nil{return web.Text(e.Error()).WithStatus(422)};return web.Redirect("/admin/finance?result=saved")
+}

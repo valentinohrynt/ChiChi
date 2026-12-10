@@ -29,4 +29,5 @@ var All = []db.Migration{
  {Name:"2026_12_10_100020_integration_oauth",Run:integrationOAuth},
  {Name:"2026_12_10_100021_automation_actions",Run:automationActions},
  {Name:"2026_12_10_100022_contact_access",Run:createContactAccess},
+ {Name:"2026_12_10_100023_finance",Run:createFinance},
 }
