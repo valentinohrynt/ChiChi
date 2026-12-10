@@ -2,6 +2,7 @@ package inbox
 import(
  "context"
  "app/services/crm"
+ "app/services/operators"
  "errors"
  "strings"
  "time"
@@ -17,7 +18,7 @@ func control(ctx context.Context,id int64,action,text string,cutoff *time.Time)e
  row,err:=db.SelectOne[Row](ctx,"select * from chichi_messages where id=?",id);if err!=nil{return err}
  dispatch:=false
  acquired,err:=cache.Lock("chichi:conversation:"+row.Scope,200*time.Second).Run(ctx,func(ctx context.Context)error{
-  r,err:=Load(ctx,row.EventKey);if err!=nil{return err};if r.Status=="erased"{return errors.New("erased conversation")}
+  r,err:=Load(ctx,row.EventKey);if err!=nil{return err};if !operators.CanScope(ctx,r.Scope){return errors.New("contact access denied")};if r.Status=="erased"{return errors.New("erased conversation")}
   now:=time.Now().UTC()
   switch action{
   case "pause","resume":

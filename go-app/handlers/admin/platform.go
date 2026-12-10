@@ -55,13 +55,15 @@ func CRMIndex(r *web.Request)*web.Response{
  role:=operators.Role(r);if role!="admin"&&role!="support"&&role!="viewer"{return web.Abort(403)}
  offset,_:=strconv.Atoi(r.URL.Query().Get("offset"));if offset<0{offset=0}
  contacts,summaries,e:=crm.Contacts(r,offset);if e!=nil{return web.Abort(503)}
+ teams:=[]operators.Team{};assignments:=[]operators.TeamAssignment{};if role=="admin"{teams,e=operators.Teams(r);if e!=nil{return web.Abort(503)};ids:=[]string{};for _,c:=range contacts{ids=append(ids,c.Scope)};if len(ids)>0{assignments,e=db.Select[operators.TeamAssignment](r,"select scope,team_id from chichi_contact_teams where scope in (?)",db.In(ids));if e!=nil{return web.Abort(503)}}}
  s,_,e:=agent.LoadStudio(r);if e!=nil{return web.Abort(503)};agents:=[]map[string]string{};for _,p:=range s.Agents{agents=append(agents,map[string]string{"id":p.ID,"name":p.Name})}
  type owner struct{Username string `json:"username"`};owners,e:=db.Select[owner](r,"select username from chichi_operators where enabled=? and role=? order by username",true,"support");if e!=nil{return web.Abort(503)}
- return inertia.Render("Platform",inertia.Props{"role":role,"section":"crm","contacts":contacts,"summaries":summaries,"agents":agents,"owners":owners,"offset":offset,"result":r.URL.Query().Get("result")})
+ return inertia.Render("Platform",inertia.Props{"scoped":operators.Scoped(r),"teams":teams,"team_assignments":assignments,"role":role,"section":"crm","contacts":contacts,"summaries":summaries,"agents":agents,"owners":owners,"offset":offset,"result":r.URL.Query().Get("result")})
 }
 func CRMSave(r *web.Request)*web.Response{
  role:=operators.Role(r);if role!="admin"&&role!="support"{return web.Abort(403)}
  var f struct{Scope,Revision,Stage,Assignee string;Profile crm.Profile};if r.BindInto(&f)!=nil{return web.Abort(422)}
+ if !operators.CanScope(r,f.Scope){return web.Abort(404)}
  if role!="admin"{current,e:=crm.Get(r,f.Scope);if e!=nil{return web.Abort(503)};if current.Profile.Agent!=f.Profile.Agent{return web.Abort(403)}}
  if f.Profile.Agent!=""{s,_,e:=agent.LoadStudio(r);if e!=nil{return web.Abort(503)};if _,ok:=s.Find(f.Profile.Agent);!ok{return web.Abort(422)}}
  if e:=crm.Save(r,f.Scope,f.Revision,f.Profile,f.Stage,f.Assignee);e!=nil{return web.Text(e.Error()).WithStatus(422)};return web.Redirect("/admin/crm?result=saved")
@@ -104,7 +106,7 @@ func ToolDiscover(r *web.Request)*web.Response{
 func FeedbackIssue(r *web.Request)*web.Response{
  role:=operators.Role(r);if role!="admin"&&role!="support"{return web.Abort(403)}
  var f struct{MessageID int64 `json:"message_id"`};if r.BindInto(&f)!=nil{return web.Abort(422)}
- token,e:=crm.IssueFeedback(r,f.MessageID);if e!=nil{return web.JSON(map[string]string{"error":"A delivered reply without submitted feedback is required."}).WithStatus(422)};return web.JSON(map[string]string{"path":"/feedback/"+token})
+ if !operators.CanMessage(r,f.MessageID){return web.Abort(404)};token,e:=crm.IssueFeedback(r,f.MessageID);if e!=nil{return web.JSON(map[string]string{"error":"A delivered reply without submitted feedback is required."}).WithStatus(422)};return web.JSON(map[string]string{"path":"/feedback/"+token})
 }
 func Workspaces(r *web.Request)*web.Response{
  if operators.Role(r)!="admin"{return web.Abort(403)}
@@ -120,4 +122,11 @@ func ToolOAuthCallback(r *web.Request)*web.Response{
  if operators.Role(r)!="admin"{return web.Abort(403)}
  if r.URL.Query().Get("error")!=""||integrations.CompleteOAuth(r,r.URL.Query().Get("state"),r.URL.Query().Get("code"))!=nil{return web.Text("OAuth authorization failed. Restart authorization from the tool dashboard.").WithStatus(422)}
  return web.Redirect("/admin/tools?result=oauth_connected")
+}
+
+func TeamSave(r *web.Request)*web.Response{
+ if operators.Role(r)!="admin"{return web.Abort(403)};var t operators.Team;if r.BindInto(&t)!=nil{return web.Abort(422)};if e:=operators.SaveTeam(r,t);e!=nil{return web.Text(e.Error()).WithStatus(422)};return web.Redirect("/admin/crm?result=team_saved")
+}
+func ContactTeam(r *web.Request)*web.Response{
+ if operators.Role(r)!="admin"{return web.Abort(403)};var f struct{Scope string;TeamID string `json:"team_id"`};if r.BindInto(&f)!=nil{return web.Abort(422)};if e:=operators.SetContactTeam(r,f.Scope,f.TeamID);e!=nil{return web.Text(e.Error()).WithStatus(422)};return web.Redirect("/admin/crm?result=team_assigned")
 }

@@ -23,7 +23,9 @@ func Auth(next http.Handler)http.Handler{return http.HandlerFunc(func(w http.Res
  role:="";if ok{if subtle.ConstantTimeCompare(a[:],b[:])&subtle.ConstantTimeCompare(c[:],d[:])==1{role="admin"}else if u!=s.AdminUsername{role=operators.Authenticate(r.Context(),u,p)}}
  if role==""{w.Header().Set("WWW-Authenticate","Basic realm=ChiChi");http.Error(w,"Authentication required",401);return}
  if !operators.Allows(role,r.Method,r.URL.Path){http.Error(w,"Forbidden",403);return}
- next.ServeHTTP(w,r.WithContext(operators.WithRole(r.Context(),role)))
+ ctx:=operators.WithUser(operators.WithRole(r.Context(),role),u)
+ if operators.Scoped(ctx){path:=r.URL.Path;if path=="/admin"||path=="/admin/"{http.Redirect(w,r,"/admin/crm",303);return};if path=="/admin/analytics"{http.Error(w,"Forbidden",403);return};if strings.HasPrefix(path,"/admin/messages/"){parts:=strings.Split(strings.TrimPrefix(path,"/admin/messages/"),"/");id,e:=strconv.ParseInt(parts[0],10,64);if e!=nil||!operators.CanMessage(ctx,id){http.NotFound(w,r);return}}}
+ next.ServeHTTP(w,r.WithContext(ctx))
 })}
 type stateCount struct{Status string `json:"status"`;Total int64 `json:"total"`}
 type gatewayView struct{ID string `json:"id"`;Kind string `json:"type"`;Enabled bool `json:"enabled"`;AutoRead bool `json:"auto_read"`;AutoTyping bool `json:"auto_typing"`;Presence bool `json:"presence"`;Media bool `json:"media"`;Allowed int `json:"allowed"`}

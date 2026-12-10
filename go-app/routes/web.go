@@ -32,6 +32,8 @@ func Web(route *routing.Router, cfg *config.Config) {
  secure.Post("/crm/feedback",admin.FeedbackIssue)
  secure.Get("/workspaces",admin.Workspaces)
  secure.Post("/crm/link",admin.CRMLink)
+ secure.Post("/crm/teams",admin.TeamSave)
+ secure.Post("/crm/team-assignment",admin.ContactTeam)
  secure.Get("/automation",admin.AutomationIndex)
  secure.Post("/automation",admin.AutomationSave)
  secure.Get("/analytics",admin.AnalyticsIndex)

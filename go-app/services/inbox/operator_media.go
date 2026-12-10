@@ -1,7 +1,7 @@
 package inbox
 import(
  "context";"errors";"regexp";"time"
- "app/services";"app/services/gateways"
+ "app/services";"app/services/gateways";"app/services/operators"
  "go.laravel.com/cache";"go.laravel.com/db"
 )
 type MediaRecord struct{ID string `json:"id"`;Kind string `json:"kind"`;Status string `json:"status"`;CreatedAt time.Time `json:"created_at"`}
@@ -10,7 +10,7 @@ func SendMedia(ctx context.Context,id int64,key string,a gateways.Attachment)err
  if !uploadKey.MatchString(key){return errors.New("invalid upload key")}
  row,e:=db.SelectOne[Row](ctx,"select * from chichi_messages where id=?",id);if e!=nil{return e}
  acquired,e:=cache.Lock("chichi:conversation:"+row.Scope,200*time.Second).Run(ctx,func(ctx context.Context)error{
-  r,e:=Load(ctx,row.EventKey);if e!=nil{return e}
+  r,e:=Load(ctx,row.EventKey);if e!=nil{return e};if !operators.CanScope(ctx,r.Scope){return errors.New("contact access denied")}
   s:=services.From(ctx);c,ok:=s.Gateways[r.GatewayID];if !s.LiveEnabled||s.GatewayConfigInvalid||!ok||c.AllowAll||!c.CanSendMedia()||c.RouteHash()!=r.RouteHash||r.RemoteChange!=nil||(r.Status!="sent"&&r.Status!="human_pending"){return errors.New("media unavailable")}
   m,e:=r.Message(ctx);if e!=nil||!c.AllowsMessage(m){return errors.New("route unavailable")}
   n,e:=db.SelectOne[int64](ctx,"select count(*) from chichi_controls where scope=? and paused=?",r.Scope,true);if e!=nil||n!=1{return errors.New("pause AI first")}
@@ -24,12 +24,13 @@ func SendMedia(ctx context.Context,id int64,key string,a gateways.Attachment)err
 func ReviewMedia(ctx context.Context,id int64,key,confirmation string)error{
  if confirmation!="REVIEWED"{return errors.New("verify remote delivery first")}
  row,e:=db.SelectOne[Row](ctx,"select * from chichi_messages where id=?",id);if e!=nil{return e}
+ if !operators.CanScope(ctx,row.Scope){return errors.New("contact access denied")}
  _,e=db.Exec(ctx,"update chichi_operator_media set status='delivery_reviewed',updated_at=? where id=? and scope=? and status='delivery_unknown'",time.Now().UTC(),key,row.Scope);return e
 }
 func Action(ctx context.Context,id int64,action,value string)error{
  row,e:=db.SelectOne[Row](ctx,"select * from chichi_messages where id=?",id);if e!=nil{return e}
  acquired,e:=cache.Lock("chichi:conversation:"+row.Scope,200*time.Second).Run(ctx,func(ctx context.Context)error{
-  r,e:=Load(ctx,row.EventKey);if e!=nil{return e};s:=services.From(ctx);c,ok:=s.Gateways[r.GatewayID]
+  r,e:=Load(ctx,row.EventKey);if e!=nil{return e};if !operators.CanScope(ctx,r.Scope){return errors.New("contact access denied")};s:=services.From(ctx);c,ok:=s.Gateways[r.GatewayID]
   if !s.LiveEnabled||!ok||c.AllowAll||c.RouteHash()!=r.RouteHash||r.Status=="erased"||r.RemoteChange!=nil{return errors.New("action unavailable")}
   m,e:=r.Message(ctx);if e!=nil{return e};if !c.OperatorAction(ctx,m,action,value){return errors.New("gateway did not confirm; inspect before retrying")};return nil
  });if e!=nil{return e};if !acquired{return errors.New("conversation busy")};return nil
