@@ -16,7 +16,7 @@ var scopePattern=regexp.MustCompile("^[a-f0-9]{64}$")
 var labelPattern=regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9 _-]{0,39}$")
 type Profile struct{Name string `json:"name"`;Notes string `json:"notes"`;Labels []string `json:"labels"`;Agent string `json:"agent"`}
 type Contact struct{Scope string `json:"scope"`;GatewayID string `json:"gateway_id"`;Ciphertext string `json:"-"`;Revision string `json:"revision"`;GroupID *string `json:"group_id"`;Assignee *string `json:"assignee"`;Stage string `json:"stage"`;CreatedAt time.Time `json:"created_at"`;UpdatedAt time.Time `json:"updated_at"`;Profile Profile `json:"profile"`}
-type Summary struct{Scope string `json:"scope"`;GatewayID string `json:"gateway_id"`;MessageID int64 `json:"message_id"`;Total int64 `json:"total"`;LastAt time.Time `json:"last_at"`}
+type Summary struct{Scope string `json:"scope"`;GatewayID string `json:"gateway_id"`;MessageID int64 `json:"message_id"`;DeliveredID *int64 `json:"delivered_id"`;Total int64 `json:"total"`;LastAt time.Time `json:"last_at"`}
 func ValidScope(v string)bool{return scopePattern.MatchString(v)}
 func ValidLabel(v string)bool{return labelPattern.MatchString(v)}
 func ValidStage(s string)bool{switch s{case "new","lead","qualified","customer","closed":return true};return false}
@@ -30,7 +30,7 @@ func Ensure(ctx context.Context,scope,gateway string)error{
 }
 func Contacts(ctx context.Context,offset int)([]Contact,[]Summary,error){
  if offset<0||offset>100000{return nil,nil,errors.New("invalid offset")}
- summaries,e:=db.Select[Summary](ctx,"select scope,gateway_id,max(id) as message_id,count(*) as total,max(created_at) as last_at from chichi_messages where status!='erased' group by scope,gateway_id order by max(id) desc limit 50 offset ?",offset);if e!=nil{return nil,nil,e}
+ summaries,e:=db.Select[Summary](ctx,"select scope,gateway_id,max(id) as message_id,max(case when status='sent' and remote_change is null and outgoing_change is null then id else null end) as delivered_id,count(*) as total,max(created_at) as last_at from chichi_messages where status!='erased' group by scope,gateway_id order by max(id) desc limit 50 offset ?",offset);if e!=nil{return nil,nil,e}
  out:=[]Contact{};for _,s:=range summaries{v,e:=Get(ctx,s.Scope);if e!=nil{return nil,nil,e};if v.Scope==""{v.Scope=s.Scope;v.GatewayID=s.GatewayID;v.Stage="new"};out=append(out,v)};return out,summaries,nil
 }
 func Save(ctx context.Context,scope,revision string,p Profile,stage,assignee string)error{

@@ -114,7 +114,8 @@ func Review(ctx context.Context,id,decision string,authorized func(context.Conte
 }
 // Stateless JSON MCP servers only. Remote mutation is never replayed.
 func callMCP(ctx context.Context,t Tool,args map[string]any)error{
- s,e:=newMCP(ctx,t);if e!=nil{return e};defer s.close(ctx)
+ ctx,cancel:=context.WithTimeout(ctx,24*time.Second);defer cancel()
+ s,e:=newMCP(ctx,t);if e!=nil{return e};defer func(){end,cancel:=context.WithTimeout(context.WithoutCancel(ctx),2*time.Second);defer cancel();s.close(end)}()
  raw,e:=s.send(ctx,"tools/call",map[string]any{"name":t.RemoteTool,"arguments":args},false);if e!=nil{return e};var result struct{JSONRPC string;ID int;Error json.RawMessage;Result *struct{IsError bool `json:"isError"`}};if json.Unmarshal(raw,&result)!=nil||result.JSONRPC!="2.0"||result.ID!=1||len(result.Error)>0&&string(result.Error)!="null"||result.Result==nil||result.Result.IsError{return errors.New("MCP result unconfirmed")};return nil
 }
 func Recover(ctx context.Context)error{_,e:=db.Exec(ctx,"update chichi_tool_actions set state='unknown',updated_at=? where state='executing' and updated_at<?",time.Now().UTC(),time.Now().UTC().Add(-2*time.Minute));return e}

@@ -17,7 +17,7 @@ func(c *PlatformSmoke)Run(ctx context.Context,out *console.Console)error{
  if _,e=db.Exec(ctx,"insert into chichi_messages (event_key,scope,gateway_id,route_hash,payload,status,created_at,updated_at) values (?,?,?,?,?,?,?,?)",event,scope,"qa",strings.Repeat("c",64),payload,"pending",now,now);e!=nil{return e}
  if e=crm.Ensure(ctx,scope,"qa");e!=nil{return e};contact,e:=crm.Get(ctx,scope);if e!=nil{return e};if contact.Scope!=scope{return errors.New("contact missing")}
  if e=crm.Save(ctx,scope,contact.Revision,crm.Profile{Name:"QA contact",Notes:"synthetic",Labels:[]string{"initial"}},"new","");e!=nil{return e}
- rule:=automation.Rule{ID:"qa_rule",Name:"QA rule",Enabled:true,Trigger:"incoming",Gateway:"qa",Steps:[]automation.Step{{Action:"add_label",Value:"VIP"},{Action:"set_stage",Value:"lead"}}}
+ rule:=automation.Rule{ID:"qa_rule",Name:"QA rule",Enabled:true,Trigger:"incoming",Gateway:"qa",Start:"check",Nodes:[]automation.Node{{ID:"check",Kind:"condition",Action:"label",Value:"initial",Yes:"label",No:"stop"},{ID:"label",Kind:"action",Action:"add_label",Value:"VIP",Next:"stage"},{ID:"stage",Kind:"action",Action:"set_stage",Value:"lead"},{ID:"stop",Kind:"end"}}}
  if e=automation.Save(ctx,rule,"");e!=nil{return e};ev:=automation.Event{Key:event,Scope:scope,Gateway:"qa",Trigger:"incoming"}
  for i:=0;i<2;i++{if _,e=automation.Execute(ctx,ev);e!=nil{return e}}
  contact,e=crm.Get(ctx,scope);if e!=nil{return e};if contact.Stage!="lead"||!crm.HasLabel(contact,"VIP")||len(contact.Profile.Labels)!=2{return errors.New("automation state failed")}
