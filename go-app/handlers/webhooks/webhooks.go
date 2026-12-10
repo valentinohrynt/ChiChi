@@ -1,0 +1,38 @@
+package webhooks
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"app/services"
+	"app/services/gateways"
+    "app/services/inbox"
+ "app/services/social"
+)
+func reply(w http.ResponseWriter,status int,value string){
+	w.Header().Set("Content-Type","application/json")
+	w.Header().Set("Cache-Control","no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"status":value})
+}
+func Receive(w http.ResponseWriter,r *http.Request){
+	s:=services.From(r.Context())
+	if s.GatewayConfigInvalid{reply(w,503,"configuration_invalid");return}
+	c,ok:=s.Gateways[r.PathValue("gateway")]
+	if !ok||!c.Enabled{reply(w,404,"gateway_not_configured");return}
+	body,err:=io.ReadAll(http.MaxBytesReader(w,r.Body,65536))
+	if err!=nil{reply(w,413,"invalid_or_oversized_body");return}
+	if !gateways.Verify(c.Secret,r.Header.Get("X-Hub-Signature-256"),body){reply(w,401,"invalid_signature");return}
+	e,err:=gateways.Decode(body)
+	if err!=nil{reply(w,400,"invalid_envelope");return}
+	if e.Event=="webhook.test"{reply(w,200,"verified");return}
+	if !s.LiveEnabled{reply(w,503,"migration_not_ready");return}
+    // Only explicit sandbox allowlists are accepted during the migration.
+    if c.AllowAll||len(c.Allowed)==0{reply(w,503,"sandbox_allowlist_required");return}
+    if e.Event=="comment"{state,err:=social.Ingest(r.Context(),r.PathValue("gateway"),c,e);if err!=nil{reply(w,503,"comment_unavailable");return};reply(w,200,state);return}
+    if e.Event!="message"{state,err:=inbox.Observe(r.Context(),r.PathValue("gateway"),c,e);if err!=nil{reply(w,503,"observation_unavailable");return};reply(w,200,state);return}
+    m,err:=gateways.NormalizeText(c,e);if err!=nil{reply(w,200,"ignored");return}
+    duplicate,err:=inbox.Enqueue(r.Context(),r.PathValue("gateway"),c,m)
+    if err!=nil{reply(w,503,"queue_unavailable");return}
+    if duplicate{reply(w,200,"duplicate");return};reply(w,202,"queued")
+}

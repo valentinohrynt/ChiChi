@@ -1,0 +1,2 @@
+# Security policy
+Report vulnerabilities privately to the maintainer or via GitHub private vulnerability reporting if enabled. Include affected commit, environment and synthetic reproduction; no promised SLA. Keep live delivery disabled until validation. Use HTTPS, distinct credentials and storage, secure backups of APP_KEY/database and rotation of exposed secrets. Never bypass account authorization or blindly retry ambiguous external sends/actions.

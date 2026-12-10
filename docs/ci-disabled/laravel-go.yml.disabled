@@ -1,0 +1,102 @@
+name: Laravel Go migration
+on:
+  push:
+    branches: [refactor/laravel-go]
+    paths: ['go-app/**', '.github/workflows/laravel-go.yml']
+  pull_request:
+    paths: ['go-app/**', '.github/workflows/laravel-go.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: go-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go-app/go.mod
+          cache-dependency-path: go-app/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: go-app/package-lock.json
+      - run: go mod tidy
+      - run: go test ./...
+      - run: go vet ./...
+      - run: npm ci
+      - run: npm run types:check
+      - run: npm run build
+      - run: CGO_ENABLED=0 go build -trimpath -o chichi .
+      - run: |
+          cp .env.example .env
+          ./chichi key:generate
+          ./chichi migrate
+          export CHICHI_ADMIN_USERNAME=ci-admin CHICHI_ADMIN_PASSWORD=ci-only-test-password-2026
+          ./chichi > /tmp/chichi-go.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/chichi-go.log' EXIT
+          for n in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8081/up; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8081/api/version | grep laravel-go
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/admin)" = 401
+          curl -fsS -L -u "$CHICHI_ADMIN_USERNAME:$CHICHI_ADMIN_PASSWORD" http://127.0.0.1:8081/ | grep ChiChi
+          for section in conversations catalog knowledge indexing gateways behavior monitoring usage company security configuration; do
+            curl -fsS -u "$CHICHI_ADMIN_USERNAME:$CHICHI_ADMIN_PASSWORD" "http://127.0.0.1:8081/admin?section=$section" | grep -q ChiChi
+          done
+          curl -fsS -u "$CHICHI_ADMIN_USERNAME:$CHICHI_ADMIN_PASSWORD" http://127.0.0.1:8081/admin/databases | grep -q ChiChi
+          curl -fsS -u "$CHICHI_ADMIN_USERNAME:$CHICHI_ADMIN_PASSWORD" http://127.0.0.1:8081/admin/agents | grep -q ChiChi
+          ./chichi chichi:agent-smoke --confirm-disposable-db
+          for section in tools crm automation analytics workspaces; do
+            curl -fsS -u "$CHICHI_ADMIN_USERNAME:$CHICHI_ADMIN_PASSWORD" "http://127.0.0.1:8081/admin/$section" | grep -q ChiChi
+          done
+          ./chichi schedule:list
+          ./chichi chichi:import --file ../examples/business.json
+      - name: Isolated workspaces and platform persistence
+        run: |
+          export CHICHI_WORKSPACE_ROOT="$(mktemp -d)"
+          ./chichi workspace create shop-a --port 8101
+          ./chichi workspace create shop-b --port 8102
+          test "$(grep ^APP_KEY= "$CHICHI_WORKSPACE_ROOT/shop-a/.env")" != "$(grep ^APP_KEY= "$CHICHI_WORKSPACE_ROOT/shop-b/.env")"
+          test "$(grep ^CHICHI_ADMIN_PASSWORD= "$CHICHI_WORKSPACE_ROOT/shop-a/.env")" != "$(grep ^CHICHI_ADMIN_PASSWORD= "$CHICHI_WORKSPACE_ROOT/shop-b/.env")"
+          exe="$PWD/chichi"
+          (cd "$CHICHI_WORKSPACE_ROOT/shop-a" && APP_BASE_PATH="$PWD" "$exe" chichi:platform-smoke --confirm-disposable-db)
+          (cd "$CHICHI_WORKSPACE_ROOT/shop-b" && APP_BASE_PATH="$PWD" "$exe" chichi:platform-smoke --confirm-disposable-db)
+          ./chichi workspace list | grep shop-b
+      - name: Offline SQLite relocation smoke test
+        run: |
+          ./chichi chichi:database-relocate --file relocated.sqlite --offline-confirmed
+          test -s storage/internal/relocated.sqlite
+          test -s storage/chichi-go.sqlite
+          grep -q '^DATABASE_URL=sqlite:storage/internal/relocated.sqlite$' .env.next
+          grep -q '^DATABASE_URL=sqlite:storage/chichi-go.sqlite$' .env
+          test "$(grep '^APP_KEY=' .env)" = "$(grep '^APP_KEY=' .env.next)"
+          cp .env .env.ci-original
+          cp .env.next .env
+          ./chichi migrate
+          mv .env.ci-original .env
+      - name: Embedded asset smoke test
+        run: |
+          target=$(mktemp -d)
+          cp chichi "$target/"
+          cd "$target"
+          ./chichi init
+          test -s public/build/manifest.json
+          test -s public/brand/chichi-icon.svg
+          test -s .env
+
+      - name: Build portable targets
+        run: |
+          mkdir -p dist
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o dist/chichi-windows-amd64.exe .
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o dist/chichi-linux-amd64 .
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -o dist/chichi-darwin-arm64 .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chichi-go-preview
+          path: go-app/dist/

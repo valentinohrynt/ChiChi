@@ -1,0 +1,20 @@
+{
+  "id": "stock",
+  "description": "Read published synthetic SKU availability.",
+  "kind": "get",
+  "endpoint": "https://example.com/stock",
+  "parameters": [
+    {
+      "name": "sku",
+      "type": "string",
+      "description": "Exact SKU"
+    }
+  ],
+  "output": [
+    "sku",
+    "stock"
+  ],
+  "remote_tool": "",
+  "source_id": "",
+  "enabled": false
+}
