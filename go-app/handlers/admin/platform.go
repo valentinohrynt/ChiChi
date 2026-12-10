@@ -39,7 +39,7 @@ func ToolReview(r *web.Request)*web.Response{
  // Recheck the originating conversation and live agent's current tool grant.
  actions,e:=integrations.Actions(r);if e!=nil{return web.Abort(503)}
  var a integrations.Action;for _,x:=range actions{if x.ID==f.ID{a=x;break}};if a.ID==""{return web.Abort(404)}
- acquired,e:=cache.Lock("chichi:conversation:"+a.Scope,40*time.Second).Run(r,func(ctx context.Context)error{
+ acquired,e:=cache.Lock("chichi:conversation:"+a.Scope,80*time.Second).Run(r,func(ctx context.Context)error{
   return integrations.Review(ctx,f.ID,f.Decision,func(ctx context.Context,a integrations.Action)bool{
    cfg:=services.From(ctx);if !cfg.LiveEnabled||cfg.GatewayConfigInvalid{return false}
    row,e:=inbox.Load(ctx,a.EventKey);if e!=nil||row.Scope!=a.Scope||row.Status!="sent"||row.RemoteChange!=nil||row.OutgoingChange!=nil||row.Answer==nil{return false}
@@ -109,4 +109,14 @@ func Workspaces(r *web.Request)*web.Response{
  if operators.Role(r)!="admin"{return web.Abort(403)}
  links,e:=workspacedirectory.Load();if e!=nil{return web.Text("Invalid workspace directory configuration.").WithStatus(422)}
  return inertia.Render("Platform",inertia.Props{"role":"admin","section":"workspaces","workspaces":links})
+}
+
+func ToolOAuthBegin(r *web.Request)*web.Response{
+ if operators.Role(r)!="admin"{return web.Abort(403)};var f struct{ID string};if r.BindInto(&f)!=nil{return web.Abort(422)}
+ link,e:=integrations.BeginOAuth(r,f.ID);if e!=nil{return web.JSON(map[string]string{"error":"Save valid OAuth settings first."}).WithStatus(422)};return web.JSON(map[string]string{"url":link})
+}
+func ToolOAuthCallback(r *web.Request)*web.Response{
+ if operators.Role(r)!="admin"{return web.Abort(403)}
+ if r.URL.Query().Get("error")!=""||integrations.CompleteOAuth(r,r.URL.Query().Get("state"),r.URL.Query().Get("code"))!=nil{return web.Text("OAuth authorization failed. Restart authorization from the tool dashboard.").WithStatus(422)}
+ return web.Redirect("/admin/tools?result=oauth_connected")
 }

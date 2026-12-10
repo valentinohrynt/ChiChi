@@ -15,7 +15,7 @@ func parseDiscovery(raw []byte)([]Discovered,string,error){
  if len(r.Result.NextCursor)>1000{return nil,"",errors.New("invalid MCP cursor")};return out,r.Result.NextCursor,nil
 }
 func Discover(ctx context.Context,endpoint,token,id,protocol string)([]Discovered,error){
- if id!=""&&token==""{old,e:=get(ctx,id);if e!=nil{return nil,e};if old.Tool.Endpoint!=endpoint||old.Tool.Kind!="mcp_approval"{return nil,errors.New("stored credential does not match endpoint")};token=old.Tool.Token}
+ if id!=""&&token==""{old,e:=get(ctx,id);if e!=nil{return nil,e};if old.Tool.Endpoint!=endpoint||old.Tool.Kind!="mcp_approval"{return nil,errors.New("stored credential does not match endpoint")};v,e:=authorizedTool(ctx,old);if e!=nil{return nil,e};token=v.Token}
  t:=Tool{ID:"discovery",Kind:"mcp_approval",Endpoint:endpoint,Token:token,Description:"Discovery",RemoteTool:"discovery",Protocol:protocol};if e:=t.Validate();e!=nil{return nil,e}
  session,e:=newMCP(ctx,t);if e!=nil{return nil,e};defer session.close(ctx)
  out:=[]Discovered{};cursor:="";seen:=map[string]bool{}
