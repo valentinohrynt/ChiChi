@@ -23,4 +23,5 @@ var All = []db.Migration{
  {Name:"2026_12_10_100014_create_agent_documents",Run:createAgentDocuments},
  {Name:"2026_12_10_100015_create_studio_full",Run:createStudioFull},
  {Name:"2026_12_10_100016_create_studio_observability",Run:createStudioObservability},
+ {Name:"2026_12_10_100017_create_platform",Run:createPlatform},
 }

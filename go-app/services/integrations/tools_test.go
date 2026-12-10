@@ -1,0 +1,4 @@
+package integrations
+import("net";"testing";"strings")
+func TestToolValidation(t *testing.T){v:=Tool{ID:"stock",Description:"Read stock",Kind:"get",Endpoint:"https://example.com/api",Parameters:[]Parameter{{Name:"sku",Type:"string"}},Output:[]string{"stock"}};if e:=v.Validate();e!=nil{t.Fatal(e)};if _,e:=v.Args([]byte(`{"sku":"A","extra":1}`));e==nil{t.Fatal("extra field accepted")};if _,e:=v.Args([]byte(`{"sku":"A"}`));e!=nil{t.Fatal(e)};s,e:=project([]byte(`{"stock":5,"secret":"hidden"}`),v.Output);if e!=nil||strings.Contains(s,"secret"){t.Fatal(s,e)};v.Endpoint="http://localhost";if v.Validate()==nil{t.Fatal("insecure endpoint")}}
+func TestPrivateAddressDenied(t *testing.T){for _,v:=range []string{"127.0.0.1","10.1.2.3","169.254.169.254","100.64.0.1","::1","::ffff:10.0.0.1","fc00::1"}{if publicIP(net.ParseIP(v)){t.Fatal(v)}};if !publicIP(net.ParseIP("8.8.8.8")){t.Fatal("public address rejected")}}
