@@ -19,3 +19,5 @@ See PLUGIN_SDK.md, examples, contributor guide and security policy. Root license
 
 ## Acceptance
 Run CI and database smoke tests, verify separate workspace credentials and data. Live GOWA/GramRift, provider, Voyage, tool endpoints and production DB contracts require authorized sandbox testing. Never migrate PHP database directly or rekey existing data.
+
+CI provisions two independent workspaces and runs chichi:platform-smoke against each fresh database. Never execute the smoke command on a real installation.

@@ -47,7 +47,7 @@ func(t Tool) Validate()error{
 }
 func(t Tool) Schema()map[string]any{props:=map[string]any{};required:=[]string{};for _,p:=range t.Parameters{props[p.Name]=map[string]any{"type":p.Type,"description":p.Description};required=append(required,p.Name)};return map[string]any{"type":"object","properties":props,"required":required,"additionalProperties":false}}
 func(t Tool) Args(raw json.RawMessage)(map[string]any,error){
- if len(raw)>8192||len(raw)==0||bytes.TrimSpace(raw)[0]!='{'{return nil,errors.New("invalid tool arguments")}
+ if len(raw)>8192||len(bytes.TrimSpace(raw))==0||bytes.TrimSpace(raw)[0]!='{'{return nil,errors.New("invalid tool arguments")}
  var a map[string]json.RawMessage;if json.Unmarshal(raw,&a)!=nil||len(a)!=len(t.Parameters){return nil,errors.New("unexpected tool arguments")};out:=map[string]any{}
  for _,p:=range t.Parameters{v,ok:=a[p.Name];if !ok||string(v)=="null"{return nil,errors.New("missing parameter")};switch p.Type{case "string":var s string;if json.Unmarshal(v,&s)!=nil||len(s)>1000{return nil,errors.New("invalid string parameter")};out[p.Name]=s;case "integer":var n int64;if json.Unmarshal(v,&n)!=nil||n>1000000000||n< -1000000000{return nil,errors.New("invalid integer")};out[p.Name]=n;case "boolean":var b bool;if json.Unmarshal(v,&b)!=nil{return nil,errors.New("invalid boolean")};out[p.Name]=b;default:return nil,errors.New("unknown parameter")}}
  return out,nil
@@ -90,7 +90,7 @@ func Execute(ctx context.Context,id string,raw json.RawMessage,scope Scope,allow
  if t.Kind=="catalog_query"{return catalogQuery(ctx,t,a)}
  if t.Kind=="get"{b,e:=request(ctx,t,"GET",a,nil);if e!=nil{return "",e};return project(b,t.Output)}
  if !allowApproval||scope.EventKey==""||scope.Scope==""{return "",errors.New("external mutations require a live conversation and human approval")}
- b,e:=json.Marshal(a);if e!=nil{return "",e};key:=Digest(scope.EventKey+"|"+id+"|"+entry.Revision+"|"+string(b));sealed,e:=crypt.EncryptString(ctx,string(b));if e!=nil{return "",e};now:=time.Now().UTC()
+ b,e:=json.Marshal(a);if e!=nil{return "",e};key:=Digest(scope.EventKey+"|"+id+"|"+string(b));sealed,e:=crypt.EncryptString(ctx,string(b));if e!=nil{return "",e};now:=time.Now().UTC()
  _,e=db.Table("chichi_tool_actions").Upsert(ctx,[]db.Values{{"id":key,"event_key":scope.EventKey,"scope":scope.Scope,"tool_id":id,"revision":entry.Revision,"agent_id":scope.AgentID,"state":"pending","ciphertext":sealed,"created_at":now,"updated_at":now}},[]string{"id"},[]string{"id"});if e!=nil{return "",e}
  return "Action submitted for human review. It has NOT executed. Reference: "+key[:12],nil
 }

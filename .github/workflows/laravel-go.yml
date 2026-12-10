@@ -52,8 +52,22 @@ jobs:
           curl -fsS -u "$CHICHI_ADMIN_USERNAME:$CHICHI_ADMIN_PASSWORD" http://127.0.0.1:8081/admin/databases | grep -q ChiChi
           curl -fsS -u "$CHICHI_ADMIN_USERNAME:$CHICHI_ADMIN_PASSWORD" http://127.0.0.1:8081/admin/agents | grep -q ChiChi
           ./chichi chichi:agent-smoke --confirm-disposable-db
+          for section in tools crm automation analytics; do
+            curl -fsS -u "$CHICHI_ADMIN_USERNAME:$CHICHI_ADMIN_PASSWORD" "http://127.0.0.1:8081/admin/$section" | grep -q ChiChi
+          done
           ./chichi schedule:list
           ./chichi chichi:import --file ../examples/business.json
+      - name: Isolated workspaces and platform persistence
+        run: |
+          export CHICHI_WORKSPACE_ROOT="$(mktemp -d)"
+          ./chichi workspace create shop-a --port 8101
+          ./chichi workspace create shop-b --port 8102
+          test "$(grep ^APP_KEY= "$CHICHI_WORKSPACE_ROOT/shop-a/.env")" != "$(grep ^APP_KEY= "$CHICHI_WORKSPACE_ROOT/shop-b/.env")"
+          test "$(grep ^CHICHI_ADMIN_PASSWORD= "$CHICHI_WORKSPACE_ROOT/shop-a/.env")" != "$(grep ^CHICHI_ADMIN_PASSWORD= "$CHICHI_WORKSPACE_ROOT/shop-b/.env")"
+          exe="$PWD/chichi"
+          (cd "$CHICHI_WORKSPACE_ROOT/shop-a" && APP_BASE_PATH="$PWD" "$exe" chichi:platform-smoke --confirm-disposable-db)
+          (cd "$CHICHI_WORKSPACE_ROOT/shop-b" && APP_BASE_PATH="$PWD" "$exe" chichi:platform-smoke --confirm-disposable-db)
+          ./chichi workspace list | grep shop-b
       - name: Offline SQLite relocation smoke test
         run: |
           ./chichi chichi:database-relocate --file relocated.sqlite --offline-confirmed

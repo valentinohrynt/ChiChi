@@ -19,7 +19,6 @@ func Build(ctx context.Context,days int)(Report,error){
  r.Conversations,e=db.SelectOne[int64](ctx,"select count(distinct scope) from chichi_messages where status!='erased' and created_at>=?",start);if e!=nil{return r,e}
  r.Usage,e=db.Select[Usage](ctx,"select provider,model,count(*) as calls,sum(case when http_status<>200 then 1 else 0 end) as errors,coalesce(sum(input_tokens),0) as input_tokens,coalesce(sum(output_tokens),0) as output_tokens,avg(duration_ms) as average_ms from chichi_ai_usage where created_at>=? group by provider,model order by calls desc limit 100",start);if e!=nil{return r,e}
  // Portable date grouping without pulling message contents into memory.
- type bucket struct{Day time.Time;Total,Sent int64}
  // Use driver-independent date ranges, at most 90 bounded indexed count queries.
  r.Daily=[]Daily{};for i:=0;i<days;i++{d:=start.AddDate(0,0,i);v,e:=db.SelectOne[struct{Total,Sent int64}](ctx,"select count(*) as total,coalesce(sum(case when status='sent' then 1 else 0 end),0) as sent from chichi_messages where status!='erased' and created_at>=? and created_at<?",d,d.AddDate(0,0,1));if e!=nil{return r,e};r.Daily=append(r.Daily,Daily{d.Format("2006-01-02"),v.Total,v.Sent})}
  return r,nil
