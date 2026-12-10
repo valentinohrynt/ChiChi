@@ -1,18 +1,22 @@
-# Agent Studio (Laravel Go preview)
+# Agent Studio (Laravel Go)
 
-Open /admin/agents as the root admin after migrating. The existing AI provider configuration and credential are reused; each profile can override its model within that provider. No agents are activated until a default or channel assignment is saved. The original commerce runtime remains the fallback when no profile is selected.
+Open /admin/agents as root administrator after migrating. The legacy commerce assistant remains the default when no agent is assigned.
 
-- Create up to 16 profiles, each with instructions, specialization, optional commerce capabilities, up to 8 documents, and up to 8 permitted handoff targets.
-- Select a default agent or override a specific configured gateway. The current agent can choose delegate_agent semantically. Handoff is only allowed before retrieval/action tools, at most twice per turn, with no revisits and a shared five-call budget and existing deadline. It transfers the original conversation context; it is not a parallel agent swarm or persistent cross-turn assignment.
-- Documents are admin-approved customer-facing sources. Upload UTF-8 TXT/MD, DOCX or text PDF (requires Poppler pdftotext on PATH). 2 MiB upload / 28,000 extracted bytes, up to 100 documents. Split large documents first. Scanned PDFs need prior OCR. Text is encrypted with APP_KEY. Titles are metadata.
-- Retrieval is bounded local lexical matching over 900-rune overlapping chunks from assigned documents only, top 3 excerpts per search. The agent can synthesize a document answer and append source references. References are validated against returned results; factual entailment is not guaranteed. No embeddings, semantic search or OCR are included in this first release.
-- Existing catalog and verified commerce tools are still available only if the profile enables commerce. Existing confirmation and delivery state machines are unchanged. The default no-profile behavior preserves old tools, instructions and call limits.
-- Removing a document requires unassigning it and saving first. Agent configuration uses encrypted versioned snapshots. Agent Studio is admin-only. Keep live delivery disabled until sandbox checks and provider/gateway validation are complete.
+## Agent configuration
 
-## Acceptance
+- Up to 32 profiles (aggregate encrypted configuration limited to 28 KB), with instructions, specialization, provider/model/key overrides, optional commerce tools and per-tool restrictions, document assignment, human escalation, and permitted agent handoffs.
+- OpenAI, Gemini and OpenRouter. Keys remain encrypted and never appear in the rendered configuration; another provider cannot inherit the global provider key. Clear or rotate per-agent keys in the Studio.
+- Select a default agent or per-gateway override. Save activates the revision. Restore up to ten historical configurations without restoring retired keys. A restore can be rejected if assigned documents or required provider credentials are missing.
+- Native semantic handoffs occur before other tools, no repeated agent per turn, shared budget (default 5, configurable 2–8) and handoff depth (default 2, configurable 1–3). Existing deadline remains. Escalation holds the incoming row for operator handling. No parallel swarm or persistent cross-turn delegation.
+- Playground runs saved configurations and keeps up to six synthetic turns in browser state, with agent/provider/model/tool timing trace. No outbound messaging, private lookup or transaction preparation. It invokes real providers and incurs usage.
 
-1. Migrate a copy of the database; check /admin/agents for authenticated admin and deny restricted operator roles.
-2. With no assignment, replay existing commerce fixtures and verify response/delivery behavior.
-3. Create primary and specialist agents, assign WhatsApp and Instagram, verify direct response and authorized handoff, deny unknown targets, cycles and calls beyond shared budget.
-4. Upload documents, assign one to one agent, verify relevant excerpts/source citations and no retrieval from unassigned documents; delete only after unassignment.
-5. Run go test ./..., go vet ./..., npm run types:check, npm run build, and live sandbox checks using authorized test accounts before enabling production.
+## Document knowledge
+
+- Upload text/Markdown/DOCX/text PDF or paste text. Up to 8 MiB raw and 128,000 UTF-8 bytes extracted; up to 100 documents and 8 per agent. Larger documents need splitting. Docker includes pdftotext; native hosts need Poppler on PATH. Scanned PDFs need prior OCR. Document text and vectors are encrypted with APP_KEY; titles remain metadata.
+- Lexical mode is local; overlapping chunks of 900 runes, step 800, top 3 evidence results. Semantic and hybrid modes are optional and use the configured VOYAGE_API_KEY and VOYAGE_MULTIMODAL_MODEL; Qdrant is not required for document search. Indexing is explicit: each click indexes the next up to 32 missing chunks with up to 16 per external batch. Versioned vectors are stored locally and normalized; old model versions are ignored. The UI shows indexed chunk count for the current model. Semantic retrieval searches indexed chunks only; complete indexing before use. Hybrid falls back to lexical retrieval if the embedding service is unavailable. Indexing sends approved text to Voyage; query text is also sent in semantic/hybrid modes.
+- Each profile only retrieves its assigned documents. Source metadata is generated server-side; the answer synthesizes retrieved evidence and references, but factual entailment is not mathematically guaranteed. Remove document assignment before deleting; deletion clears encrypted chunks and vectors.
+- Existing catalog/commerce confirmation and delivery state machines are unchanged.
+
+## Verification
+
+Run go test ./..., go vet ./..., npm run types:check, npm run build, migrate a backup, test legacy behavior, multi-provider/handoff, sandbox WhatsApp/Instagram, document indexing and playground with authorized credentials before enabling live operation.

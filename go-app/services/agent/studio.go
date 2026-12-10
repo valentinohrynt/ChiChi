@@ -96,7 +96,7 @@ func SaveStudio(ctx context.Context,s StudioConfig,revision string)error{
   for _,p:=range s.Agents{for _,id:=range p.Documents{if !available[id]{return errors.New("document unavailable")}}}
   now:=time.Now().UTC()
   return db.Transaction(ctx,func(ctx context.Context)error{
-  if rev!="env"{old,e:=json.Marshal(previous);if e!=nil{return e};sealed,e:=crypt.EncryptString(ctx,string(old));if e!=nil{return e};if _,e=db.Exec(ctx,"insert into chichi_studio_revisions (revision,ciphertext,created_at) values (?,?,?)",rev,sealed,now);e!=nil{return e};rows,e:=StudioRevisions(ctx);if e!=nil{return e};if len(rows)==10{if _,e=db.Exec(ctx,"delete from chichi_studio_revisions where created_at < ?",rows[9].CreatedAt);e!=nil{return e}}}
+  if rev!="env"{old,e:=json.Marshal(previous.Public());if e!=nil{return e};sealed,e:=crypt.EncryptString(ctx,string(old));if e!=nil{return e};if _,e=db.Exec(ctx,"insert into chichi_studio_revisions (revision,ciphertext,created_at) values (?,?,?)",rev,sealed,now);e!=nil{return e};rows,e:=StudioRevisions(ctx);if e!=nil{return e};if len(rows)==10{if _,e=db.Exec(ctx,"delete from chichi_studio_revisions where created_at < ? or (created_at=? and revision < ?)",rows[9].CreatedAt,rows[9].CreatedAt,rows[9].Revision);e!=nil{return e}}}
   if rev=="env"{_,e=db.Exec(ctx,"insert into chichi_settings (name,ciphertext,revision,created_at,updated_at) values (?,?,?,?,?)","agent_studio",cipher,next,now,now);return e}
   r,e:=db.Exec(ctx,"update chichi_settings set ciphertext=?,revision=?,updated_at=? where name=? and revision=?",cipher,next,now,"agent_studio",rev);if e!=nil{return e};n,e:=r.RowsAffected();if e!=nil||n!=1{return errors.New("studio revision changed")};return nil
   })

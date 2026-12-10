@@ -48,6 +48,6 @@ GOWA connection flags `auto_read`, `auto_typing`, and `active_presence` default 
 
 GramRift scoped send keys do not permit /chat/read or /chat/iris-action on main c1980b3 or develop/gramrift-next 81bc549. If needed, enable GramRift's own profile-specific server auto-read via its admin UI. Do not give ChiChi an administrator key. GramRift typing needs subscribed Iris and explicit authorized access; own online/last-active mutation is not established. The development presence snapshot concerns the other participant, not the bot account.
 
-## Agent Studio preview
+## Agent Studio
 
 After migration, visit /admin/agents. Configure multiple agents, channel assignments, bounded semantic handoffs, and assigned document knowledge. Existing commerce behavior remains the default until a profile is assigned. See [Agent Studio](../docs/AGENT_STUDIO.md) for limits, PDF prerequisites, and acceptance checks.

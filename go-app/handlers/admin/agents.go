@@ -51,6 +51,7 @@ func AgentRollback(r *web.Request)*web.Response{
  if operators.Role(r)!="admin"{return web.Abort(403)}
  var f struct{Revision string;Target string};if r.BindInto(&f)!=nil{return web.Abort(422)}
  old,e:=agent.ReadStudioRevision(r,f.Target);if e!=nil{return web.Abort(422)}
+ current,rev,e:=agent.LoadStudio(r);if e!=nil{return web.Abort(503)};if rev!=f.Revision{return web.Abort(409)};for i:=range old.Agents{old.Agents[i].Key=""};old.MergeKeys(current);base,_,e:=services.AIConfig(r);if e!=nil{return web.Abort(503)};for _,p:=range old.Agents{if p.Provider!=""||p.Model!=""||p.Key!=""{if _,e:=p.ModelConfig(base);e!=nil{return web.Text("Restore requires valid current provider credentials.").WithStatus(422)}}}
  if e=agent.SaveStudio(r,old,f.Revision);e!=nil{return web.Text("Rollback unavailable; verify document assignments and current revision.").WithStatus(422)}
  return web.Redirect("/admin/agents?result=restored")
 }

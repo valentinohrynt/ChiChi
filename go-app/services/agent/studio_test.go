@@ -51,3 +51,23 @@ func TestInvalidHandoffDenied(t *testing.T){
  opts:=RunOptions{Studio:s.Select("wa"),nextCall:func(context.Context,Config,*dialogue,[]definition)(Call,error){return Call{ID:"1",Name:"delegate_agent",Args:[]byte(`{"agent_id":"c"}`)},nil}}
  if _,e:=Run(context.Background(),cfg,"hello",nil,"",opts);e==nil{t.Fatal("unauthorized handoff accepted")}
 }
+
+func TestProviderOverrideAndSecretRedaction(t *testing.T){
+ base:=Config{Provider:"openrouter",Model:"vendor/default",Key:"global"}
+ p:=Profile{Provider:"gemini",Model:"gemini-test",Key:"private",Commerce:true,RestrictTools:true,Tools:[]string{"get_knowledge"}}
+ c,e:=p.ModelConfig(base);if e!=nil||c.Provider!="gemini"||c.Key!="private"{t.Fatal("provider config")}
+ if p.AllowsTool("prepare_business_request")||!p.AllowsTool("get_knowledge"){t.Fatal("tool permissions")}
+ p.Key="";if _,e=p.ModelConfig(base);e==nil{t.Fatal("global key leaked to another provider")}
+ s:=StudioConfig{Agents:[]Profile{{ID:"a",Provider:"gemini",Key:"secret"}}};pub:=s.Public();if pub.Agents[0].Key!=""||!pub.Agents[0].HasKey||s.Agents[0].Key!="secret"{t.Fatal("redaction")}
+ pub.MergeKeys(s);if pub.Agents[0].Key!="secret"{t.Fatal("key preservation")}
+}
+func TestEmbeddingVectorCodec(t *testing.T){
+ v:=make([]float32,embeddingSize);v[0]=3;v[1]=4;if !normalizeVector(v){t.Fatal("invalid vector")}
+ r,e:=readVector(vectorBytes(v));if e!=nil||similarity(v,r)<0.999{t.Fatal("vector codec",e)}
+ if _,e=readVector("bad");e==nil{t.Fatal("invalid encoding accepted")}
+}
+func TestHumanHandoff(t *testing.T){
+ cfg:=Config{Provider:"openrouter",Key:"test",Model:"vendor/default"};s:=StudioConfig{Default:"a",Agents:[]Profile{{ID:"a",Name:"A",HumanHandoff:true}}}
+ opts:=RunOptions{Studio:s.Select("wa"),nextCall:func(context.Context,Config,*dialogue,[]definition)(Call,error){return Call{ID:"1",Name:"escalate_human",Args:[]byte("{}")},nil}}
+ if _,e:=Run(context.Background(),cfg,"human please",nil,"",opts);e!=ErrHumanHandoff{t.Fatal(e)}
+}
