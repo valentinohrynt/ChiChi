@@ -24,6 +24,8 @@ func Web(route *routing.Router, cfg *config.Config) {
  secure.Get("/agents",admin.AgentStudio)
  secure.Post("/agents",admin.SaveAgentStudio)
  secure.Post("/agents/documents",admin.AgentDocument)
+ secure.Post("/agents/playground",admin.AgentPlayground)
+ secure.Post("/agents/rollback",admin.AgentRollback)
  secure.Get("/databases",admin.Databases)
  secure.Post("/databases",admin.DatabaseAction)
  secure.Post("/databases/internal/probe",admin.InternalDatabaseProbe)

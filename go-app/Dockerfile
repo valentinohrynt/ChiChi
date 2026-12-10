@@ -14,7 +14,7 @@ COPY --from=frontend /src/public/build ./public/build
 RUN go mod tidy && CGO_ENABLED=0 go build -trimpath -o /out/chichi .
 
 FROM debian:bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/* && mkdir /data && chown 10001:10001 /data
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates poppler-utils && rm -rf /var/lib/apt/lists/* && mkdir /data && chown 10001:10001 /data
 COPY --from=builder /out/chichi /usr/local/bin/chichi
 USER 10001:10001
 WORKDIR /data
