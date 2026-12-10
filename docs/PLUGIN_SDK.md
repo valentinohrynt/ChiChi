@@ -4,3 +4,6 @@ Extensions are language-independent HTTP services, never arbitrary code loaded i
 Generic gateway: use examples/plugins/generic_gateway.json and docs/GATEWAYS.md, existing go-app/services/gateways/contracts.go and delivery.go. Set account, allowed sender IDs, unique HMAC secret, fixed send path/receipt mapping. Signed connection-specific webhook envelope must pass contract tests. Text-only gateway need not implement optional media, typing or social capabilities. GOWA and GramRift remain primary, nonofficial adapters; no guarantee against platform changes or restrictions.
 
 Contributions should include synthetic fixtures, parameter validation, scope, dedupe, explicit permissions, rollback/fallback, and passing CI. Never commit credentials. Preserve compatible license notices.
+
+### Local stdio MCP
+Only host-installed, trusted executables can run. Set CHICHI_MCP_STDIO_FILE to the absolute path of a private JSON file, e.g. `{"example":{"executable":"C:/trusted/mcp-server.exe","args":[],"directory":"C:/trusted","env":{}}}`. Use endpoint `stdio:example` with MCP 2025-11-25. Each session starts a process with bounded JSON lines and a deadline, without inheriting ChiChi credentials. Do not use untrusted executables; this is not an OS sandbox. Mutating tool calls still require human approval. On Windows use an executable directly, not a shell script.

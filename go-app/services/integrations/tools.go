@@ -36,7 +36,7 @@ func Digest(s string)string{h:=sha256.Sum256([]byte(s));return hex.EncodeToStrin
 func(t Tool) Validate()error{
  if !IDPattern.MatchString(t.ID)||strings.TrimSpace(t.Description)==""||len(t.Description)>700||len(t.Token)>4096||len(t.Parameters)>10||len(t.Output)>12{return errors.New("invalid tool configuration")}
  if t.Kind!="get"&&t.Kind!="post_approval"&&t.Kind!="mcp_approval"&&t.Kind!="catalog_query"{return errors.New("unsupported tool kind")}
- if t.Kind=="catalog_query"{if t.SourceID==""||len(t.SourceID)>64||t.Endpoint!=""||t.Token!=""||len(t.Parameters)!=1||t.Parameters[0].Name!="sku"||t.Parameters[0].Type!="string"{return errors.New("catalog query requires approved source and string sku")}}else{
+ if t.Kind=="mcp_approval"&&strings.HasPrefix(t.Endpoint,"stdio:"){if t.Token!=""||t.OAuth!=nil||t.Protocol!="2025-11-25"||!fieldPattern.MatchString(t.RemoteTool){return errors.New("invalid stdio MCP tool")};if _,e:=stdioConfig(t.Endpoint);e!=nil{return e}}else if t.Kind=="catalog_query"{if t.SourceID==""||len(t.SourceID)>64||t.Endpoint!=""||t.Token!=""||len(t.Parameters)!=1||t.Parameters[0].Name!="sku"||t.Parameters[0].Type!="string"{return errors.New("catalog query requires approved source and string sku")}}else{
   u,e:=url.Parse(t.Endpoint);if e!=nil||u.Scheme!="https"||u.Hostname()==""||u.User!=nil||u.RawQuery!=""||u.Fragment!=""||u.Port()!=""&&u.Port()!="443"||len(t.Endpoint)>2048{return errors.New("fixed HTTPS endpoint required")}
   if t.Kind=="mcp_approval"&&(!fieldPattern.MatchString(t.RemoteTool)||(t.Protocol!=""&&t.Protocol!="2026-07-28"&&t.Protocol!="2025-11-25")){return errors.New("invalid MCP tool name")}
  }
