@@ -12,6 +12,7 @@ var ErrHumanHandoff=errors.New("agent requested human handoff")
 var permittedTools=map[string]bool{"catalog_overview":true,"welcome_customer":true,"search_offerings":true,"get_knowledge":true,"get_offering_details":true,"filter_offerings":true,"count_offerings":true,"find_similar_offerings":true,"prepare_business_request":true,"lookup_customer_status":true}
 func(p Profile) ModelConfig(base Config)(Config,error){
  c:=base
+ if p.Key!=""&&p.Provider==""{return c,errors.New("explicit provider required for agent-specific key")}
  if p.Provider!=""&&p.Provider!=base.Provider{c.Provider=p.Provider;c.Model="";c.Key=""}
  if p.Model!=""{c.Model=p.Model};if p.Key!=""{c.Key=p.Key}
  return c,c.Validate()

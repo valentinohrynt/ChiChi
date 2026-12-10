@@ -29,7 +29,7 @@ func control(ctx context.Context,id int64,action,text string,cutoff *time.Time)e
    n,e:=db.SelectOne[int64](ctx,"select count(*) from chichi_controls where scope=? and paused=?",r.Scope,true);if e!=nil{return e};if n!=1{return errors.New("pause the conversation first")}
    sealed,e:=crypt.EncryptString(ctx,text);if e!=nil{return e}
    if r.PrivateSource!=nil{return errors.New("dismiss revoked private response; do not reuse its row for manual delivery")}
-   changed,e:=Set(ctx,r.EventKey,"human_pending","manual_ready",&sealed,nil);dispatch=changed;return e
+   return db.Transaction(ctx,func(ctx context.Context)error{changed,e:=Set(ctx,r.EventKey,"human_pending","manual_ready",&sealed,nil);if e!=nil||!changed{return e};if _,e=db.Exec(ctx,"update chichi_messages set agent_id=null,studio_revision=null where event_key=?",r.EventKey);e!=nil{return e};dispatch=true;return nil})
   case "dismiss":
    if r.Status!="human_pending"{return errors.New("only held messages may be dismissed")}
    _,err:=Set(ctx,r.EventKey,"human_pending","dismissed",nil,nil);return err
@@ -44,7 +44,7 @@ func control(ctx context.Context,id int64,action,text string,cutoff *time.Time)e
    n,e=db.SelectOne[int64](ctx,"select count(*) from chichi_operator_media where scope=? and status in ('sending','delivery_unknown')",r.Scope);if e!=nil||n>0{return errors.New("unresolved media delivery")}
    sealed,e:=crypt.EncryptString(ctx,"{}");if e!=nil{return e}
    return db.Transaction(ctx,func(ctx context.Context)error{
-    _,e:=db.Exec(ctx,"update chichi_messages set payload=?,transcript=null,answer=null,outgoing_id=null,chat_key=null,remote_change=null,outgoing_change=null,receipt=null,status='erased',updated_at=? where scope=?",sealed,now,r.Scope);if e!=nil{return e}
+    _,e:=db.Exec(ctx,"update chichi_messages set payload=?,transcript=null,answer=null,agent_trace=null,studio_revision=null,agent_id=null,outgoing_id=null,chat_key=null,remote_change=null,outgoing_change=null,receipt=null,status='erased',updated_at=? where scope=?",sealed,now,r.Scope);if e!=nil{return e}
     _,e=db.Exec(ctx,"delete from chichi_operator_media where scope=?",r.Scope);if e!=nil{return e}
     _,e=db.Exec(ctx,"delete from chichi_controls where scope=?",r.Scope);return e
    })

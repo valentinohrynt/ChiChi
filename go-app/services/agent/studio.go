@@ -39,6 +39,7 @@ type StudioConfig struct {
  Agents []Profile `json:"agents"`
  MaxCalls int `json:"max_calls,omitempty"`
  MaxDepth int `json:"max_depth,omitempty"`
+ Sticky bool `json:"sticky,omitempty"`
 }
 type StudioRuntime struct { Config StudioConfig; Current Profile }
 var studioID=regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,63}$")
@@ -51,6 +52,7 @@ func (s StudioConfig) Validate()error{
  ids:=map[string]bool{}
  for _,p:=range s.Agents{
   if !studioID.MatchString(p.ID)||ids[p.ID]||strings.TrimSpace(p.Name)==""||len(p.Name)>100||len(p.Description)>500||len(p.Instructions)>4000||len(p.Model)>191||len(p.Documents)>8||len(p.Delegates)>8||len(p.Key)>4096||len(p.Tools)>len(permittedTools){return errors.New("invalid agent profile")}
+  if p.Key!=""&&p.Provider==""{return errors.New("explicit provider required for agent-specific key")}
   if p.Provider!=""&&p.Provider!="openai"&&p.Provider!="gemini"&&p.Provider!="openrouter"{return errors.New("invalid agent provider")}
   if p.Retrieval!=""&&p.Retrieval!="lexical"&&p.Retrieval!="semantic"&&p.Retrieval!="hybrid"{return errors.New("invalid retrieval mode")}
   tools:=map[string]bool{};for _,v:=range p.Tools{if !permittedTools[v]||tools[v]{return errors.New("invalid agent tool")};tools[v]=true}

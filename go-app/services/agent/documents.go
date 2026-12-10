@@ -20,13 +20,13 @@ import(
  "go.laravel.com/db"
  "go.laravel.com/cache"
 )
-const maxDocumentBytes=1128000
+const maxDocumentBytes=128000
 const maxUploadBytes=8*1024*1024
-type DocumentInfo struct{ID string `json:"id"`;Title string `json:"title"`}
+type DocumentInfo struct{ID string `json:"id"`;Title string `json:"title"`;ChunkCount *int `json:"chunk_count"`}
 type documentRow struct{ID,Title,Ciphertext string}
 type evidence struct{Title string;Chunk int;Text string;Score int}
 func ListDocuments(ctx context.Context)([]DocumentInfo,error){
- return db.Select[DocumentInfo](ctx,"select id,title from chichi_agent_documents order by title,id limit 100")
+ return db.Select[DocumentInfo](ctx,"select id,title,chunk_count from chichi_agent_documents order by title,id limit 100")
 }
 func SaveDocument(ctx context.Context,title,body string)(string,error){
  title=strings.TrimSpace(title);body=strings.TrimSpace(body)
@@ -36,13 +36,14 @@ func SaveDocument(ctx context.Context,title,body string)(string,error){
  acquired,e:=cache.Lock("chichi:settings:agent_studio",15*time.Second).Run(ctx,func(ctx context.Context)error{
   n,e:=db.SelectOne[int64](ctx,"select count(*) from chichi_agent_documents");if e!=nil{return e};if n>=100{return errors.New("document limit reached")}
   return db.Transaction(ctx,func(ctx context.Context)error{
-   if _,e=db.Exec(ctx,"insert into chichi_agent_documents (id,title,ciphertext,created_at,updated_at) values (?,?,?,?,?)",id,title,cipher,now,now);e!=nil{return e}
+   if _,e=db.Exec(ctx,"insert into chichi_agent_documents (id,title,ciphertext,chunk_count,created_at,updated_at) values (?,?,?,?,?,?)",id,title,cipher,len(allChunks(title,body)),now,now);e!=nil{return e}
    r:=[]rune(body);for start,n:=0,0;start<len(r);start,n=start+5000,n+1{end:=start+5000;if end>len(r){end=len(r)};sealed,e:=crypt.EncryptString(ctx,string(r[start:end]));if e!=nil{return e};if _,e=db.Exec(ctx,"insert into chichi_document_parts (document_id,ordinal,ciphertext) values (?,?,?)",id,n,sealed);e!=nil{return e}};return nil
   })
  });if e!=nil{return "",e};if !acquired{return "",errors.New("document store busy")};return id,nil
 }
 func DeleteDocument(ctx context.Context,id string)error{
  if !studioID.MatchString(id){return errors.New("invalid document")}
+ locked,e:=cache.Lock("chichi:document:index",120*time.Second).Run(ctx,func(ctx context.Context)error{
  acquired,e:=cache.Lock("chichi:settings:agent_studio",15*time.Second).Run(ctx,func(ctx context.Context)error{
   s,_,e:=LoadStudio(ctx);if e!=nil{return e}
   for _,p:=range s.Agents{for _,v:=range p.Documents{if v==id{return errors.New("remove document from agents first")}}}
@@ -50,6 +51,7 @@ func DeleteDocument(ctx context.Context,id string)error{
    if _,e=db.Exec(ctx,"delete from chichi_document_vectors where document_id=?",id);e!=nil{return e};if _,e=db.Exec(ctx,"delete from chichi_document_parts where document_id=?",id);e!=nil{return e};_,e=db.Exec(ctx,"delete from chichi_agent_documents where id=?",id);return e
   })
  });if e!=nil{return e};if !acquired{return errors.New("document store busy")};return nil
+ });if e!=nil{return e};if !locked{return errors.New("document indexing busy")};return nil
 }
 // ExtractDocument accepts only bounded local files. PDF requires Poppler's
 // pdftotext executable on PATH; scanned PDFs require prior OCR.

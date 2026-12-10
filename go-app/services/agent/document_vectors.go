@@ -55,7 +55,7 @@ func IndexDocument(ctx context.Context,id string,c DocumentEmbedding)(int,error)
  acquired,e:=cache.Lock("chichi:document:index",120*time.Second).Run(ctx,func(ctx context.Context)error{
   rows,e:=db.Select[documentRow](ctx,"select id,title,ciphertext from chichi_agent_documents where id=?",id);if e!=nil{return e};if len(rows)!=1{return errors.New("document not found")}
   body,e:=loadDocumentBody(ctx,rows[0]);if e!=nil{return e}
-  chunks:=allChunks(rows[0].Title,body);if len(chunks)>160{return errors.New("semantic index limited to 160 chunks; split this document")}
+  chunks:=allChunks(rows[0].Title,body);if _,e=db.Exec(ctx,"update chichi_agent_documents set chunk_count=? where id=?",len(chunks),id);e!=nil{return e};if len(chunks)>160{return errors.New("semantic index limited to 160 chunks; split this document")}
   // Resume after interruption; immutable documents and versioned vectors.
   indexed,e:=db.Select[vectorRow](ctx,"select ordinal,ciphertext from chichi_document_vectors where document_id=? and version=? order by ordinal",id,c.version());if e!=nil{return e}
   have:=map[int]bool{};for _,v:=range indexed{have[v.Ordinal]=true}
@@ -82,6 +82,8 @@ func allChunks(title,body string)[]evidence{
 }
 func scoreHybrid(ctx context.Context,rows []documentRow,query string,c DocumentEmbedding,mode string)([]evidence,error){
  if mode!="semantic"&&mode!="hybrid"{return nil,errors.New("invalid retrieval mode")}
+ if len(rows)==0{return nil,nil}
+ ids:=[]string{};for _,r:=range rows{ids=append(ids,r.ID)};count,e:=db.SelectOne[int64](ctx,"select count(*) from chichi_document_vectors where document_id in (?) and version=?",db.In(ids),c.version());if e!=nil{return nil,e};if count==0{return nil,errors.New("assigned documents have no semantic index")}
  vs,e:=c.embed(ctx,[]string{query},true);if e!=nil{return nil,e}
  candidates:=[]evidence{};q:=terms(query)
  for _,r:=range rows{

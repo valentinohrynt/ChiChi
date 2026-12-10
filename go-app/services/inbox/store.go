@@ -15,6 +15,9 @@ import (
 )
 
 type Row struct{
+ AgentTrace *string `json:"-"`
+ StudioRevision *string `json:"-"`
+ AgentID *string `json:"-"`
  PrivateSource *string `json:"-"`
  PrivateRevision *string `json:"-"`
  ID int64 `json:"id"`

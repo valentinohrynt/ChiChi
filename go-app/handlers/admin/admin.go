@@ -1,6 +1,7 @@
 package admin
 import(
  "crypto/sha256"
+ "encoding/json"
  "crypto/subtle"
  "net/http"
  "strconv"
@@ -26,7 +27,7 @@ func Auth(next http.Handler)http.Handler{return http.HandlerFunc(func(w http.Res
 })}
 type stateCount struct{Status string `json:"status"`;Total int64 `json:"total"`}
 type gatewayView struct{ID string `json:"id"`;Kind string `json:"type"`;Enabled bool `json:"enabled"`;AutoRead bool `json:"auto_read"`;AutoTyping bool `json:"auto_typing"`;Presence bool `json:"presence"`;Media bool `json:"media"`;Allowed int `json:"allowed"`}
-type turn struct{ID int64 `json:"id"`;Question string `json:"question"`;Answer string `json:"answer"`;Status string `json:"status"`;CreatedAt time.Time `json:"created_at"`;MediaKind string `json:"media_kind"`;Preview bool `json:"preview"`;Receipt *string `json:"receipt"`;RemoteChange *string `json:"remote_change"`;OutgoingChange *string `json:"outgoing_change"`}
+type turn struct{ID int64 `json:"id"`;Question string `json:"question"`;Answer string `json:"answer"`;Status string `json:"status"`;CreatedAt time.Time `json:"created_at"`;MediaKind string `json:"media_kind"`;Preview bool `json:"preview"`;Receipt *string `json:"receipt"`;RemoteChange *string `json:"remote_change"`;OutgoingChange *string `json:"outgoing_change"`;AgentTrace []agent.TraceStep `json:"agent_trace,omitempty"`}
 func Dashboard(r *web.Request)*web.Response{
  role:=operators.Role(r);s:=services.From(r);ai,rev,err:=services.AIConfig(r);if err!=nil{return web.Abort(503)}
  counts,err:=db.Select[stateCount](r,"select status,count(*) as total from chichi_messages where status!='erased' group by status");if err!=nil{return web.Abort(503)}
@@ -49,7 +50,7 @@ func Detail(r *web.Request)*web.Response{
  id,err:=strconv.ParseInt(r.PathValue("id"),10,64);if err!=nil{return web.Abort(404)}
  m,err:=db.SelectOne[inbox.Row](r,"select * from chichi_messages where id=? and status!='erased'",id);if err!=nil{return web.Abort(404)}
  rows,err:=db.Select[inbox.Row](r,"select * from chichi_messages where scope=? and status!='erased' order by id desc limit 30",m.Scope);if err!=nil{return web.Abort(503)}
- turns:=[]turn{};for i:=len(rows)-1;i>=0;i--{x:=rows[i];msg,e:=x.Message(r);if e!=nil{return web.Abort(503)};a:="";if x.Answer!=nil{a,e=crypt.DecryptString(r,*x.Answer);if e!=nil{return web.Abort(503)}};c,ok:=services.From(r).Gateways[x.GatewayID];if x.Transcript!=nil&&x.RemoteChange==nil{tr,e:=crypt.DecryptString(r,*x.Transcript);if e!=nil{return web.Abort(503)};msg.Text+="\n[Voice transcript: "+tr+"]"};preview:=ok&&c.OperatorPreview&&c.RouteHash()==x.RouteHash&&c.AllowsMedia(msg.MediaKind)&&x.RemoteChange==nil;if x.RemoteChange!=nil&&*x.RemoteChange=="deleted"{msg.Text="[Removed remotely]"};if x.OutgoingChange!=nil&&*x.OutgoingChange=="deleted"{a="[Removed remotely]"};turns=append(turns,turn{x.ID,msg.Text,a,x.Status,x.CreatedAt,msg.MediaKind,preview,x.Receipt,x.RemoteChange,x.OutgoingChange})}
+ turns:=[]turn{};for i:=len(rows)-1;i>=0;i--{x:=rows[i];msg,e:=x.Message(r);if e!=nil{return web.Abort(503)};a:="";if x.Answer!=nil{a,e=crypt.DecryptString(r,*x.Answer);if e!=nil{return web.Abort(503)}};c,ok:=services.From(r).Gateways[x.GatewayID];if x.Transcript!=nil&&x.RemoteChange==nil{tr,e:=crypt.DecryptString(r,*x.Transcript);if e!=nil{return web.Abort(503)};msg.Text+="\n[Voice transcript: "+tr+"]"};preview:=ok&&c.OperatorPreview&&c.RouteHash()==x.RouteHash&&c.AllowsMedia(msg.MediaKind)&&x.RemoteChange==nil;if x.RemoteChange!=nil&&*x.RemoteChange=="deleted"{msg.Text="[Removed remotely]"};if x.OutgoingChange!=nil&&*x.OutgoingChange=="deleted"{a="[Removed remotely]"};var trace []agent.TraceStep;if x.AgentTrace!=nil{raw,e:=crypt.DecryptString(r,*x.AgentTrace);if e!=nil||json.Unmarshal([]byte(raw),&trace)!=nil{return web.Abort(503)}};turns=append(turns,turn{x.ID,msg.Text,a,x.Status,x.CreatedAt,msg.MediaKind,preview,x.Receipt,x.RemoteChange,x.OutgoingChange,trace})}
  paused,err:=db.SelectOne[int64](r,"select count(*) from chichi_controls where scope=? and paused=?",m.Scope,true);if err!=nil{return web.Abort(503)}
  media,err:=db.Select[inbox.MediaRecord](r,"select id,kind,status,created_at from chichi_operator_media where scope=? order by created_at desc limit 30",m.Scope);if err!=nil{return web.Abort(503)}
  c,ok:=services.From(r).Gateways[m.GatewayID];valid:=ok&&c.RouteHash()==m.RouteHash&&m.RemoteChange==nil
