@@ -68,7 +68,7 @@ func Link(ctx context.Context,a,b string,confirmed bool)error{
 }
 func Unlink(ctx context.Context,scope string)error{if !ValidScope(scope){return errors.New("invalid contact")};_,e:=db.Exec(ctx,"update chichi_contacts set group_id=null where scope=?",scope);return e}
 func Erase(ctx context.Context,scope string)error{
- for _,q:=range []string{"delete from chichi_contact_teams where scope=?","delete from chichi_contacts where scope=?","delete from chichi_automation_runs where scope=?","delete from chichi_tool_actions where scope=?","delete from chichi_feedback where scope=?","delete from chichi_pipeline_events where scope=?","delete from chichi_revenue_entries where scope=?"}{if _,e:=db.Exec(ctx,q,scope);e!=nil{return e}};return nil
+ for _,q:=range []string{"delete from chichi_campaign_targets where scope=?","delete from chichi_campaign_consents where scope=?","delete from chichi_contact_teams where scope=?","delete from chichi_contacts where scope=?","delete from chichi_automation_runs where scope=?","delete from chichi_tool_actions where scope=?","delete from chichi_feedback where scope=?","delete from chichi_pipeline_events where scope=?","delete from chichi_revenue_entries where scope=?"}{if _,e:=db.Exec(ctx,q,scope);e!=nil{return e}};return nil
 }
-func HasUnresolvedAction(ctx context.Context,scope string)(bool,error){n,e:=db.SelectOne[int64](ctx,"select count(*) from chichi_tool_actions where scope=? and state in ('pending','executing','unknown')",scope);return n>0,e}
+func HasUnresolvedAction(ctx context.Context,scope string)(bool,error){n,e:=db.SelectOne[int64](ctx,"select count(*) from chichi_tool_actions where scope=? and state in ('pending','executing','unknown')",scope);if e!=nil||n>0{return n>0,e};n,e=db.SelectOne[int64](ctx,"select count(*) from chichi_campaign_targets where scope=? and state in ('sending','delivery_unknown')",scope);return n>0,e}
 func NormalizeLabel(v string)string{return strings.TrimSpace(v)}

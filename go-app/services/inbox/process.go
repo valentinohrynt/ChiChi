@@ -35,7 +35,7 @@ func(j Process) Handle(ctx context.Context)error{
   // Older unresolved rows must finish before a new turn is processed.
   earlier,err:=db.SelectOne[int64](ctx,"select count(*) from chichi_messages where scope=? and id<? and status in ('pending','ready','sending','delivery_unknown','human_pending','manual_ready')",r.Scope,r.ID)
   if err!=nil{return err};if earlier>0{return errors.New("earlier conversation turn unresolved")}
-  if err=crm.Ensure(ctx,r.Scope,r.GatewayID);err!=nil{return err}
+  if err=crm.Ensure(ctx,r.Scope,r.GatewayID);err!=nil{return err};if r.Status=="pending"&&m.MediaKind==""&&strings.EqualFold(strings.TrimSpace(m.Text),"STOP"){if err=crm.WriteCampaignConsent(ctx,r.Scope,"Customer sent STOP",false);err!=nil{return err}}
   if r.Status=="pending"{if _,err=automation.Execute(ctx,automation.Event{Key:r.EventKey,Scope:r.Scope,Gateway:r.GatewayID,Media:m.MediaKind,Trigger:"incoming"});err!=nil{return err}}
   paused,err:=db.SelectOne[int64](ctx,"select count(*) from chichi_controls where scope=? and paused=?",r.Scope,true)
   if err!=nil{return err};if paused>0&&r.Status!="manual_ready"{_,err=Set(ctx,r.EventKey,r.Status,"human_pending",nil,nil);return err}
