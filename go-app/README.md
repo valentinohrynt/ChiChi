@@ -54,3 +54,6 @@ After migration, visit /admin/agents. Configure multiple agents, channel assignm
 
 ## Platform modules (02–07)
 See [Platform](../docs/PLATFORM.md), [Workspace provisioning](../docs/GO_WORKSPACES.md), [Gateway and tool SDK](../docs/PLUGIN_SDK.md). Keep live delivery disabled during setup.
+
+## Manual acceptance (GitHub Actions paused)
+Use [Manual testing](../docs/MANUAL_TESTING.md) and [Platform status](../docs/PLATFORM_STATUS.md). No new CI runs are required. Do not enable live mode until local testing passes.

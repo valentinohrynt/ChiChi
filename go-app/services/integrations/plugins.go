@@ -1,6 +1,6 @@
 package integrations
 
-import(
+import("app/services/runtimeoptions";
  "context"
  "encoding/json"
  "errors"
@@ -22,7 +22,7 @@ func ParsePlugin(raw string)(PluginManifest,error){
 }
 func PluginCatalog()([]PluginManifest,error){
  out:=[]PluginManifest{{ID:"stock_example",Name:"Stock lookup example",Version:"1.0.0",Description:"Synthetic example only. Replace example.com with your authorized public HTTPS endpoint before enabling.",License:"Example configuration",Tools:[]Tool{{ID:"example_stock",Kind:"get",Description:"Read public stock by SKU",Endpoint:"https://example.com/stock",Parameters:[]Parameter{{Name:"sku",Type:"string",Description:"Exact SKU"}},Output:[]string{"stock"}}}}}
- path:=os.Getenv("CHICHI_PLUGIN_CATALOG_FILE");if path==""{return out,nil};if !filepath.IsAbs(path){return nil,errors.New("plugin catalog path must be absolute")}
+ path:=runtimeoptions.Get("CHICHI_PLUGIN_CATALOG_FILE");if path==""{return out,nil};if !filepath.IsAbs(path){return nil,errors.New("plugin catalog path must be absolute")}
  f,e:=os.Open(path);if e!=nil{return nil,e};defer f.Close();b,e:=io.ReadAll(io.LimitReader(f,262145));if e!=nil||len(b)>262144{return nil,errors.New("catalog exceeds limit")}
  var entries []PluginManifest;if json.Unmarshal(b,&entries)!=nil||len(entries)>32{return nil,errors.New("invalid plugin catalog")};seen:=map[string]bool{"stock_example":true}
  for _,m:=range entries{if seen[m.ID]{return nil,errors.New("duplicate plugin ID")};if e=m.Validate();e!=nil{return nil,e};seen[m.ID]=true;out=append(out,m)};return out,nil

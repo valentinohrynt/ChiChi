@@ -1,5 +1,5 @@
 package operators
-import("context";"crypto/subtle";"errors";"net";"net/http";"os";"strings";"regexp";"time";"golang.org/x/crypto/bcrypt";"go.laravel.com/db")
+import("app/services/runtimeoptions";"context";"crypto/subtle";"errors";"net";"net/http";"strings";"regexp";"time";"golang.org/x/crypto/bcrypt";"go.laravel.com/db")
 type Operator struct{Username,Role,PasswordHash string;Enabled bool}
 var usernamePattern=regexp.MustCompile("^[A-Za-z0-9_.-]{1,64}$")
 func ValidRole(role string)bool{switch role{case "viewer","support","catalog","publisher":return true};return false}
@@ -36,10 +36,10 @@ func Allows(role,method,path string)bool{
  // Optional trusted local reverse-proxy SSO. The proxy must strip inbound
  // identity headers and set the secret/verified subject after authentication.
 func ProxyRole(ctx context.Context,r *http.Request)(string,string,bool){
- secret:=os.Getenv("CHICHI_SSO_PROXY_SECRET");if len(secret)<32{return "","",false}
+ secret:=runtimeoptions.Get("CHICHI_SSO_PROXY_SECRET");if len(secret)<32{return "","",false}
  host,_,e:=net.SplitHostPort(r.RemoteAddr);if e!=nil||net.ParseIP(host)==nil||!net.ParseIP(host).IsLoopback(){return "","",false}
  key:=r.Header.Get("X-ChiChi-SSO-Proxy-Key");if subtle.ConstantTimeCompare([]byte(key),[]byte(secret))!=1{return "","",false}
  subject:=r.Header.Get("X-ChiChi-SSO-Subject");if !usernamePattern.MatchString(subject)||strings.TrimSpace(subject)!=subject{return "","",true}
- admin:=os.Getenv("CHICHI_SSO_ADMIN_SUBJECT");if admin!=""&&subject==admin{return subject,"admin",true}
+ admin:=runtimeoptions.Get("CHICHI_SSO_ADMIN_SUBJECT");if admin!=""&&subject==admin{return subject,"admin",true}
  rows,e:=db.Select[Operator](ctx,"select username,role,enabled from chichi_operators where username=?",subject);if e!=nil||len(rows)!=1||!rows[0].Enabled||!ValidRole(rows[0].Role){return subject,"",true};return subject,rows[0].Role,true
 }

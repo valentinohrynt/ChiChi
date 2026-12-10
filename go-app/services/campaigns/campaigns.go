@@ -1,8 +1,8 @@
 package campaigns
-import("context";"errors";"os";"strings";"time";"unicode/utf8";"app/services";"app/services/crm";"app/services/inbox";"app/services/integrations";"go.laravel.com/cache";"go.laravel.com/crypt";"go.laravel.com/db")
+import("app/services/runtimeoptions";"context";"errors";"strings";"time";"unicode/utf8";"app/services";"app/services/crm";"app/services/inbox";"app/services/integrations";"go.laravel.com/cache";"go.laravel.com/crypt";"go.laravel.com/db")
 type Campaign struct{ID string `json:"id"`;Name string `json:"name"`;State string `json:"state"`;Ciphertext string `json:"-"`;DueAt time.Time `json:"due_at"`;Text string `json:"text,omitempty"`}
 type Target struct{ID string `json:"id"`;CampaignID string `json:"campaign_id"`;Scope string `json:"scope"`;MessageID int64 `json:"message_id"`;RouteHash string `json:"-"`;State string `json:"state"`;UpdatedAt time.Time `json:"updated_at"`}
-func Enabled()bool{return os.Getenv("CHICHI_CAMPAIGNS_ENABLED")=="true"}
+func Enabled()bool{return runtimeoptions.Get("CHICHI_CAMPAIGNS_ENABLED")=="true"}
 func List(ctx context.Context)([]Campaign,[]Target,error){
  rows,e:=db.Select[Campaign](ctx,"select id,name,state,ciphertext,due_at from chichi_campaigns order by created_at desc limit 30");if e!=nil{return nil,nil,e};for i:=range rows{rows[i].Text,e=crypt.DecryptString(ctx,rows[i].Ciphertext);if e!=nil{return nil,nil,e}}
  ids:=[]string{};for _,r:=range rows{ids=append(ids,r.ID)};targets:=[]Target{};if len(ids)>0{targets,e=db.Select[Target](ctx,"select id,campaign_id,scope,message_id,route_hash,state,updated_at from chichi_campaign_targets where campaign_id in (?) order by updated_at desc limit 600",db.In(ids))};return rows,targets,e

@@ -1,16 +1,17 @@
-# Platform completion checklist
+# ChiChi platform status — manual testing branch
 
-Source implementation status only. GitHub Actions are temporarily paused at the owner's request. New changes have not been compiled or tested locally; do not treat this as production acceptance.
+GitHub Actions workflow files are temporarily removed. The following is implementation/source status only. Changes after the last successful CI have not been built or tested; run MANUAL_TESTING.md locally before deployment.
 
-| Area | Implemented in source | Remaining / limits |
+| Area | Source implemented | Boundaries / remaining |
 |---|---|---|
-| Agent Studio | Multi-agent profiles, provider credentials, delegation, bounded parallel specialist advice, playground, history, grants, traces | Live provider validation; parallel advice is bounded and does not execute side effects |
-| RAG | TXT/MD/DOCX/PDF, optional local OCR, 512 KB extracted text, batched indexing, lexical/semantic/hybrid, scope, sources | Poppler/Tesseract installation, live embedding validation, mixed text/scanned PDFs may need preprocessing |
-| Tools | REST/MCP, nested bounded schemas, OAuth PKCE/client credentials/refresh, host-approved stdio, approval ledger | Real provider compatibility, no unrestricted JSON Schema or arbitrary shell execution |
-| CRM | Profiles, assignment, teams, optional contact ACL, pipeline, verified links, consented shared memory | Live isolation and consent-revocation validation |
-| Automation | DAG, conditions, triggers, schedules, UTC cron, external action drafts, dedupe, campaigns with recipient consent and approval | Gateway delivery and failure-path validation; campaign limits intentional |
-| Analytics | Usage, CSAT, pipeline, invoice CSV reconciliation, confirmed request-linked verified payment/refund attribution | Real invoice/payment data, no automatic proof of payment or causal marketing attribution |
-| Workspaces | Separate database/credentials/storage/processes, provisioning CLI and loopback GUI, optional trusted identity proxy | External identity provider/proxy setup; shared-database tenancy not implemented |
-| Ecosystem | SDK, local plugin catalog, manifest preview/import as disabled tool, examples, security/contribution guides | Public hosted marketplace, root project license decision, community release and redistribution review |
+| Agent Studio | Multiple configurable agents, individual providers/API keys/tools, semantic handoff, sticky routing, human escalation, playground, encrypted revisions, traces, opt-in parallel advice | Two read-only non-commerce advisors, fixed shared budget. No unrestricted swarm. Live testing required. |
+| Document RAG | TXT/MD/DOCX/PDF, opt-in local Tesseract/Poppler OCR, increased bounded text/chunks, lexical/semantic/hybrid, scoped documents, encrypted chunks/vectors, citations | 8 MiB upload, 512,000 extracted bytes, 640 semantic chunks and OCR up to 20 pages. No unlimited corpus or mixed scanned/text PDF page OCR. Live Voyage and Windows OCR test pending. |
+| Integrations | REST GET, approval-gated POST/MCP, published catalog lookup, bounded nested schema, MCP discovery, 2025/2026 HTTP + SSE, explicit OAuth authorization-code PKCE and client credentials, encrypted refresh, host-allowlisted stdio | OAuth endpoints/client must be configured; not universal dynamic discovery/registration. Stdio requires trusted installed executable and OS isolation. No arbitrary JSON Schema features. |
+| CRM | Scoped contacts, notes, labels, pipeline, assignment, verified identity links, team management, opt-in contact ACL, consented cross-channel facts, one-time CSAT | Cross-channel facts are explicitly approved by both linked contacts; no raw history or private lookup sharing. Operator and negative-access tests pending. |
+| Automation | Linear and branching canvas, cycle validation, incoming/delivery/daily/UTC cron, local actions, approval-gated external action nodes, dedupe | Bounded graph and deterministic actions; external mutations not automatic, no arbitrary code. |
+| Campaigns | Consent registry, draft/approval, schedule, bounded existing direct recipients, STOP opt-out, uncertain-delivery reconciliation | Disabled by default; at most 20 recipients/draft, 1 recipient per scheduler minute, direct allowlists, recent conversations and provider rules. No unsolicited bulk sending or automatic retry. |
+| Analytics | Usage/token estimates, agent/channel delivery, CSAT, pipeline history, conversion by gateway, OpenRouter reported cost when returned, verified invoice CSV reconciliation, external payment/refund revenue ledger | Imported invoice and payment references are operator-verified, not automatic billing/payment provider verification. No causal marketing attribution. |
+| Workspaces | Isolated instance provisioning CLI, directory links, authenticated local host manager GUI, separate DB/APP_KEY/queues/storage, trusted-proxy SSO adapter | Separate installations (can use distinct schemas on a shared server); no shared-table multi-tenant rewrite or embedded OIDC identity provider. SSO needs separately configured trusted proxy/IdP. |
+| Ecosystem | SDK docs/examples, local curated plugin catalog, manifest preview/import, disabled drafts, security and contributor guide | No hosted public marketplace or executable package installer. Root project license remains owner decision; verify third-party rights. |
 
-See [LOCAL_TESTING.md](LOCAL_TESTING.md). Do not enable live delivery before controlled sandbox acceptance. Keep production credentials, database and accounts separate. Never blindly retry uncertain external mutations.
+No production live tests have been performed for these changes. Keep all live/opt-in flags off until authorized sandbox testing passes. Do not regenerate an existing APP_KEY or run smoke commands against a real database.

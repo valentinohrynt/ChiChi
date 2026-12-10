@@ -1,9 +1,9 @@
 package operators
-import("context";"errors";"os";"strings";"time";"app/services/integrations";"go.laravel.com/cache";"go.laravel.com/db")
+import("app/services/runtimeoptions";"context";"errors";"strings";"time";"app/services/integrations";"go.laravel.com/cache";"go.laravel.com/db")
 type userKey struct{}
 func WithUser(ctx context.Context,user string)context.Context{return context.WithValue(ctx,userKey{},user)}
 func Username(ctx context.Context)string{v,_:=ctx.Value(userKey{}).(string);return v}
-func Scoped(ctx context.Context)bool{return os.Getenv("CHICHI_CONTACT_ACL")=="true"&&(Role(ctx)=="support"||Role(ctx)=="viewer")}
+func Scoped(ctx context.Context)bool{return runtimeoptions.Get("CHICHI_CONTACT_ACL")=="true"&&(Role(ctx)=="support"||Role(ctx)=="viewer")}
 func ScopePredicate(alias string,user string)(string,[]any){
  // Alias is a fixed internal SQL identifier, not request input.
  return "("+alias+".scope in (select scope from chichi_contacts where assignee=?) or "+alias+".scope in (select ct.scope from chichi_contact_teams ct join chichi_team_members tm on ct.team_id=tm.team_id where tm.username=?))",[]any{user,user}

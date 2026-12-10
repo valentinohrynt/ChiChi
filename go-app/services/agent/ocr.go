@@ -1,6 +1,7 @@
 package agent
 
 import (
+ "app/services/runtimeoptions"
  "bytes"
  "context"
  "errors"
@@ -18,10 +19,10 @@ import (
 var pdfPages=regexp.MustCompile("(?m)^Pages:[ \\t]+([0-9]+)")
 var ocrSlot=make(chan struct{},1)
 func OCRPDF(ctx context.Context,raw []byte)(string,error){
- if os.Getenv("CHICHI_DOCUMENT_OCR")!="true"{return "",errors.New("scanned PDF: enable CHICHI_DOCUMENT_OCR and install Poppler/Tesseract")}
+ if runtimeoptions.Get("CHICHI_DOCUMENT_OCR")!="true"{return "",errors.New("scanned PDF: enable CHICHI_DOCUMENT_OCR and install Poppler/Tesseract")}
  select{case ocrSlot<-struct{}{}:defer func(){<-ocrSlot}();default:return "",errors.New("OCR busy; retry later")}
  ctx,cancel:=context.WithTimeout(ctx,90*time.Second);defer cancel()
- lang:=os.Getenv("CHICHI_OCR_LANGUAGE");if lang==""{lang="eng"}
+ lang:=runtimeoptions.Get("CHICHI_OCR_LANGUAGE");if lang==""{lang="eng"}
  if !regexp.MustCompile("^[a-z]{3}(\\+[a-z]{3}){0,2}$").MatchString(lang){return "",errors.New("invalid OCR language")}
  for _,name:=range []string{"pdfinfo","pdftoppm","tesseract"}{if _,e:=exec.LookPath(name);e!=nil{return "",errors.New("OCR needs pdfinfo, pdftoppm and tesseract on PATH")}}
  dir,e:=os.MkdirTemp("","chichi-ocr-");if e!=nil{return "",e};defer os.RemoveAll(dir)
