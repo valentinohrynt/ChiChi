@@ -10,6 +10,7 @@ import(
  "app/services/analytics"
  "app/services/automation"
  "app/services/crm"
+ "app/services/workspacedirectory"
  "app/services/integrations"
  "app/services/inbox"
  "go.laravel.com/crypt"
@@ -97,4 +98,15 @@ func ToolDiscover(r *web.Request)*web.Response{
  var f struct{Endpoint,Token,ID string};if r.BindInto(&f)!=nil{return web.Abort(422)}
  ctx,cancel:=context.WithTimeout(r,35*time.Second);defer cancel()
  items,e:=integrations.Discover(ctx,f.Endpoint,f.Token,f.ID);if e!=nil{return web.JSON(map[string]any{"error":"Discovery failed. Verify HTTPS endpoint, bearer token and supported protocol."}).WithStatus(422)};return web.JSON(map[string]any{"tools":items})
+}
+
+func FeedbackIssue(r *web.Request)*web.Response{
+ role:=operators.Role(r);if role!="admin"&&role!="support"{return web.Abort(403)}
+ var f struct{MessageID int64 `json:"message_id"`};if r.BindInto(&f)!=nil{return web.Abort(422)}
+ token,e:=crm.IssueFeedback(r,f.MessageID);if e!=nil{return web.JSON(map[string]string{"error":"A delivered reply without submitted feedback is required."}).WithStatus(422)};return web.JSON(map[string]string{"path":"/feedback/"+token})
+}
+func Workspaces(r *web.Request)*web.Response{
+ if operators.Role(r)!="admin"{return web.Abort(403)}
+ links,e:=workspacedirectory.Load();if e!=nil{return web.Text("Invalid workspace directory configuration.").WithStatus(422)}
+ return inertia.Render("Platform",inertia.Props{"role":"admin","section":"workspaces","workspaces":links})
 }

@@ -48,7 +48,9 @@ func Update(ctx context.Context,c Contact,p Profile,stage,assignee string)error{
  if !ValidStage(stage)||p.Validate()!=nil{return errors.New("invalid contact update")}
  if assignee!=""{n,e:=db.SelectOne[int64](ctx,"select count(*) from chichi_operators where username=? and enabled=? and role=?",assignee,true,"support");if e!=nil{return e};if n!=1{return ErrAssigneeUnavailable}}
  raw,e:=json.Marshal(p);if e!=nil{return e};sealed,e:=crypt.EncryptString(ctx,string(raw));if e!=nil{return e};rev,e:=integrations.NewID();if e!=nil{return e};var owner any;if assignee!=""{owner=assignee}
- res,e:=db.Exec(ctx,"update chichi_contacts set ciphertext=?,revision=?,stage=?,assignee=?,updated_at=? where scope=? and revision=?",sealed,rev,stage,owner,time.Now().UTC(),c.Scope,c.Revision);if e!=nil{return e};n,e:=res.RowsAffected();if e!=nil||n!=1{return errors.New("contact changed")};return nil
+ return db.Transaction(ctx,func(ctx context.Context)error{
+ res,e:=db.Exec(ctx,"update chichi_contacts set ciphertext=?,revision=?,stage=?,assignee=?,updated_at=? where scope=? and revision=?",sealed,rev,stage,owner,time.Now().UTC(),c.Scope,c.Revision);if e!=nil{return e};n,e:=res.RowsAffected();if e!=nil||n!=1{return errors.New("contact changed")};if c.Stage!=stage{_,e=db.Exec(ctx,"insert into chichi_pipeline_events (scope,gateway_id,from_stage,to_stage,created_at) values (?,?,?,?,?)",c.Scope,c.GatewayID,c.Stage,stage,time.Now().UTC());if e!=nil{return e}};return nil
+ })
 }
 func Assigned(c Contact)string{if c.Assignee==nil{return ""};return *c.Assignee}
 func HasLabel(c Contact,v string)bool{for _,x:=range c.Profile.Labels{if x==v{return true}};return false}
@@ -64,7 +66,7 @@ func Link(ctx context.Context,a,b string,confirmed bool)error{
 }
 func Unlink(ctx context.Context,scope string)error{if !ValidScope(scope){return errors.New("invalid contact")};_,e:=db.Exec(ctx,"update chichi_contacts set group_id=null where scope=?",scope);return e}
 func Erase(ctx context.Context,scope string)error{
- for _,q:=range []string{"delete from chichi_contacts where scope=?","delete from chichi_automation_runs where scope=?","delete from chichi_tool_actions where scope=?"}{if _,e:=db.Exec(ctx,q,scope);e!=nil{return e}};return nil
+ for _,q:=range []string{"delete from chichi_contacts where scope=?","delete from chichi_automation_runs where scope=?","delete from chichi_tool_actions where scope=?","delete from chichi_feedback where scope=?","delete from chichi_pipeline_events where scope=?"}{if _,e:=db.Exec(ctx,q,scope);e!=nil{return e}};return nil
 }
 func HasUnresolvedAction(ctx context.Context,scope string)(bool,error){n,e:=db.SelectOne[int64](ctx,"select count(*) from chichi_tool_actions where scope=? and state in ('pending','executing','unknown')",scope);return n>0,e}
 func NormalizeLabel(v string)string{return strings.TrimSpace(v)}
