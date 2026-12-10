@@ -91,3 +91,10 @@ func AnalyticsIndex(r *web.Request)*web.Response{
  days,_:=strconv.Atoi(r.URL.Query().Get("days"));report,e:=analytics.Build(r,days);if e!=nil{return web.Abort(503)}
  return inertia.Render("Platform",inertia.Props{"role":role,"section":"analytics","report":report})
 }
+
+func ToolDiscover(r *web.Request)*web.Response{
+ if operators.Role(r)!="admin"{return web.Abort(403)}
+ var f struct{Endpoint,Token,ID string};if r.BindInto(&f)!=nil{return web.Abort(422)}
+ ctx,cancel:=context.WithTimeout(r,35*time.Second);defer cancel()
+ items,e:=integrations.Discover(ctx,f.Endpoint,f.Token,f.ID);if e!=nil{return web.JSON(map[string]any{"error":"Discovery failed. Verify HTTPS endpoint, bearer token and supported protocol."}).WithStatus(422)};return web.JSON(map[string]any{"tools":items})
+}

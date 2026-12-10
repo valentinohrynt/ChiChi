@@ -23,6 +23,7 @@ func Web(route *routing.Router, cfg *config.Config) {
  secure.Post("/gateways",admin.GatewaySettings)
  secure.Get("/tools",admin.ToolIndex)
  secure.Post("/tools",admin.ToolSave)
+ secure.Post("/tools/discover",admin.ToolDiscover)
  secure.Post("/tools/review",admin.ToolReview)
  secure.Get("/crm",admin.CRMIndex)
  secure.Post("/crm",admin.CRMSave)
