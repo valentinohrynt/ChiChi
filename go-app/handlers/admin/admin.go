@@ -21,6 +21,7 @@ func Auth(next http.Handler)http.Handler{return http.HandlerFunc(func(w http.Res
  if s.AdminUsername==""||len(s.AdminPassword)<16{http.NotFound(w,r);return}
  u,p,ok:=r.BasicAuth();a,b:=sha256.Sum256([]byte(u)),sha256.Sum256([]byte(s.AdminUsername));c,d:=sha256.Sum256([]byte(p)),sha256.Sum256([]byte(s.AdminPassword))
  role:="";if ok{if subtle.ConstantTimeCompare(a[:],b[:])&subtle.ConstantTimeCompare(c[:],d[:])==1{role="admin"}else if u!=s.AdminUsername{role=operators.Authenticate(r.Context(),u,p)}}
+ if user,proxyRole,verified:=operators.ProxyRole(r.Context(),r);verified{u=user;role=proxyRole}
  if role==""{w.Header().Set("WWW-Authenticate","Basic realm=ChiChi");http.Error(w,"Authentication required",401);return}
  if !operators.Allows(role,r.Method,r.URL.Path){http.Error(w,"Forbidden",403);return}
  ctx:=operators.WithUser(operators.WithRole(r.Context(),role),u)

@@ -14,6 +14,7 @@ func workspaceCommand(args []string)error{
  if len(args)<1{return errors.New("workspace create NAME --port 8101 | workspace list | workspace start NAME")}
  root,e:=workspaceRoot();if e!=nil{return e}
  switch args[0]{
+ case "manager":return runWorkspaceManager(root,args[1:])
  case "list":
   if len(args)!=1{return errors.New("workspace list takes no arguments")};rows,e:=os.ReadDir(root);if os.IsNotExist(e){return nil};if e!=nil{return e};for _,r:=range rows{dir,e:=workspaceDir(root,r.Name());if e!=nil{continue};raw,e:=os.ReadFile(filepath.Join(dir,".env"));if e!=nil{continue};fmt.Printf("%s\t http://127.0.0.1:%d/admin\n",r.Name(),workspacePort(string(raw)))};return nil
  case "create":
