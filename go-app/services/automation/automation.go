@@ -12,17 +12,18 @@ import(
  "go.laravel.com/db"
 )
 type Step struct{Action string `json:"action"`;Value string `json:"value"`}
-type Rule struct{ID string `json:"id"`;Name string `json:"name"`;Enabled bool `json:"enabled"`;Trigger string `json:"trigger"`;Gateway string `json:"gateway"`;Media string `json:"media"`;Stage string `json:"stage"`;Label string `json:"label"`;Steps []Step `json:"steps"`}
+type Rule struct{ID string `json:"id"`;Name string `json:"name"`;Enabled bool `json:"enabled"`;Trigger string `json:"trigger"`;Gateway string `json:"gateway"`;Media string `json:"media"`;Stage string `json:"stage"`;Label string `json:"label"`;Steps []Step `json:"steps"`;Start string `json:"start,omitempty"`;Nodes []Node `json:"nodes,omitempty"`}
 type Row struct{ID string `json:"id"`;Revision string `json:"revision"`;Ciphertext string `json:"-"`;Enabled bool `json:"enabled"`;UpdatedAt time.Time `json:"-"`}
 type Entry struct{Row;Rule Rule `json:"rule"`}
 type Event struct{Key,Scope,Gateway,Media,Trigger,RuleID string}
 type Run struct{RuleID string `json:"rule_id"`;State string `json:"state"`;CreatedAt time.Time `json:"created_at"`}
 func(r Rule)Validate()error{
- if !integrations.IDPattern.MatchString(r.ID)||strings.TrimSpace(r.Name)==""||len(r.Name)>100||len(r.Gateway)>64||len(r.Steps)==0||len(r.Steps)>6{return errors.New("invalid automation")}
+ if !integrations.IDPattern.MatchString(r.ID)||strings.TrimSpace(r.Name)==""||len(r.Name)>100||len(r.Gateway)>64||(len(r.Steps)==0&&len(r.Nodes)==0)||len(r.Steps)>6{return errors.New("invalid automation")}
  if r.Trigger!="incoming"&&r.Trigger!="delivered"&&r.Trigger!="daily"{return errors.New("invalid trigger")}
  if r.Trigger!="incoming"&&r.Media!=""{return errors.New("media condition only supported on incoming events")};if r.Media!=""&&r.Media!="text"&&r.Media!="image"&&r.Media!="audio"&&r.Media!="document"&&r.Media!="video"{return errors.New("invalid media condition")}
  if r.Stage!=""&&!crm.ValidStage(r.Stage)||r.Label!=""&&!crm.ValidLabel(r.Label){return errors.New("invalid conditions")}
- for _,s:=range r.Steps{switch s.Action{case "add_label","remove_label":if !crm.ValidLabel(s.Value){return errors.New("invalid label")};case "set_stage":if !crm.ValidStage(s.Value){return errors.New("invalid stage")};case "assign_operator","assign_agent":if len(s.Value)>64{return errors.New("invalid assignment")};case "hold":if s.Value!=""||r.Trigger!="incoming"{return errors.New("hold only supported for incoming messages")};default:return errors.New("invalid action")}}
+ if e:=r.validateGraph();e!=nil{return e}
+ for _,s:=range r.AllSteps(){switch s.Action{case "add_label","remove_label":if !crm.ValidLabel(s.Value){return errors.New("invalid label")};case "set_stage":if !crm.ValidStage(s.Value){return errors.New("invalid stage")};case "assign_operator","assign_agent":if len(s.Value)>64{return errors.New("invalid assignment")};case "hold":if s.Value!=""||r.Trigger!="incoming"{return errors.New("hold only supported for incoming messages")};default:return errors.New("invalid action")}}
  return nil
 }
 func Entries(ctx context.Context)([]Entry,error){rows,e:=db.Select[Row](ctx,"select id,revision,ciphertext,enabled,updated_at from chichi_automation_rules order by id limit 32");if e!=nil{return nil,e};out:=[]Entry{};for _,r:=range rows{var v Rule;raw,e:=crypt.DecryptString(ctx,r.Ciphertext);if e!=nil{return nil,e};if e=json.Unmarshal([]byte(raw),&v);e!=nil{return nil,e};out=append(out,Entry{r,v})};return out,nil}
@@ -52,7 +53,7 @@ func Execute(ctx context.Context,ev Event)(bool,error){
   e=db.Transaction(ctx,func(ctx context.Context)error{
    n,e:=db.SelectOne[int64](ctx,"select count(*) from chichi_automation_runs where id=?",id);if e!=nil||n>0{return e}
    c,e:=crm.Get(ctx,ev.Scope);if e!=nil{return e};if c.Scope==""{return nil}
-   state:="skipped";if matches(r,ev,c){p,stage,owner,stop:=apply(r,c);if e=crm.Update(ctx,c,p,stage,owner);e!=nil{if errors.Is(e,crm.ErrAssigneeUnavailable){_,e=db.Exec(ctx,"insert into chichi_automation_runs (id,rule_id,event_key,scope,state,created_at) values (?,?,?,?,?,?)",id,r.ID,ev.Key,ev.Scope,"failed",time.Now().UTC());return e};return e};if stop{now:=time.Now().UTC();if _,e=db.Table("chichi_controls").Upsert(ctx,[]db.Values{{"scope":ev.Scope,"paused":true,"created_at":now,"updated_at":now}},[]string{"scope"},[]string{"paused","updated_at"});e!=nil{return e};hold=true};state="applied"}
+   state:="skipped";if matches(r,ev,c){p,stage,owner,stop,_:=r.Evaluate(c,ev);if e=crm.Update(ctx,c,p,stage,owner);e!=nil{if errors.Is(e,crm.ErrAssigneeUnavailable){_,e=db.Exec(ctx,"insert into chichi_automation_runs (id,rule_id,event_key,scope,state,created_at) values (?,?,?,?,?,?)",id,r.ID,ev.Key,ev.Scope,"failed",time.Now().UTC());return e};return e};if stop{now:=time.Now().UTC();if _,e=db.Table("chichi_controls").Upsert(ctx,[]db.Values{{"scope":ev.Scope,"paused":true,"created_at":now,"updated_at":now}},[]string{"scope"},[]string{"paused","updated_at"});e!=nil{return e};hold=true};state="applied"}
    _,e=db.Exec(ctx,"insert into chichi_automation_runs (id,rule_id,event_key,scope,state,created_at) values (?,?,?,?,?,?)",id,r.ID,ev.Key,ev.Scope,state,time.Now().UTC());return e
   });if e!=nil{return hold,e}
  };return hold,nil

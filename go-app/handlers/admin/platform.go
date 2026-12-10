@@ -83,7 +83,7 @@ func AutomationSave(r *web.Request)*web.Response{
  var rule automation.Rule;d:=json.NewDecoder(strings.NewReader(f.Snapshot));d.DisallowUnknownFields();if d.Decode(&rule)!=nil||!json.Valid([]byte(f.Snapshot)){return web.Abort(422)}
  s,_,e:=agent.LoadStudio(r);if e!=nil{return web.Abort(503)}
  if rule.Gateway!=""{if _,ok:=services.From(r).Gateways[rule.Gateway];!ok{return web.Abort(422)}}
- for _,v:=range rule.Steps{if v.Action=="assign_agent"&&v.Value!=""{if _,ok:=s.Find(v.Value);!ok{return web.Abort(422)}};if v.Action=="assign_operator"&&v.Value!=""{n,e:=db.SelectOne[int64](r,"select count(*) from chichi_operators where username=? and role=? and enabled=?",v.Value,"support",true);if e!=nil||n!=1{return web.Abort(422)}}}
+ for _,v:=range rule.AllSteps(){if v.Action=="assign_agent"&&v.Value!=""{if _,ok:=s.Find(v.Value);!ok{return web.Abort(422)}};if v.Action=="assign_operator"&&v.Value!=""{n,e:=db.SelectOne[int64](r,"select count(*) from chichi_operators where username=? and role=? and enabled=?",v.Value,"support",true);if e!=nil||n!=1{return web.Abort(422)}}}
  if e=automation.Save(r,rule,f.Revision);e!=nil{return web.Text(e.Error()).WithStatus(422)};return web.Redirect("/admin/automation?result=saved")
 }
 func AnalyticsIndex(r *web.Request)*web.Response{

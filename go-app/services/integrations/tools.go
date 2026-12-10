@@ -72,7 +72,7 @@ func safeClient()*http.Client{
 func request(ctx context.Context,t Tool,method string,args map[string]any,body any)([]byte,error){
  u,e:=url.Parse(t.Endpoint);if e!=nil{return nil,e};var reader io.Reader
  if method=="GET"{q:=u.Query();for k,v:=range args{q.Set(k,fmt.Sprint(v))};u.RawQuery=q.Encode()}else{raw,e:=json.Marshal(body);if e!=nil{return nil,e};reader=bytes.NewReader(raw)}
- r,e:=http.NewRequestWithContext(ctx,method,u.String(),reader);if e!=nil{return nil,e};r.Header.Set("Accept","application/json");if t.Kind=="mcp_approval"{r.Header.Set("Accept","application/json, text/event-stream");r.Header.Set("MCP-Protocol-Version","2026-07-28");r.Header.Set("Mcp-Method","tools/call");r.Header.Set("Mcp-Name",t.RemoteTool)};if method!="GET"{r.Header.Set("Content-Type","application/json")};if t.Token!=""{r.Header.Set("Authorization","Bearer "+t.Token)}
+ r,e:=http.NewRequestWithContext(ctx,method,u.String(),reader);if e!=nil{return nil,e};r.Header.Set("Accept","application/json");if t.Kind=="mcp_approval"{r.Header.Set("Accept","application/json, text/event-stream");r.Header.Set("MCP-Protocol-Version","2026-07-28");if b,ok:=body.(map[string]any);ok{if m,ok:=b["method"].(string);ok{r.Header.Set("Mcp-Method",m);if m=="tools/call"{r.Header.Set("Mcp-Name",t.RemoteTool)}}}};if method!="GET"{r.Header.Set("Content-Type","application/json")};if t.Token!=""{r.Header.Set("Authorization","Bearer "+t.Token)}
  res,e:=safeClient().Do(r);if e!=nil{return nil,errors.New("external request failed")};defer res.Body.Close();raw,e:=io.ReadAll(io.LimitReader(res.Body,65537));if e!=nil||len(raw)>65536||res.StatusCode<200||res.StatusCode>=300{return nil,errors.New("external response unconfirmed")};return raw,nil
 }
 func project(raw []byte,fields []string)(string,error){
