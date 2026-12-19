@@ -19,6 +19,7 @@ import(
  "go.laravel.com/crypt"
  "go.laravel.com/db"
  "go.laravel.com/cache"
+ "app/services/knowledge"
 )
 const maxDocumentBytes=512000
 const maxUploadBytes=8*1024*1024
@@ -39,7 +40,9 @@ func SaveDocument(ctx context.Context,title,body string)(string,error){
    if _,e=db.Exec(ctx,"insert into chichi_agent_documents (id,title,ciphertext,chunk_count,created_at,updated_at) values (?,?,?,?,?,?)",id,title,cipher,len(allChunks(title,body)),now,now);e!=nil{return e}
    r:=[]rune(body);for start,n:=0,0;start<len(r);start,n=start+5000,n+1{end:=start+5000;if end>len(r){end=len(r)};sealed,e:=crypt.EncryptString(ctx,string(r[start:end]));if e!=nil{return e};if _,e=db.Exec(ctx,"insert into chichi_document_parts (document_id,ordinal,ciphertext) values (?,?,?)",id,n,sealed);e!=nil{return e}};return nil
   })
- });if e!=nil{return "",e};if !acquired{return "",errors.New("document store busy")};return id,nil
+ });if e!=nil{return "",e};if !acquired{return "",errors.New("document store busy")}
+ if advancedRAGEnabled(){if _,e:=knowledge.SyncLegacyDocument(ctx,id,title,body,nil);e!=nil{_,_=db.Exec(ctx,"delete from chichi_document_vectors where document_id=?",id);_,_=db.Exec(ctx,"delete from chichi_document_parts where document_id=?",id);_,_=db.Exec(ctx,"delete from chichi_agent_documents where id=?",id);return "",errors.New("advanced knowledge ingestion failed")}}
+ return id,nil
 }
 func DeleteDocument(ctx context.Context,id string)error{
  if !studioID.MatchString(id){return errors.New("invalid document")}
@@ -51,7 +54,9 @@ func DeleteDocument(ctx context.Context,id string)error{
    if _,e=db.Exec(ctx,"delete from chichi_document_vectors where document_id=?",id);e!=nil{return e};if _,e=db.Exec(ctx,"delete from chichi_document_parts where document_id=?",id);e!=nil{return e};_,e=db.Exec(ctx,"delete from chichi_agent_documents where id=?",id);return e
   })
  });if e!=nil{return e};if !acquired{return errors.New("document store busy")};return nil
- });if e!=nil{return e};if !locked{return errors.New("document indexing busy")};return nil
+ });if e!=nil{return e};if !locked{return errors.New("document indexing busy")}
+ if advancedRAGEnabled(){if e:=knowledge.DeleteDocument(ctx,"default",id);e!=nil{return e}}
+ return nil
 }
 // ExtractDocument accepts only bounded local files. PDF requires Poppler's
 // pdftotext executable on PATH; scanned PDFs require prior OCR.
@@ -114,7 +119,27 @@ func RetrieveDocuments(ctx context.Context,ids []string,query string,embedding D
  if len(ids)==0||len(ids)>8||len(query)>500||len(terms(query))==0{return "",nil,errors.New("invalid document search")}
  for _,id:=range ids{if !studioID.MatchString(id){return "",nil,errors.New("invalid document scope")}}
  rows,e:=db.Select[documentRow](ctx,"select id,title,ciphertext from chichi_agent_documents where id in (?) order by id limit 8",db.In(ids));if e!=nil{return "",nil,e}
+ legacyStart:=time.Now()
+ legacyText,legacySources,legacyErr:=retrieveLegacyEvidence(ctx,rows,query,embedding,mode)
+ legacyMS:=time.Since(legacyStart).Milliseconds()
+ if !advancedRAGEnabled(){return legacyText,legacySources,legacyErr}
+ advancedStart:=time.Now()
+ advanced,advancedErr:=advancedRetrieveDocuments(ctx,rows,query,mode)
+ advancedMS:=time.Since(advancedStart).Milliseconds()
+ rollout:=advancedRAGRollout()
+ selected:="legacy"
+ if rollout=="primary"&&advancedErr==nil&&(len(advanced.Sources)>0||legacyErr!=nil||len(legacySources)==0){
+  selected="advanced"
+  recordRetrievalComparison(ctx,mode,rollout,legacySources,legacyErr,legacyMS,advanced,advancedErr,advancedMS,selected)
+  return advanced.Evidence,advanced.Sources,nil
+ }
+ if rollout=="primary"&&advancedErr==nil&&len(advanced.Sources)==0&&len(legacySources)>0{selected="legacy_fallback_empty_advanced"}
+ recordRetrievalComparison(ctx,mode,rollout,legacySources,legacyErr,legacyMS,advanced,advancedErr,advancedMS,selected)
+ return legacyText,legacySources,legacyErr
+}
+func retrieveLegacyEvidence(ctx context.Context,rows []documentRow,query string,embedding DocumentEmbedding,mode string)(string,[]string,error){
  candidates:=[]evidence{}
+ var e error
  if mode=="semantic"||mode=="hybrid"{if embedding.Ready(){candidates,e=scoreHybrid(ctx,rows,query,embedding,mode);if e!=nil&&mode=="semantic"{return "",nil,e};if e==nil&&mode=="semantic"{return renderEvidence(candidates)}}else if mode=="semantic"{return "",nil,errors.New("semantic retrieval not configured")};if e==nil&&len(candidates)>0{return renderEvidence(candidates)}}
  for _,r:=range rows{body,e:=loadDocumentBody(ctx,r);if e!=nil{return "",nil,e};candidates=append(candidates,rankDocument(r.Title,body,query)...)}
  return renderEvidence(candidates)

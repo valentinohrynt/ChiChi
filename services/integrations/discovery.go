@@ -11,9 +11,10 @@ func parseDiscovery(raw []byte)([]Discovered,string,error){
    // Reject constraints the local manifest cannot preserve.
    var fields map[string]json.RawMessage;_ =json.Unmarshal(p,&fields);for k:=range fields{if k!="type"&&k!="description"&&k!="title"{d.Compatible=false}};if len(v.Description)>300{v.Description=""};d.Parameters=append(d.Parameters,Parameter{Name:name,Type:v.Type,Description:v.Description})
   };var root map[string]json.RawMessage;_ =json.Unmarshal(t.InputSchema,&root);for k:=range root{if k!="type"&&k!="properties"&&k!="required"&&k!="additionalProperties"&&k!="title"&&k!="description"&&k!="$schema"{d.Compatible=false}};sort.Slice(d.Parameters,func(i,j int)bool{return d.Parameters[i].Name<d.Parameters[j].Name})
- };if !d.Compatible{if _,e:=schemaMap(t.InputSchema);e==nil{d.Compatible=true;d.Parameters=[]Parameter{};d.InputSchema=t.InputSchema}};out=append(out,d)}
+ };if !d.Compatible&&hasNestedProperty(t.InputSchema){if _,e:=schemaMap(t.InputSchema);e==nil{d.Compatible=true;d.Parameters=[]Parameter{};d.InputSchema=t.InputSchema}};out=append(out,d)}
  if len(r.Result.NextCursor)>1000{return nil,"",errors.New("invalid MCP cursor")};return out,r.Result.NextCursor,nil
 }
+func hasNestedProperty(raw json.RawMessage)bool{var root struct{Type string;Properties map[string]json.RawMessage};if json.Unmarshal(raw,&root)!=nil||root.Type!="object"{return false};for _,p:=range root.Properties{var v struct{Type string};if json.Unmarshal(p,&v)==nil&&(v.Type=="object"||v.Type=="array"){return true}};return false}
 func Discover(ctx context.Context,endpoint,token,id,protocol string)([]Discovered,error){
  if id!=""&&token==""{old,e:=get(ctx,id);if e!=nil{return nil,e};if old.Tool.Endpoint!=endpoint||old.Tool.Kind!="mcp_approval"{return nil,errors.New("stored credential does not match endpoint")};v,e:=authorizedTool(ctx,old);if e!=nil{return nil,e};token=v.Token}
  t:=Tool{ID:"discovery",Kind:"mcp_approval",Endpoint:endpoint,Token:token,Description:"Discovery",RemoteTool:"discovery",Protocol:protocol};if e:=t.Validate();e!=nil{return nil,e}

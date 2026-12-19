@@ -30,7 +30,9 @@ func ToolSave(r *web.Request)*web.Response{
  var f struct{Snapshot,Revision string};if r.BindInto(&f)!=nil||len(f.Snapshot)>16000{return web.Abort(422)}
  var t integrations.Tool;d:=json.NewDecoder(strings.NewReader(f.Snapshot));d.DisallowUnknownFields();if d.Decode(&t)!=nil||!json.Valid([]byte(f.Snapshot)){return web.Abort(422)}
  if t.Kind=="catalog_query"{n,e:=db.SelectOne[int64](r,"select count(*) from chichi_data_sources where id=?",t.SourceID);if e!=nil||n!=1{return web.Text("Unknown catalog source.").WithStatus(422)}}
- if e:=integrations.Save(r,t,f.Revision);e!=nil{return web.Text(e.Error()).WithStatus(422)};return web.Redirect("/admin/tools?result=saved")
+ if e:=integrations.Save(r,t,f.Revision);e!=nil{return web.Text(e.Error()).WithStatus(422)}
+ if e:=recordAudit(r,"tool.save","custom_tool",t.ID,"success",map[string]any{"kind":t.Kind,"enabled":t.Enabled});e!=nil{return web.Text("Tool saved but audit logging failed.").WithStatus(503)}
+ return web.Redirect("/admin/tools?result=saved")
 }
 func ToolReview(r *web.Request)*web.Response{
  if operators.Role(r)!="admin"{return web.Abort(403)}
@@ -49,6 +51,7 @@ func ToolReview(r *web.Request)*web.Response{
    s,_,e:=agent.LoadStudio(ctx);if e!=nil{return false};p,ok:=s.Find(a.AgentID);if !ok{return false};for _,id:=range p.CustomTools{if id==a.ToolID{return true}};return false
   })
  });if e!=nil||!acquired{return web.Text("Action rejected or busy. Verify state, current authorization and live configuration.").WithStatus(409)}
+ if e:=recordAudit(r,"tool.review","custom_tool",f.ID,"success",map[string]any{"decision":f.Decision});e!=nil{return web.Text("Review recorded but audit logging failed.").WithStatus(503)}
  return web.Redirect("/admin/tools?result=reviewed")
 }
 func CRMIndex(r *web.Request)*web.Response{
@@ -58,7 +61,9 @@ func CRMIndex(r *web.Request)*web.Response{
  teams:=[]operators.Team{};assignments:=[]operators.TeamAssignment{};if role=="admin"{teams,e=operators.Teams(r);if e!=nil{return web.Abort(503)};ids:=[]string{};for _,c:=range contacts{ids=append(ids,c.Scope)};if len(ids)>0{assignments,e=db.Select[operators.TeamAssignment](r,"select scope,team_id from chichi_contact_teams where scope in (?)",db.In(ids));if e!=nil{return web.Abort(503)}}}
  s,_,e:=agent.LoadStudio(r);if e!=nil{return web.Abort(503)};agents:=[]map[string]string{};for _,p:=range s.Agents{agents=append(agents,map[string]string{"id":p.ID,"name":p.Name})}
  type owner struct{Username string `json:"username"`};owners,e:=db.Select[owner](r,"select username from chichi_operators where enabled=? and role=? order by username",true,"support");if e!=nil{return web.Abort(503)}
- return inertia.Render("Platform",inertia.Props{"scoped":operators.Scoped(r),"teams":teams,"team_assignments":assignments,"role":role,"section":"crm","contacts":contacts,"summaries":summaries,"agents":agents,"owners":owners,"offset":offset,"result":r.URL.Query().Get("result")})
+ fields:=[]crm.FieldDefinition{};rules:=[]crm.ScoringRule{};segments:=[]crm.Segment{};pipelines:=[]crm.PipelineDefinition{};advanced:=services.From(r).Features.AdvancedCRMEnabled
+ if advanced{fields,e=crm.ListFieldDefinitions(r,"default");if e!=nil{return web.Abort(503)};rules,e=crm.ListScoringRules(r,"default");if e!=nil{return web.Abort(503)};segments,e=crm.ListSegments(r,"default");if e!=nil{return web.Abort(503)};pipelines,e=crm.ListPipelines(r,"default");if e!=nil{return web.Abort(503)}}
+ return inertia.Render("Platform",inertia.Props{"scoped":operators.Scoped(r),"teams":teams,"team_assignments":assignments,"role":role,"section":"crm","contacts":contacts,"summaries":summaries,"agents":agents,"owners":owners,"offset":offset,"result":r.URL.Query().Get("result"),"advanced_crm_enabled":advanced,"crm_fields":fields,"crm_rules":rules,"crm_segments":segments,"crm_pipelines":pipelines,"copilot_enabled":services.From(r).Features.AICopilotEnabled})
 }
 func CRMSave(r *web.Request)*web.Response{
  role:=operators.Role(r);if role!="admin"&&role!="support"{return web.Abort(403)}

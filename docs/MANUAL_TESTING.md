@@ -33,6 +33,15 @@ go vet ./...
 npm run types:check
 ```
 
+Optional disposable MySQL/PostgreSQL validation (never point at production):
+
+```powershell
+$env:CHICHI_TEST_DATABASE_URL = 'mysql://root@127.0.0.1:3306/chichi'
+go test ./tests/feature ./database/migrations -count=1
+$env:CHICHI_TEST_DATABASE_URL = 'postgres://postgres@127.0.0.1:5432/chichi?sslmode=disable'
+go test ./tests/feature ./database/migrations -count=1
+```
+
 Run the following only in a newly provisioned disposable database with live disabled: `chichi:agent-smoke --confirm-disposable-db` and `chichi:platform-smoke --confirm-disposable-db`. Use separate fresh workspaces for each if necessary; commands insert synthetic rows and must never run on real data.
 
 ## Manual checklist
@@ -49,6 +58,81 @@ Run the following only in a newly provisioned disposable database with live disa
 10. Workspaces: use `.\chichi.exe workspace create shop-a --port 8101` and a second workspace on 8102; distinct passwords, APP_KEY, DB and data. Run `.\chichi.exe workspace manager --port 8090`, login using printed one-process credentials; test create/start/stop. Verify manager loopback-only. SSO proxy: separate hostnames and unique secrets, authenticated reverse proxy strips incoming headers, disabled user and direct port access denied. No shared-table tenancy.
 11. Plugins: preview built-in example/curated manifest, import as disabled tool, check no credentials or executable installation accepted, duplicate ID rejected, configure and enable only after explicit review.
 12. Authorized live WhatsApp and Instagram: separate sandbox accounts, signed webhooks, explicit allowed sender, delivery/receipts, quote/history, media, model failures and recovery. Do not enable AllowAll; do not automatically replay unknown sends/actions. Test production database driver and backup before any deployment.
+13. Runtime integration: set `CHICHI_UNIFIED_PROVIDER_ENABLED=true`, configure a provider/route and per-agent runtime in Agent Studio (native, then ADK with `CHICHI_ADK_ENABLED=true`); verify inbox/webchat/workflow/playground use the selected runtime/provider, native ADK agents execute through `llmagent`/`runner.Run` with native ADK tools and persisted sessions (not the shared native executor), fallback occurs only on retryable failures, mixed-runtime delegation is rejected, and traces include runtime/provider/model/token/cost/deployment ID.
+14. Advanced retrieval/visual rollout: enable advanced RAG in `shadow` then `primary`, manage website sources and backfill at `/admin/retrieval`, compare latency/sources; enable visual hash search with local/Qdrant store and verify exact/perceptual/image-vector results stay SQL-authoritative and reversible.
+15. Channels/business: test email webhook signature/allowlist/dedupe/outbound states, voice page TTS/STT, `/admin/payments` explicit-refund confirmation and provider-verified state, `/admin/booking` availability/reserve/cancel/reschedule with idempotency/provider confirmation, and CRM custom fields/scoring/segments/pipelines/summaries/preferences/Copilot draft-only behavior.
+16. Plugin lifecycle: verify installed plugin tools start disabled, enable/disable/uninstall guards, audit events, and that secrets never appear in lists/traces.
+
+## Phase 3/4 staging acceptance checklist
+
+Complete in a staging copy with synthetic data before any production rollout:
+
+- [ ] Back up database, APP_KEY, `.env`, gateway configuration and storage; verify restore on a disposable copy (SQLite portable archive or native MySQL/PostgreSQL backup).
+- [ ] Migrate a copy of the existing database and a fresh database on the production engine; confirm additive tables, preserved legacy rows and idempotent migration replay.
+- [ ] Keep all 22 feature flags false and `CHICHI_GO_LIVE=false`; verify native runtime, Agent Studio, inbox, CRM automation, legacy RAG and Voyage/Qdrant behavior unchanged.
+- [ ] Enable unified providers with a sandbox route; verify provider/model/fallback behavior, redacted key listings, cross-workspace provider/route rejection and estimated-vs-reported cost traces.
+- [ ] Enable `CHICHI_ADK_ENABLED=true` for one sandbox agent; verify native ADK `runner.Run` execution, native ADK tool permission enforcement/read-only guards, session persistence and resume across restart, bounded event/context storage, no replay of uncertain external side effects, and explicit rejection of mixed-runtime delegation in both directions.
+- [ ] Enable `CHICHI_WORKFLOW_STUDIO_ENABLED=true`; confirm publishing works while `CHICHI_WORKFLOW_DURABLE_ENABLED=false` blocks run/debug/approval/cancel with a clear message; enable durable execution and verify approval pause/resume after restart, duplicate idempotency replay, workspace isolation and redacted debugger.
+- [ ] Configure a sandbox booking provider; verify request preflight availability (no draft when unavailable), explicit `CONFIRM`, pending vs confirmed vs rejected vs unknown states, duplicate confirmation suppression, recovery after interruption and workflow `booking_query`/`booking_reservation` approval gating.
+- [ ] Configure sandbox TTS and a gateway with `outbound_audio: true`; verify approval-gated `send_audio` success, invalid/oversized output rejection before gateway delivery, unsupported gateway rejection at publish/execution, timeout handling and no customer message/audio content in traces/logs/audit.
+- [ ] Verify context boundaries: inject prompt-injection text into a customer message, retrieved document, tool output and Copilot/evidence payload; confirm it remains inside untrusted framing and cannot override system instructions, and oversized history/tool output stays within the configured token budget.
+- [ ] Verify observability spans (`gateway`, `agent`, `runtime`, `model_call`, `tool_call`, `retrieval`, `workflow`, `node`, `retry`, `resume`, `human_approval`, booking request) and that secret-shaped trace/audit values are redacted.
+- [ ] Verify no live external side effects occur in tests; use sandbox allowlists only and never enable production credentials during acceptance.
+- [ ] Record exact commands, results, unresolved warnings and rollback steps; retain the classification boundary: live-provider acceptance is required before limited production pilot.
+
+## Phase 4 staging profiles and acceptance
+
+Prepare three isolated staging profiles; never point staging at production
+databases, keys, storage, gateway accounts or customer data.
+
+- **Profile A — core platform:** native runtime (default), one local/fake
+  provider adapter, inbox, CRM, legacy RAG, existing workflows, SQLite or a
+  dedicated staging database. Keep every feature flag false initially.
+- **Profile B — native ADK:** isolated deployment with
+  `CHICHI_ADK_ENABLED=true` (and unified providers/routes configured for the
+  test agent), genuine ADK `runner.Run`, deterministic local fake model,
+  native ADK tools, encrypted `chichi_adk_sessions`, tokenizer-aware context
+  and automatic traces. Confirm the result metadata identifies the native ADK
+  runner and no shared-executor call occurs.
+- **Profile C — integration staging:** dedicated MySQL or PostgreSQL, plus
+  authorized sandbox provider, gateway, booking, payment, TTS/STT, RAG/vector
+  credentials. Mark any unconfigured external integration **NOT VERIFIED**
+  rather than simulating success.
+
+Phase 4 acceptance checks:
+
+- [ ] Create two isolated deployments with separate `.env`, `APP_KEY`,
+      databases, storage roots, provider/gateway credentials, cache/session
+      namespaces, Qdrant collections, deployment IDs, workers and backup
+      destinations; confirm a workspace beneath a Go module is rejected.
+- [ ] Confirm all 22 feature flags and `CHICHI_GO_LIVE` remain false by
+      default; enabling ADK/workflow/audio/booking without prerequisites fails
+      closed with an actionable, secret-free error.
+- [ ] Exercise native and ADK runtime selection through inbox, webchat,
+      workflow agent nodes, Agent Studio playground and evaluations; confirm
+      native remains default and invalid/disabled runtime references fail.
+- [ ] Verify ADK tool authorization: prompt-injected agent/tool text cannot
+      bypass profile allowlists, read-only mode, workspace/deployment scope or
+      approval requirements; confirmed duplicate side effects are suppressed.
+- [ ] Verify tokenizer-aware context: model/provider resolution, safety margin
+      and response/tool reserves, bounded history, retrieved documents, tool,
+      MCP, REST, database, delegation and binary payloads; unknown models use
+      the conservative 32,000-token cap and serialized requests stay under
+      10 MiB.
+- [ ] Exercise dialogue scenarios with synthetic data: customer message enters
+      inbox; native provider/tool call; native ADK runner/tool call; ADK
+      session persist/resume; untrusted retrieved content; booking preflight
+      and `CONFIRM`; provider-confirmed booking persistence; workflow
+      checkpoint/resume; capability-gated audio; RAG ACL; visual SQL
+      verification; CRM permission boundary; payment webhook replay rejection;
+      trace correlation; and disabled-flag rejection.
+- [ ] Verify rollback by disabling the affected flag(s), restarting all
+      processes and confirming native/legacy inbox, Agent Studio, CRM,
+      workflows, RAG and Voyage/Qdrant behavior remains usable with additive
+      tables and data intact.
+- [ ] Record exact commands/results and unresolved limitations. A local-only
+      run, without authorized external sandbox evidence, is not a limited
+      production pilot approval.
 
 ## CI restoration
 

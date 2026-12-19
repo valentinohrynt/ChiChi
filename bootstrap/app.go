@@ -33,7 +33,7 @@ func Options() laravel.Options {
 		Migrations: migrations.All,
         Jobs: []any{inbox.Process{},social.Execute{},indexworker.Run{},datasource.SyncJob{},datasource.ImageJob{}},
         Schedule: commands.Schedule,
-        Commands: []laravel.Command{&commands.ImportCatalog{},&commands.VectorIndex{},&commands.CatalogImage{},&commands.Operator{},&commands.ImportLegacy{},&commands.RelocateDatabase{},&commands.StudioSmoke{},&commands.PlatformSmoke{}},
+        Commands: []laravel.Command{&commands.ImportCatalog{},&commands.VectorIndex{},&commands.CatalogImage{},&commands.Operator{},&commands.ImportLegacy{},&commands.RelocateDatabase{},&commands.StudioSmoke{},&commands.PlatformSmoke{},&commands.BackupCreate{},&commands.BackupRestore{}},
 		Services: laravel.BuildServices(services.New),
 	}
 }

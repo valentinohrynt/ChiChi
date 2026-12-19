@@ -35,6 +35,9 @@ type Profile struct {
  Commerce bool `json:"commerce"`
  Documents []string `json:"documents"`
  Delegates []string `json:"delegates"`
+ Runtime string `json:"runtime,omitempty"`
+ ProviderID string `json:"provider_id,omitempty"`
+ RouteID string `json:"route_id,omitempty"`
 }
 type StudioConfig struct {
  Default string `json:"default"`
@@ -43,6 +46,7 @@ type StudioConfig struct {
  MaxCalls int `json:"max_calls,omitempty"`
  MaxDepth int `json:"max_depth,omitempty"`
  Sticky bool `json:"sticky,omitempty"`
+ DefaultRuntime string `json:"default_runtime,omitempty"`
 }
 type StudioRuntime struct { Config StudioConfig; Current Profile }
 var studioID=regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,63}$")
@@ -52,9 +56,14 @@ func (s StudioConfig) Find(id string)(Profile,bool){
 }
 func (s StudioConfig) Validate()error{
  if len(s.Agents)>32||len(s.Gateways)>64||(s.MaxCalls!=0&&(s.MaxCalls<2||s.MaxCalls>8))||(s.MaxDepth!=0&&(s.MaxDepth<1||s.MaxDepth>3)){return errors.New("studio limit exceeded")}
+ if s.DefaultRuntime!=""&&s.DefaultRuntime!="native"&&s.DefaultRuntime!="adk"{return errors.New("invalid default runtime")}
  ids:=map[string]bool{}
  for _,p:=range s.Agents{
   if !studioID.MatchString(p.ID)||ids[p.ID]||strings.TrimSpace(p.Name)==""||len(p.Name)>100||len(p.Description)>500||len(p.Instructions)>4000||len(p.Model)>191||len(p.Documents)>8||len(p.Delegates)>8||len(p.Key)>4096||len(p.Tools)>len(permittedTools){return errors.New("invalid agent profile")}
+  if p.Runtime!=""&&p.Runtime!="native"&&p.Runtime!="adk"{return errors.New("invalid agent runtime")}
+  if p.ProviderID!=""&&!studioID.MatchString(p.ProviderID){return errors.New("invalid provider ID")}
+  if p.RouteID!=""&&!studioID.MatchString(p.RouteID){return errors.New("invalid route ID")}
+  if p.ProviderID!=""&&p.RouteID!=""{return errors.New("provider_id and route_id are mutually exclusive")}
   if p.ParallelAdvice&&p.Commerce{return errors.New("parallel advice is for non-commerce supervisors")}
   if p.Key!=""&&p.Provider==""{return errors.New("explicit provider required for agent-specific key")}
   if p.Provider!=""&&p.Provider!="openai"&&p.Provider!="gemini"&&p.Provider!="openrouter"{return errors.New("invalid agent provider")}

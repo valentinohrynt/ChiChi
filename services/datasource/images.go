@@ -1,5 +1,5 @@
 package datasource
-import("context";"errors";"io";"net";"net/http";"net/url";"os";"path/filepath";"regexp";"strings";"time";"app/services/vector";"app/services/gateways";"go.laravel.com/db";"go.laravel.com/cache";"go.laravel.com/queue")
+import("context";"errors";"io";"net";"net/http";"net/url";"os";"path/filepath";"regexp";"strings";"time";"app/services/vector";"app/services/gateways";"app/services/runtimeoptions";"go.laravel.com/db";"go.laravel.com/cache";"go.laravel.com/queue")
 var imageName=regexp.MustCompile("^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,150}[.](jpg|jpeg|png|webp)$")
 func validOrigin(s string)bool{u,e:=url.Parse(s);return e==nil&&u.Scheme=="https"&&u.Hostname()!=""&&u.User==nil&&u.RawQuery==""&&u.Fragment==""&&(u.Path==""||u.Path=="/")&&(u.Port()==""||u.Port()=="443")}
 func(c Config) validImage(s string)bool{
@@ -36,7 +36,7 @@ func(j ImageJob)Handle(ctx context.Context)error{
   type row struct{SKU,ImageRef string}
   rows,e:=db.Select[row](ctx,"select sku,image_ref from chichi_offerings where source_id=? and published=? and image_ref is not null and image_hash is null order by sku limit 10",j.ID,true);if e!=nil{return e}
   failed:=false
-  for _,x:=range rows{raw,e:=c.loadImage(ctx,j.ID,x.ImageRef);if e!=nil{failed=true;continue};hash,e:=vector.StoreImage(raw);if e!=nil{failed=true;continue};_,e=db.Exec(ctx,"update chichi_offerings set image_hash=?,updated_at=? where source_id=? and sku=? and image_ref=? and published=? and image_hash is null",hash,time.Now().UTC(),j.ID,x.SKU,x.ImageRef,true);if e!=nil{return e}}
+  for _,x:=range rows{raw,e:=c.loadImage(ctx,j.ID,x.ImageRef);if e!=nil{failed=true;continue};if runtimeoptions.Get("CHICHI_VISUAL_HASH_SEARCH_ENABLED")=="true"{if _,e:=vector.AttachVisualImage(ctx,x.SKU,raw,vector.ImageLimits{});e!=nil{failed=true;continue};continue};hash,e:=vector.StoreImage(raw);if e!=nil{failed=true;continue};_,e=db.Exec(ctx,"update chichi_offerings set image_hash=?,updated_at=? where source_id=? and sku=? and image_ref=? and published=? and image_hash is null",hash,time.Now().UTC(),j.ID,x.SKU,x.ImageRef,true);if e!=nil{return e}}
   if failed{return errors.New("one or more source images unavailable")};return nil
  });if e!=nil{return e};if !acquired{return errors.New("source busy")};return nil
 }

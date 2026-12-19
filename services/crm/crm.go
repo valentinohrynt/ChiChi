@@ -15,12 +15,13 @@ import(
 var ErrAssigneeUnavailable=errors.New("assignee unavailable")
 var scopePattern=regexp.MustCompile("^[a-f0-9]{64}$")
 var labelPattern=regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9 _-]{0,39}$")
+var customStagePattern=regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,23}$")
 type Profile struct{Name string `json:"name"`;Notes string `json:"notes"`;Labels []string `json:"labels"`;Agent string `json:"agent"`;SharedMemory string `json:"shared_memory,omitempty"`;ShareWithLinked bool `json:"share_with_linked,omitempty"`}
 type Contact struct{Scope string `json:"scope"`;GatewayID string `json:"gateway_id"`;Ciphertext string `json:"-"`;Revision string `json:"revision"`;GroupID *string `json:"group_id"`;Assignee *string `json:"assignee"`;Stage string `json:"stage"`;CreatedAt time.Time `json:"created_at"`;UpdatedAt time.Time `json:"updated_at"`;Profile Profile `json:"profile"`}
 type Summary struct{Scope string `json:"scope"`;GatewayID string `json:"gateway_id"`;MessageID int64 `json:"message_id"`;DeliveredID *int64 `json:"delivered_id"`;Total int64 `json:"total"`;LastAt time.Time `json:"last_at"`}
 func ValidScope(v string)bool{return scopePattern.MatchString(v)}
 func ValidLabel(v string)bool{return labelPattern.MatchString(v)}
-func ValidStage(s string)bool{switch s{case "new","lead","qualified","customer","closed":return true};return false}
+func ValidStage(s string)bool{switch s{case "new","lead","qualified","customer","closed":return true};return customStagePattern.MatchString(s)}
 func(p Profile)Validate()error{if len(p.Name)>160||len(p.Notes)>4000||len(p.Agent)>64||len(p.SharedMemory)>2000||len(p.Labels)>20{return errors.New("contact field too large")};seen:=map[string]bool{};for _,s:=range p.Labels{if !ValidLabel(s)||seen[s]{return errors.New("invalid label")};seen[s]=true};return nil}
 func Get(ctx context.Context,scope string)(Contact,error){var out Contact;if !ValidScope(scope){return out,errors.New("invalid conversation")};rows,e:=db.Select[Contact](ctx,"select scope,gateway_id,ciphertext,revision,group_id,assignee,stage,created_at,updated_at from chichi_contacts where scope=?",scope);if e!=nil{return out,e};if len(rows)==0{return out,nil};out=rows[0];raw,e:=crypt.DecryptString(ctx,out.Ciphertext);if e!=nil{return out,e};e=json.Unmarshal([]byte(raw),&out.Profile);return out,e}
 func Ensure(ctx context.Context,scope,gateway string)error{
@@ -68,7 +69,7 @@ func Link(ctx context.Context,a,b string,confirmed bool)error{
 }
 func Unlink(ctx context.Context,scope string)error{if !ValidScope(scope){return errors.New("invalid contact")};_,e:=db.Exec(ctx,"update chichi_contacts set group_id=null where scope=?",scope);return e}
 func Erase(ctx context.Context,scope string)error{
- for _,q:=range []string{"delete from chichi_campaign_targets where scope=?","delete from chichi_campaign_consents where scope=?","delete from chichi_contact_teams where scope=?","delete from chichi_contacts where scope=?","delete from chichi_automation_runs where scope=?","delete from chichi_tool_actions where scope=?","delete from chichi_feedback where scope=?","delete from chichi_pipeline_events where scope=?","delete from chichi_revenue_entries where scope=?"}{if _,e:=db.Exec(ctx,q,scope);e!=nil{return e}};return nil
+ for _,q:=range []string{"delete from chichi_campaign_targets where scope=?","delete from chichi_campaign_consents where scope=?","delete from chichi_contact_teams where scope=?","delete from chichi_contacts where scope=?","delete from chichi_automation_runs where scope=?","delete from chichi_tool_actions where scope=?","delete from chichi_feedback where scope=?","delete from chichi_pipeline_events where scope=?","delete from chichi_revenue_entries where scope=?","delete from chichi_crm_summaries where scope=?","delete from chichi_crm_preferences where scope=?"}{if _,e:=db.Exec(ctx,q,scope);e!=nil{return e}};return nil
 }
 func HasUnresolvedAction(ctx context.Context,scope string)(bool,error){n,e:=db.SelectOne[int64](ctx,"select count(*) from chichi_tool_actions where scope=? and state in ('pending','executing','unknown')",scope);if e!=nil||n>0{return n>0,e};n,e=db.SelectOne[int64](ctx,"select count(*) from chichi_campaign_targets where scope=? and state in ('sending','delivery_unknown')",scope);return n>0,e}
 func NormalizeLabel(v string)string{return strings.TrimSpace(v)}

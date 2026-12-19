@@ -19,9 +19,11 @@ func (c Connection) RouteHash() string {
  sum:=sha256.Sum256(b);return hex.EncodeToString(sum[:])
 }
 func(c Connection) AllowsMessage(m Message)bool{
- if !c.Enabled||c.Account!=m.Account||!c.allows(m.Sender){return false}
+ if !c.Enabled||(c.Type=="email"&&!strings.EqualFold(c.Account,m.Account)||c.Type!="email"&&c.Account!=m.Account)||!c.allows(m.Sender){return false}
  if c.Type=="gowa"{return jid.MatchString(m.Chat)&&m.Chat==m.Sender&&m.Target==m.Chat&& (c.Device==""||c.Device==m.Device)}
  if c.Type=="gramrift"{return numeric.MatchString(m.Chat)&&numeric.MatchString(m.Target)&&numeric.MatchString(m.Sender)&&m.Device==fallback(c.Profile,"default")}
+ if c.Type=="telegram"{return numeric.MatchString(m.Chat)&&numeric.MatchString(m.Target)&&numeric.MatchString(m.Sender)&&m.Chat==m.Target&&m.Sender==m.Chat&&m.Account==c.Account&&(m.Device==""||m.Device=="telegram")}
+ if c.Type=="email"{return strings.EqualFold(m.Account,c.Account)&&validEmailAddress(m.Sender)&&validEmailAddress(m.Target)&&strings.EqualFold(m.Sender,m.Target)&&idPattern.MatchString(m.Chat)&&(m.Device==""||m.Device=="email")}
  if c.Type=="generic"{return idPattern.MatchString(m.Chat)&&idPattern.MatchString(m.Sender)&&m.Target==m.Chat}
  return false
 }
@@ -30,6 +32,8 @@ func (c Connection) SendText(ctx context.Context,m Message,answer string) Delive
  rejected:=Delivery{State:"delivery_rejected"};unknown:=Delivery{State:"delivery_unknown"}
  if !c.AllowsMessage(m)||strings.TrimSpace(answer)==""||!utf8.ValidString(answer){return rejected}
  if len(answer)>10000{answer=answer[:10000];for !utf8.ValidString(answer){answer=answer[:len(answer)-1]}}
+ if c.Type=="telegram"{return c.sendTelegram(ctx,m,answer)}
+ if c.Type=="email"{return c.sendEmail(ctx,m,answer)}
  var payload map[string]string
  endpoint:="/send/message"
  switch c.Type{

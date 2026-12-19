@@ -75,6 +75,7 @@ func(c Connection) Download(ctx context.Context,m Message)(Attachment,error){
  case "generic":
   b,_:=json.Marshal(map[string]string{"account_id":m.Account,"chat_id":m.Chat,"message_id":m.ID})
   res,err=c.request(ctx,m,"POST",c.MediaDownloadPath,bytes.NewReader(b),"application/json")
+ case "telegram":return c.downloadTelegram(ctx,m)
  default:return Attachment{},fail
  }
  if err!=nil{return Attachment{},fail};b,e:=readBounded(res,MaxAttachment);if e!=nil{return Attachment{},e};return ValidateAttachment(b,m.MediaKind)

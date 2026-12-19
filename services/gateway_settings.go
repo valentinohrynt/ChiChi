@@ -21,7 +21,9 @@ func SaveGateway(ctx context.Context,id string,c gateways.Connection,revision st
    if c.Auth==previous.Auth{if c.Password==""{c.Password=previous.Password};if c.Token==""{c.Token=previous.Token}}
    c.Social=previous.Social
   }
-  if c.Type!="gowa"&&c.Type!="gramrift"{return errors.New("unsupported editable gateway")}
+  if c.Type!="gowa"&&c.Type!="gramrift"&&c.Type!="telegram"&&c.Type!="email"{return errors.New("unsupported editable gateway")}
+  if c.Type=="telegram"&&!From(ctx).Features.TelegramEnabled{return errors.New("Telegram gateway is disabled by feature flag")}
+  if c.Type=="email"&&!From(ctx).Features.EmailEnabled{return errors.New("Email gateway is disabled by feature flag")}
   if c.AllowAll||c.Enabled&&len(c.Allowed)==0{return errors.New("explicit sandbox allowlist required")}
   if e=c.Validate(id);e!=nil{return e}
   next[id]=c

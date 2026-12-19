@@ -17,6 +17,7 @@ import(
  "go.laravel.com/cache"
  "go.laravel.com/crypt"
  "go.laravel.com/db"
+ "app/services/knowledge"
 )
 const embeddingSize=1024
 type DocumentEmbedding struct{Key,Model string; transport http.RoundTripper}
@@ -73,7 +74,9 @@ func IndexDocument(ctx context.Context,id string,c DocumentEmbedding)(int,error)
     };return nil
    });if e!=nil{return e};done+=len(vs)
   };return nil
- });if e!=nil{return done,e};if !acquired{return done,errors.New("document index busy")};return done,nil
+ });if e!=nil{return done,e};if !acquired{return done,errors.New("document index busy")}
+ if advancedRAGEnabled(){rows,e:=db.Select[documentRow](ctx,"select id,title,ciphertext from chichi_agent_documents where id=?",id);if e==nil&&len(rows)==1{body,e:=loadDocumentBody(ctx,rows[0]);if e==nil{if _,e=knowledge.SyncLegacyDocument(ctx,id,rows[0].Title,body,knowledge.DefaultEmbedder(ctx));e!=nil{return done,errors.New("advanced knowledge embedding failed")}}}}
+ return done,nil
 }
 func allChunks(title,body string)[]evidence{
  r:=[]rune(body);out:=[]evidence{}

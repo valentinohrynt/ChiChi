@@ -19,16 +19,21 @@ import (
  "strings"
  "time"
  "app/services/gateways"
+ "app/services/runtimeoptions"
  "go.laravel.com/cache"
  "go.laravel.com/db"
 )
 const dimension=1024
-type Config struct{Enabled bool; VoyageKey,Model,QdrantURL,QdrantKey,Collection,Revision string}
+type Config struct{Enabled bool; VoyageKey,Model,QdrantURL,QdrantKey,Collection,Revision string; Transport http.RoundTripper}
 type Offering struct{
  ID int64
  SKU,Kind,Name,Category,Description,Currency string
  PriceMinor,Stock *int64
  ImageHash *string
+ ImageSHA256 *string `db:"image_sha256" json:"image_sha256,omitempty"`
+ NormalizedSHA256 *string `db:"normalized_sha256" json:"normalized_sha256,omitempty"`
+ PHash *string `db:"phash" json:"phash,omitempty"`
+ DHash *string `db:"dhash" json:"dhash,omitempty"`
 }
 type ledger struct{Fingerprint,Version string}
 var namePattern=regexp.MustCompile("^[a-zA-Z0-9_-]{1,64}$")
@@ -109,6 +114,7 @@ func StoreImage(raw []byte)(string,error){
  target:=filepath.Join(dir,hash);if e=os.WriteFile(target,raw,0600);e!=nil{return "",e};return hash,nil
 }
 func AttachBytes(ctx context.Context,sku string,raw []byte)error{
+ if runtimeoptions.Get("CHICHI_VISUAL_HASH_SEARCH_ENABLED")=="true"{_,e:=AttachVisualImage(ctx,sku,raw,ImageLimits{});return e}
  hash,e:=StoreImage(raw);if e!=nil{return e}
  r,e:=db.Exec(ctx,"update chichi_offerings set image_hash=?,updated_at=? where sku=?",hash,time.Now().UTC(),sku);if e!=nil{return e};n,e:=r.RowsAffected();if e!=nil||n!=1{return errors.New("SKU not found")};return nil
 }

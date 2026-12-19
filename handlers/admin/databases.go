@@ -21,6 +21,8 @@ func DatabaseAction(r *web.Request)*web.Response{
  case "test_candidate":e=f.Config.Test(r);result="tested"
  default:return web.Abort(422)}
  if e!=nil{result="failed"}
+ outcome:="success";if e!=nil{outcome="failure"}
+ if ae:=recordAudit(r,"database."+f.Action,"database_connection",f.ID,outcome,map[string]any{"result":result});ae!=nil&&e==nil{return web.Text("Database action completed but audit logging failed.").WithStatus(503)}
  return web.Redirect("/admin/databases?result="+result)
 }
 

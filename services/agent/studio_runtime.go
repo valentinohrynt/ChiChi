@@ -7,11 +7,29 @@ import(
  "go.laravel.com/db"
  "go.laravel.com/crypt"
 )
-type TraceStep struct{Agent string `json:"agent"`;Provider string `json:"provider"`;Model string `json:"model"`;Tool string `json:"tool"`;DurationMS int64 `json:"duration_ms"`}
+type TraceStep struct{
+ Agent string `json:"agent"`
+ Provider string `json:"provider"`
+ Model string `json:"model"`
+ Tool string `json:"tool"`
+ DurationMS int64 `json:"duration_ms"`
+ Runtime string `json:"runtime,omitempty"`
+ ProviderID string `json:"provider_id,omitempty"`
+ Status string `json:"status,omitempty"`
+ Error string `json:"error,omitempty"`
+ Fallback bool `json:"fallback,omitempty"`
+ Attempt int `json:"attempt,omitempty"`
+ InputTokens int64 `json:"input_tokens,omitempty"`
+ OutputTokens int64 `json:"output_tokens,omitempty"`
+ CachedTokens int64 `json:"cached_tokens,omitempty"`
+ CostMicroUSD int64 `json:"cost_microusd,omitempty"`
+ CostReported bool `json:"cost_reported,omitempty"`
+}
 var ErrHumanHandoff=errors.New("agent requested human handoff")
 var permittedTools=map[string]bool{"catalog_overview":true,"welcome_customer":true,"search_offerings":true,"get_knowledge":true,"get_offering_details":true,"filter_offerings":true,"count_offerings":true,"find_similar_offerings":true,"prepare_business_request":true,"lookup_customer_status":true}
 func(p Profile) ModelConfig(base Config)(Config,error){
  c:=base
+ if p.ProviderID!=""||p.RouteID!=""{return c,nil}
  if p.Key!=""&&p.Provider==""{return c,errors.New("explicit provider required for agent-specific key")}
  if p.Provider!=""&&p.Provider!=base.Provider{c.Provider=p.Provider;c.Model="";c.Key=""}
  if p.Model!=""{c.Model=p.Model};if p.Key!=""{c.Key=p.Key}
@@ -47,5 +65,5 @@ func ReadStudioRevision(ctx context.Context,id string)(StudioConfig,error){
 func TraceTool(options RunOptions,p Profile,c Config,tool string,start time.Time){
  if options.Trace==nil{return}
  id:=p.ID;if strings.TrimSpace(id)==""{id="legacy"}
- options.Trace(TraceStep{Agent:id,Provider:c.Provider,Model:c.Model,Tool:tool,DurationMS:time.Since(start).Milliseconds()})
+ options.Trace(TraceStep{Agent:id,Provider:c.Provider,Model:c.Model,Tool:tool,DurationMS:time.Since(start).Milliseconds(),Runtime:options.runtimeName,Status:"completed"})
 }

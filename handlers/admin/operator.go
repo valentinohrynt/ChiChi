@@ -5,10 +5,13 @@ import(
 )
 func SendMedia(r *web.Request)*web.Response{
  id,e:=strconv.ParseInt(r.PathValue("id"),10,64);if e!=nil{return web.Abort(404)}
- file,_,e:=r.FormFile("file");if e!=nil{return web.Abort(422)};defer file.Close()
+ var f struct{Kind string `json:"kind"`;Key string `json:"key"`;File *web.Upload `json:"file"`}
+ if r.BindInto(&f)!=nil||f.File==nil{return web.Abort(422)}
+ if f.File.Size>4*1024*1024{return web.Abort(413)}
+ file,e:=f.File.Open();if e!=nil{return web.Abort(422)};defer file.Close()
  b,e:=io.ReadAll(io.LimitReader(file,4*1024*1024+1));if e!=nil||len(b)>4*1024*1024{return web.Abort(413)}
- a,e:=gateways.ValidateAttachment(b,r.FormValue("kind"));if e!=nil||a.Kind=="document"{return web.Abort(422)}
- if inbox.SendMedia(r,id,r.FormValue("key"),a)!=nil{return web.Text("Media unavailable or uncertain. Check the conversation before repeating.").WithStatus(409)}
+ a,e:=gateways.ValidateAttachment(b,f.Kind);if e!=nil||a.Kind=="document"{return web.Abort(422)}
+ if inbox.SendMedia(r,id,f.Key,a)!=nil{return web.Text("Media unavailable or uncertain. Check the conversation before repeating.").WithStatus(409)}
  return web.Redirect("/admin/messages/"+strconv.FormatInt(id,10))
 }
 func Action(r *web.Request)*web.Response{
