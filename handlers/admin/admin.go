@@ -105,6 +105,19 @@ type turn struct {
 	AgentTrace     []agent.TraceStep `json:"agent_trace,omitempty"`
 }
 
+type featureFlagView struct {
+	Key         string   `json:"key"`
+	Label       string   `json:"label"`
+	Description string   `json:"description"`
+	Group       string   `json:"group"`
+	Enabled     bool     `json:"enabled"`
+	EnvDefault  bool     `json:"env_default"`
+	Overridden  bool     `json:"overridden"`
+	Source      string   `json:"source"`
+	Requires    []string `json:"requires,omitempty"`
+	Setup       string   `json:"setup,omitempty"`
+}
+
 func Dashboard(r *web.Request) *web.Response {
 	role := operators.Role(r)
 	s := services.From(r)
@@ -220,6 +233,33 @@ func Dashboard(r *web.Request) *web.Response {
 	if section == "" {
 		section = "overview"
 	}
+	featureFlags := []featureFlagView{}
+	featureRevision := ""
+	featureLocked := false
+	if role == "admin" {
+		state, err := services.LoadFeatureState(r)
+		if err != nil {
+			return web.Abort(503)
+		}
+		featureRevision = state.Revision
+		featureLocked = state.Locked
+		for _, def := range services.FeatureFlagDefs {
+			_, overridden := state.Overrides[def.Key]
+			if state.Locked {
+				overridden = false
+			}
+			source := "env"
+			if overridden {
+				source = "dashboard"
+			}
+			featureFlags = append(featureFlags, featureFlagView{
+				Key: def.Key, Label: def.Label, Description: def.Description, Group: def.Group,
+				Enabled:    services.FeatureFlagEnabled(state.Flags, def.Key),
+				EnvDefault: services.FeatureFlagEnabled(state.Env, def.Key),
+				Overridden: overridden, Source: source, Requires: def.Requires, Setup: def.Setup,
+			})
+		}
+	}
 	if role != "admin" {
 		ai = agent.Config{}
 		rev = ""
@@ -238,7 +278,7 @@ func Dashboard(r *web.Request) *web.Response {
 		indexed = 0
 		knowledgeTotal = 0
 	}
-	return inertia.Render("Dashboard", inertia.Props{"role": role, "index_runs": indexRuns, "operators": operatorRows, "operation": r.URL.Query().Get("operation"), "gateway_settings": gatewaySettings, "gateway_revision": gatewayRevision, "gateway_save": r.URL.Query().Get("gateway_save"), "probe_status": r.URL.Query().Get("probe"), "section": section, "catalog_total": total, "published_total": published, "indexed_total": indexed, "knowledge_total": knowledgeTotal, "vector_enabled": s.Vector.Enabled, "memory_enabled": s.MemoryEnabled, "retention_days": s.RetentionDays, "requests_enabled": s.Requests.Enabled, "usage": usage, "live": s.LiveEnabled, "config_invalid": s.GatewayConfigInvalid, "counts": counts, "gateways": gateways, "rows": rows, "offerings": offerings, "knowledge": knowledge, "settings": map[string]any{"provider": ai.Provider, "model": ai.Model, "business": ai.Business, "has_key": ai.Key != "", "revision": rev}}).WithHeader("Cache-Control", "no-store, private")
+	return inertia.Render("Dashboard", inertia.Props{"role": role, "index_runs": indexRuns, "operators": operatorRows, "operation": r.URL.Query().Get("operation"), "gateway_settings": gatewaySettings, "gateway_revision": gatewayRevision, "gateway_save": r.URL.Query().Get("gateway_save"), "probe_status": r.URL.Query().Get("probe"), "section": section, "catalog_total": total, "published_total": published, "indexed_total": indexed, "knowledge_total": knowledgeTotal, "vector_enabled": s.Vector.Enabled, "memory_enabled": s.MemoryEnabled, "retention_days": s.RetentionDays, "requests_enabled": s.Requests.Enabled, "usage": usage, "live": s.LiveEnabled, "config_invalid": s.GatewayConfigInvalid, "counts": counts, "gateways": gateways, "rows": rows, "offerings": offerings, "knowledge": knowledge, "settings": map[string]any{"provider": ai.Provider, "model": ai.Model, "business": ai.Business, "has_key": ai.Key != "", "revision": rev}, "feature_flags": featureFlags, "feature_flags_revision": featureRevision, "feature_flags_locked": featureLocked, "features_saved": r.URL.Query().Get("features"), "features_error": r.URL.Query().Get("features_error")}).WithHeader("Cache-Control", "no-store, private")
 }
 func Detail(r *web.Request) *web.Response {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"app/services"
+	"app/services/agent"
 	"app/services/operators"
 	"app/services/workflow"
 	"app/services/workflowapp"
@@ -29,7 +30,7 @@ func WorkflowStudio(r *web.Request) *web.Response {
 		return web.Abort(403)
 	}
 	if !workflowEnabled(r) {
-		return inertia.Render("Workflows", inertia.Props{"role": "admin", "enabled": false, "workflows": []any{}, "templates": []any{}, "approvals": []any{}, "runs": []any{}, "node_types": []any{}})
+		return inertia.Render("Workflows", inertia.Props{"role": "admin", "enabled": false, "workflows": []any{}, "templates": []any{}, "approvals": []any{}, "runs": []any{}, "node_types": []any{}, "agents": []any{}})
 	}
 	defs := workflow.NewDBDefinitionStore()
 	runsStore := workflow.NewDBStore()
@@ -49,12 +50,20 @@ func WorkflowStudio(r *web.Request) *web.Response {
 	for _, t := range workflow.BuiltinTemplates() {
 		templates = append(templates, map[string]any{"id": t.ID, "name": t.Name, "description": t.Description, "category": t.Category, "definition": t.Definition})
 	}
+	studio, _, err := agent.LoadStudio(r)
+	if err != nil {
+		return web.Abort(503)
+	}
+	agents := []map[string]string{}
+	for _, p := range studio.Agents {
+		agents = append(agents, map[string]string{"id": p.ID, "name": p.Name, "description": p.Description})
+	}
 	nodeTypes := workflow.BuiltinRegistry().List()
 	nodeStatus := workflowapp.ExecutionStatusContext(r, workflowEngine(r), workflow.BuiltinRegistry())
 	return inertia.Render("Workflows", inertia.Props{
 		"role": "admin", "enabled": true, "workflows": workflows, "templates": templates, "approvals": approvals,
 		"runs": runs, "node_types": nodeTypes, "node_status": nodeStatus, "result": r.URL.Query().Get("result"),
-		"durable_enabled": workflowDurableEnabled(r),
+		"durable_enabled": workflowDurableEnabled(r), "agents": agents,
 	})
 }
 

@@ -66,7 +66,7 @@ func renderAgentStudio(r *web.Request, play any) *web.Response {
 			}
 		}
 	}
-	return inertia.Render("Agents", inertia.Props{"custom_tools": choices, "role": "admin", "playground": play, "revisions": revisions, "embedding_ready": embedding.Ready(), "index_progress": progress, "studio": s.Public(), "revision": revision, "documents": docs, "gateways": gatewayIDs, "result": r.URL.Query().Get("result"), "features": map[string]bool{"adk_enabled": flags.ADKEnabled, "unified_provider_enabled": flags.UnifiedProviderEnabled, "model_fallback_enabled": flags.ModelFallbackEnabled}, "provider_configs": providerConfigs, "model_routes": modelRoutes})
+	return inertia.Render("Agents", inertia.Props{"agent_templates": agent.BuiltinAgentTemplates(), "custom_tools": choices, "role": "admin", "playground": play, "revisions": revisions, "embedding_ready": embedding.Ready(), "index_progress": progress, "studio": s.Public(), "revision": revision, "documents": docs, "gateways": gatewayIDs, "result": r.URL.Query().Get("result"), "features": map[string]bool{"adk_enabled": flags.ADKEnabled, "unified_provider_enabled": flags.UnifiedProviderEnabled, "model_fallback_enabled": flags.ModelFallbackEnabled}, "provider_configs": providerConfigs, "model_routes": modelRoutes})
 }
 func SaveAgentStudio(r *web.Request) *web.Response {
 	if operators.Role(r) != "admin" {

@@ -49,6 +49,15 @@ All 22 flags are read in `services/services.go` and remain disabled in
 `.env.example`. Run `chichi workspace create` generated `.env` files; it
 preserves these defaults and disables live delivery.
 
+The flags are also editable at **System configuration → Feature flags** in the
+dashboard for administrators. Dashboard changes are stored as an encrypted
+`features` override row in `chichi_settings` and apply immediately to new
+requests/jobs without editing `.env` or restarting; only values that differ
+from `.env` defaults are stored. `.env` remains the default and
+`CHICHI_FEATURE_FLAGS_LOCKED=true` ignores dashboard overrides and disables the
+toggle controls as a deployment-level kill switch. `CHICHI_GO_LIVE` and secret
+credentials remain `.env`-managed.
+
 ## Runtime, provider and context settings
 
 - `CHICHI_ADK_ENABLED=true` enables explicit per-agent `runtime: "adk"`

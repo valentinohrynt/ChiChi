@@ -3,6 +3,17 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
+        <script>
+            (function () {
+                try {
+                    var stored = localStorage.getItem('cc-theme');
+                    var theme = stored === 'dark' || stored === 'light'
+                        ? stored
+                        : window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+                    document.documentElement.dataset.theme = theme;
+                } catch (e) {}
+            })();
+        </script>
         <link rel="icon" href="/brand/chichi-icon.svg" type="image/svg+xml">
         {{viteReactRefresh}}
         {{vite "resources/js/app.tsx" (print "resources/js/pages/" .Component ".tsx")}}

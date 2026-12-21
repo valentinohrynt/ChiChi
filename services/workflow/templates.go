@@ -63,7 +63,8 @@ func BuiltinTemplates() []Template {
 	out := make([]Template, 0, len(specs))
 	for _, spec := range specs {
 		name := spec.name
-		def := templateDefinition(spec.slug, name, spec.description, "template-"+spec.slug+"-assistant")
+		agentID := "template-" + strings.TrimSuffix(spec.slug, "-assistant") + "-assistant"
+		def := templateDefinition(spec.slug, name, spec.description, agentID)
 		out = append(out, Template{
 			ID: spec.slug, Name: name, Description: spec.description, Category: spec.category, Definition: def,
 		})
