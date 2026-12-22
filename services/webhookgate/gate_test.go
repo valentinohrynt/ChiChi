@@ -157,6 +157,70 @@ func TestHandlerForwardsOnlyWebhookPostAndPreservesRawBody(t *testing.T) {
 	}
 }
 
+func TestHandlerForwardsGramRiftWebhookRouteAndHeaders(t *testing.T) {
+	body := `{"event":"webhook.test","device_id":"synthetic-account"}`
+	signature := "sha256=" + strings.Repeat("c", 64)
+	upstream, requests := captureUpstream(t, http.StatusOK, `{"status":"verified"}`)
+	h, err := NewHandler(validConfig(upstream.URL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "http://host.docker.internal:8082"+GramRiftRoute, strings.NewReader(body))
+	req.Host = "host.docker.internal:8082"
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Hub-Signature-256", signature)
+	req.Header.Set("X-GramRift-Event-ID", "gramrift-event-1")
+	req.Header.Set("X-GramRift-Timestamp", "1766380000")
+	req.Header.Set("Authorization", "Bearer must-not-be-forwarded")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Body.String() != `{"status":"verified"}` {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	list := requests()
+	if len(list) != 1 {
+		t.Fatalf("upstream calls = %d, want 1", len(list))
+	}
+	got := list[0]
+	if got.method != http.MethodPost || got.path != GramRiftRoute {
+		t.Fatalf("upstream method/path = %s %s", got.method, got.path)
+	}
+	if got.header.Get("X-Hub-Signature-256") != signature ||
+		got.header.Get("X-GramRift-Event-ID") != "gramrift-event-1" ||
+		got.header.Get("X-GramRift-Timestamp") != "1766380000" {
+		t.Fatalf("GramRift headers not preserved: %#v", got.header)
+	}
+	if got.header.Get("Authorization") != "" {
+		t.Fatalf("Authorization forwarded: %#v", got.header)
+	}
+}
+
+func TestHandlerAcceptsLoopbackHostForNativeClients(t *testing.T) {
+	upstream, requests := captureUpstream(t, http.StatusOK, `{"status":"verified"}`)
+	h, err := NewHandler(validConfig(upstream.URL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		target string
+		host   string
+	}{
+		{"http://127.0.0.1:8082" + Route, "127.0.0.1:8082"},
+		{"http://localhost:8082" + GramRiftRoute, "localhost:8082"},
+	} {
+		req := httptest.NewRequest(http.MethodPost, tc.target, strings.NewReader(`{"event":"webhook.test"}`))
+		req.Host = tc.host
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("host %s status = %d body=%s", tc.host, rec.Code, rec.Body.String())
+		}
+	}
+	if got := len(requests()); got != 2 {
+		t.Fatalf("upstream calls = %d, want 2", got)
+	}
+}
+
 func TestHandlerRejectsMisdirectedAndUnrelatedRoutes(t *testing.T) {
 	upstream, requests := captureUpstream(t, http.StatusOK, `{"status":"verified"}`)
 	h, err := NewHandler(validConfig(upstream.URL))
@@ -179,11 +243,14 @@ func TestHandlerRejectsMisdirectedAndUnrelatedRoutes(t *testing.T) {
 		{"trailing slash", http.MethodPost, "http://host.docker.internal:8082/api/webhooks/gowa/", "host.docker.internal:8082", "{}", http.StatusNotFound},
 		{"query string", http.MethodPost, "http://host.docker.internal:8082/api/webhooks/gowa?x=1", "host.docker.internal:8082", "{}", http.StatusNotFound},
 		{"encoded route", http.MethodPost, "http://host.docker.internal:8082/api/webhooks/%67owa", "host.docker.internal:8082", "{}", http.StatusNotFound},
+		{"gramrift trailing slash", http.MethodPost, "http://host.docker.internal:8082/api/webhooks/ig-shop/", "host.docker.internal:8082", "{}", http.StatusNotFound},
+		{"gramrift query string", http.MethodPost, "http://host.docker.internal:8082/api/webhooks/ig-shop?x=1", "host.docker.internal:8082", "{}", http.StatusNotFound},
 		{"get webhook route", http.MethodGet, "http://host.docker.internal:8082/api/webhooks/gowa", "host.docker.internal:8082", "", http.StatusMethodNotAllowed},
+		{"get gramrift webhook route", http.MethodGet, "http://host.docker.internal:8082/api/webhooks/ig-shop", "host.docker.internal:8082", "", http.StatusMethodNotAllowed},
 		{"put webhook route", http.MethodPut, "http://host.docker.internal:8082/api/webhooks/gowa", "host.docker.internal:8082", "{}", http.StatusMethodNotAllowed},
 		{"forged host", http.MethodPost, "http://host.docker.internal:8082/api/webhooks/gowa", "evil.invalid", "{}", http.StatusMisdirectedRequest},
 		{"suffix host", http.MethodPost, "http://host.docker.internal:8082/api/webhooks/gowa", "host.docker.internal.evil:8082", "{}", http.StatusMisdirectedRequest},
-		{"loopback host", http.MethodPost, "http://127.0.0.1:8082/api/webhooks/gowa", "127.0.0.1:8082", "{}", http.StatusMisdirectedRequest},
+		{"loopback suffix host", http.MethodPost, "http://host.docker.internal:8082/api/webhooks/gowa", "127.0.0.1.evil:8082", "{}", http.StatusMisdirectedRequest},
 		{"missing host", http.MethodPost, "http://host.docker.internal:8082/api/webhooks/gowa", "", "{}", http.StatusMisdirectedRequest},
 	}
 	signature := "sha256=" + strings.Repeat("a", 64)

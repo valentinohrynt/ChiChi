@@ -338,7 +338,7 @@ func OnboardingAction(r *web.Request) *web.Response {
 		}
 		lines := []string{
 			"You are " + name + ", the AI assistant for " + businessName + ".",
-			"Respond primarily in language code " + language + ". " + personality,
+			"Always reply in the same language as the customer's latest message. If the customer's message is short or ambiguous, keep using the language the customer has already used in the conversation; never switch to English or another language on your own. Only when the customer's language is not yet known, use language code " + language + ". " + personality,
 		}
 		if strings.TrimSpace(profile.Description) != "" {
 			lines = append(lines, "Business context: "+strings.TrimSpace(profile.Description))

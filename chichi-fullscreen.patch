@@ -1,0 +1,32 @@
+diff --git a/resources/css/app.css b/resources/css/app.css
+index 4422a54..8601d28 100644
+--- a/resources/css/app.css
++++ b/resources/css/app.css
+@@ -24,8 +24,8 @@ @media(prefers-reduced-motion:no-preference){.cc-nav-link,.cc-btn,.cc-icon-butto
+ 
+ /* Soft dashboard theme */
+ :root{background:#a9adb4;--cc-bg:#eef0f3;--cc-border:#e4e6ea;--cc-radius:16px}
+-body{font:500 14px/1.45 "Urbanist Variable",sans-serif;padding:clamp(0px,3vw,40px)}
+-.cc-shell{display:grid;grid-template-columns:38px minmax(0,1fr);gap:8px;padding:8px;max-width:1440px;margin:auto;background:var(--cc-bg);border:1px solid #fff;border-radius:20px;box-shadow:0 20px 50px #0002}
++body{font:500 14px/1.45 "Urbanist Variable",sans-serif;padding:0}
++.cc-shell{display:grid;grid-template-columns:38px minmax(0,1fr);gap:8px;padding:8px;min-height:100dvh;background:var(--cc-bg)}
+ .cc-rail,.cc-topbar,.ov-panel{background:#f8f9fa;border:1px solid #fff;border-radius:16px;box-shadow:0 2px 8px #1b23310d}
+ .cc-rail{display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:12px;padding:8px 0}.cc-rail-mid{display:grid;gap:8px}
+ .cc-logo,.cc-round,.cc-me{display:grid;place-items:center;width:30px;height:30px;flex:none;border-radius:99px;background:#fff;box-shadow:0 2px 7px #0001;cursor:pointer;color:inherit}
+@@ -52,3 +52,16 @@ .ov-ask{text-align:center}.ov-ask h2{font-size:16px;font-weight:600;margin:10px
+ .ov-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:5px}.ov-input{display:flex;flex-wrap:wrap;margin-top:10px;padding:10px;background:#fff;border-radius:12px}.ov-input input{flex:1;min-width:0}.ov-input .ov-chips{width:100%}
+ @media(max-width:900px){.ov{grid-template-columns:1fr}}
+ @media(max-width:600px){body{padding:0}.cc-shell{grid-template-columns:minmax(0,1fr);border-radius:0}.cc-rail{flex-direction:row;justify-content:space-around;padding:6px}.cc-rail-mid{display:flex;gap:4px}.cc-logo,.cc-avatars{display:none}}
++/* Full screen */
++.cc-main{display:flex;flex-direction:column}
++.cc-content:has(.ov){flex:1;display:flex;flex-direction:column}
++.ov{flex:1;grid-template-rows:minmax(260px,1fr) minmax(300px,1fr)}
++.ov-panel{display:flex;flex-direction:column}
++.ov-scroll,.ov-list{flex:1;min-height:0;max-height:none}
++.ov-list{align-content:start}
++.ov-tiles{flex:1}
++.ov-wide .cc-empty,.ov-list .cc-empty{display:grid;place-items:center}
++.ov-scroll{display:flex;flex-direction:column}.ov-line{flex:none}.ov-scroll .cc-empty{flex:1}
++.ov-ask{justify-content:center}
++@media(min-width:601px){.cc-rail{position:sticky;top:8px;height:calc(100dvh - 16px)}}
++@media(max-width:900px){.ov{grid-template-rows:none}}

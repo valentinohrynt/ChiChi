@@ -103,6 +103,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 	secure.Post("/onboarding", admin.OnboardingAction)
 	secure.Post("/business-profile", admin.BusinessProfileSave)
 	secure.Post("/channels/test", admin.ChannelTest)
+	secure.Post("/channels/auto-pair", admin.ChannelAutoPair)
 	secure.Post("/messages/{id}/media", admin.SendMedia)
 	secure.Post("/messages/{id}/action", admin.Action)
 	secure.Get("/social", admin.Social)

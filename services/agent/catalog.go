@@ -26,20 +26,21 @@ type Knowledge struct {
 }
 type category struct{ Category string }
 
-func render(rows []Offering) string {
+func render(rows []Offering, language string) string {
+	text := catalogTextFor(language)
 	if len(rows) == 0 {
-		return "No matching published products or services were found."
+		return text.noMatch
 	}
 	parts := []string{}
 	for _, r := range rows {
-		price := "Price: ask for a quote"
+		price := text.priceQuote
 		if r.PriceMinor != nil {
 			v := *r.PriceMinor
-			price = fmt.Sprintf("Price: %s %d.%02d", r.Currency, v/100, v%100)
+			price = fmt.Sprintf(text.priceFormat, r.Currency, v/100, v%100)
 		}
-		stock := "Availability: not specified"
+		stock := text.stockUnspecified
 		if r.Stock != nil {
-			stock = fmt.Sprintf("Stock: %d", *r.Stock)
+			stock = fmt.Sprintf(text.stockFormat, *r.Stock)
 		}
 		parts = append(parts, fmt.Sprintf("%s (%s)\n%s\n%s\n%s\n%s", r.Name, r.SKU, r.Category, price, stock, r.Description))
 	}
@@ -57,7 +58,7 @@ type Criteria struct {
 	Offset        int     `json:"offset"`
 }
 
-func filter(ctx context.Context, c Criteria, count bool) (string, error) {
+func filter(ctx context.Context, c Criteria, count bool, language string) (string, error) {
 	if c.Offset < 0 || c.Offset > 10000 || (c.Kind != nil && *c.Kind != "product" && *c.Kind != "service") {
 		return "", errors.New("invalid filters")
 	}
@@ -100,7 +101,7 @@ func filter(ctx context.Context, c Criteria, count bool) (string, error) {
 	}
 	if count {
 		n, e := db.SelectOne[int64](ctx, "select count(*) from chichi_offerings"+where, args...)
-		return fmt.Sprintf("Matching published catalog entries: %d", n), e
+		return fmt.Sprintf(catalogTextFor(language).countFormat, n), e
 	}
 	order := "name,sku"
 	if c.Sort == "price_asc" {
@@ -115,14 +116,17 @@ func filter(ctx context.Context, c Criteria, count bool) (string, error) {
 	if e != nil {
 		return "", e
 	}
-	return render(rows), nil
+	return render(rows, language), nil
 }
-func tool(ctx context.Context, name string, raw json.RawMessage, business string) (string, error) {
+func tool(ctx context.Context, name string, raw json.RawMessage, business, language string) (string, error) {
+	text := catalogTextFor(language)
 	switch name {
 	case "catalog_overview", "welcome_customer":
-		if string(raw) != "{}" {
+		// No-argument tools: tolerate extra keys or empty JSON emitted by
+		// weaker models, but still reject malformed or non-object arguments.
+		if trimmed := strings.TrimSpace(string(raw)); trimmed != "" && trimmed != "{}" && trimmed != "null" {
 			var x map[string]any
-			if json.Unmarshal(raw, &x) != nil || len(x) != 0 {
+			if json.Unmarshal(raw, &x) != nil {
 				return "", errors.New("invalid arguments")
 			}
 		}
@@ -134,12 +138,12 @@ func tool(ctx context.Context, name string, raw json.RawMessage, business string
 		for _, r := range rows {
 			names = append(names, r.Category)
 		}
-		prefix := "Published categories: "
+		prefix := text.categoriesPrefix
 		if name == "welcome_customer" {
-			prefix = "Welcome to " + business + ". Published categories: "
+			prefix = fmt.Sprintf(text.welcomePrefix, business)
 		}
 		if len(names) == 0 {
-			return prefix + "none configured.", nil
+			return prefix + text.noneConfigured, nil
 		}
 		return prefix + strings.Join(names, ", "), nil
 	case "search_offerings", "get_knowledge":
@@ -155,7 +159,7 @@ func tool(ctx context.Context, name string, raw json.RawMessage, business string
 			if e != nil {
 				return "", e
 			}
-			return render(rows), nil
+			return render(rows, language), nil
 		}
 		rows, e := db.Select[Knowledge](ctx, "select title,body from chichi_knowledge where published=? and (lower(title) like ? or lower(body) like ?) order by title limit 3", true, term, term)
 		if e != nil {
@@ -166,7 +170,7 @@ func tool(ctx context.Context, name string, raw json.RawMessage, business string
 			parts = append(parts, r.Title+"\n"+r.Body)
 		}
 		if len(parts) == 0 {
-			return "No matching published knowledge entry.", nil
+			return text.knowledgeNone, nil
 		}
 		return strings.Join(parts, "\n\n"), nil
 	case "get_offering_details":
@@ -180,13 +184,13 @@ func tool(ctx context.Context, name string, raw json.RawMessage, business string
 		if e != nil {
 			return "", e
 		}
-		return render(rows), nil
+		return render(rows, language), nil
 	case "filter_offerings", "count_offerings":
 		var c Criteria
 		if err := decodeArgs(raw, &c); err != nil {
 			return "", err
 		}
-		return filter(ctx, c, name == "count_offerings")
+		return filter(ctx, c, name == "count_offerings", language)
 	}
 	return "", errors.New("unknown tool")
 }

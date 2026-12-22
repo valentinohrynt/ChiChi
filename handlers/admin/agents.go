@@ -272,6 +272,10 @@ func AgentPlayground(r *web.Request) *web.Response {
 	if e != nil {
 		return web.Abort(503)
 	}
+	businessLanguage := ""
+	if businessProfile, _, e := services.LoadBusinessProfile(r); e == nil {
+		businessLanguage = businessProfile.Language
+	}
 	v := services.From(r).Vector
 	trace := []agent.TraceStep{}
 	answer := ""
@@ -280,7 +284,7 @@ func AgentPlayground(r *web.Request) *web.Response {
 		ctx, cancel := context.WithTimeout(ctx, 100*time.Second)
 		defer cancel()
 		var err error
-		answer, err = agent.Run(ctx, base, f.Question, f.History, "", agent.RunOptions{Studio: runtime, Vector: v, Embedding: agent.DocumentEmbedding{Key: v.VoyageKey, Model: v.Model}, SessionID: f.ConversationID, Workspace: "default", AgentRevision: studioRev, ReadOnly: true, Trace: func(t agent.TraceStep) { trace = append(trace, t) }})
+		answer, err = agent.Run(ctx, base, f.Question, f.History, "", agent.RunOptions{Studio: runtime, Vector: v, DefaultLanguage: businessLanguage, Embedding: agent.DocumentEmbedding{Key: v.VoyageKey, Model: v.Model}, SessionID: f.ConversationID, Workspace: "default", AgentRevision: studioRev, ReadOnly: true, Trace: func(t agent.TraceStep) { trace = append(trace, t) }})
 		if errors.Is(err, agent.ErrHumanHandoff) {
 			status = "human_handoff"
 			answer = "Conversation held for a human (simulation only)."

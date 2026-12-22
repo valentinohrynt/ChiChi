@@ -1,7 +1,7 @@
-// Package webhookgate provides a local-only HTTP ingress for GOWA webhooks.
-// It binds to loopback and forwards only POST /api/webhooks/gowa to a loopback
-// ChiChi app, preserving the raw body and signature headers needed for HMAC
-// verification.
+// Package webhookgate provides a local-only HTTP ingress for GOWA and
+// GramRift webhooks. It binds to loopback and forwards only their explicit
+// POST routes to a loopback ChiChi app, preserving the raw body and signature
+// headers needed for HMAC verification.
 package webhookgate
 
 import (
@@ -22,9 +22,15 @@ import (
 )
 
 const (
-	Route        = "/api/webhooks/gowa"
-	MaxBodyBytes = 65536
+	Route         = "/api/webhooks/gowa"
+	GramRiftRoute = "/api/webhooks/ig-shop"
+	MaxBodyBytes  = 65536
 )
+
+var allowedRoutes = map[string]struct{}{
+	Route:         {},
+	GramRiftRoute: {},
+}
 
 var hostnamePattern = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$`)
 
@@ -81,7 +87,7 @@ func NewHandler(c Config) (http.Handler, error) {
 	if err != nil {
 		return nil, errors.New("invalid upstream")
 	}
-	target.Path = Route
+	target.Path = ""
 	target.RawPath = ""
 	target.RawQuery = ""
 	target.Fragment = ""
@@ -112,11 +118,11 @@ func NewHandler(c Config) (http.Handler, error) {
 }
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if requestHostname(r.Host) != h.expectedHost {
+	if !h.hostAllowed(r.Host) {
 		reply(w, http.StatusMisdirectedRequest, "misdirected_request")
 		return
 	}
-	if r.URL.Path != Route || r.URL.EscapedPath() != Route || r.URL.RawQuery != "" {
+	if _, ok := allowedRoutes[r.URL.Path]; !ok || r.URL.EscapedPath() != r.URL.Path || r.URL.RawQuery != "" {
 		reply(w, http.StatusNotFound, "not_found")
 		return
 	}
@@ -141,7 +147,9 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, h.target.String(), bytes.NewReader(body))
+	target := *h.target
+	target.Path = r.URL.Path
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, target.String(), bytes.NewReader(body))
 	if err != nil {
 		reply(w, http.StatusBadGateway, "upstream_unavailable")
 		return
@@ -153,6 +161,8 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		"X-Webhook-Timestamp",
 		"X-Webhook-Signature-256",
 		"X-Webhook-Attempt",
+		"X-GramRift-Event-ID",
+		"X-GramRift-Timestamp",
 		"User-Agent",
 	} {
 		for _, value := range r.Header.Values(name) {
@@ -182,6 +192,19 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(resp.StatusCode)
 	_, _ = io.Copy(w, io.LimitReader(resp.Body, 1<<20))
+}
+
+func (h *handler) hostAllowed(value string) bool {
+	host := requestHostname(value)
+	if host == h.expectedHost {
+		return true
+	}
+	switch host {
+	case "127.0.0.1", "localhost", "::1", "[::1]":
+		return true
+	default:
+		return false
+	}
 }
 
 func requestHostname(value string) string {

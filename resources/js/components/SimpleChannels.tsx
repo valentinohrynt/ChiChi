@@ -18,6 +18,29 @@ type TestResult = {
     checked_at?: string;
 };
 
+type AutoPairResult = {
+    ok: boolean;
+    status: string;
+    message: string;
+    gateway_id?: string;
+    type?: string;
+    account?: string;
+    device?: string;
+    profile?: string;
+    webhook_url?: string;
+};
+
+type AutoPairForm = {
+    phone: string;
+    instagram_username: string;
+    url: string;
+    username: string;
+    password: string;
+    profile: string;
+    webhook_url: string;
+    allowed: string;
+};
+
 type Props = {
     gateways: Gateway[];
     connections: Connection[];
@@ -157,6 +180,20 @@ export default function SimpleChannels({
     const [testingId, setTestingId] = useState('');
     const [testResults, setTestResults] = useState<Record<string, TestResult>>({});
     const [localVerifications, setLocalVerifications] = useState<Record<string, Verification>>(verifications);
+    const [autoPairOpen, setAutoPairOpen] = useState(false);
+    const [pairing, setPairing] = useState(false);
+    const [pairError, setPairError] = useState('');
+    const [pairResult, setPairResult] = useState<AutoPairResult | null>(null);
+    const [pairForm, setPairForm] = useState<AutoPairForm>({
+        phone: '',
+        instagram_username: '',
+        url: 'http://127.0.0.1:3000',
+        username: '',
+        password: '',
+        profile: 'default',
+        webhook_url: '',
+        allowed: '',
+    });
 
     const channelDefs: ChannelDef[] = [
         {
@@ -343,6 +380,9 @@ export default function SimpleChannels({
     function openChannel(key: ChannelKey) {
         setSelected(key);
         setFormOpen(false);
+        setAutoPairOpen(false);
+        setPairError('');
+        setPairResult(null);
         setShowHelp(false);
         setFormError('');
         setTestResults({});
@@ -357,8 +397,103 @@ export default function SimpleChannels({
         const existing = firstConnectionForType(selectedDef.type);
         setForm(defaultForm(selectedDef.key, existing, existing?.id));
         setFormError('');
-        setFormOpen(true);
         setShowHelp(false);
+        setAutoPairOpen(false);
+        setFormOpen(true);
+    }
+
+    function openAutoPair() {
+        if (!selectedDef || (selectedDef.key !== 'gowa' && selectedDef.key !== 'gramrift')) return;
+        const existing = firstConnectionForType(selectedDef.type);
+        setPairForm({
+            phone: '',
+            instagram_username: '',
+            url: existing?.url || (selectedDef.key === 'gowa' ? 'http://127.0.0.1:3000' : 'http://127.0.0.1:18743'),
+            username: selectedDef.key === 'gowa' ? existing?.username || '' : '',
+            password: '',
+            profile: selectedDef.key === 'gramrift' ? existing?.profile || 'default' : '',
+            webhook_url: '',
+            allowed: (existing?.allowed ?? []).join('\n'),
+        });
+        setPairError('');
+        setPairResult(null);
+        setFormOpen(false);
+        setShowHelp(false);
+        setAutoPairOpen(true);
+    }
+
+    function updatePair<K extends keyof AutoPairForm>(key: K, value: AutoPairForm[K]) {
+        setPairForm((old) => ({ ...old, [key]: value }));
+    }
+
+    async function submitAutoPair() {
+        if (!selectedDef) return;
+        setPairError('');
+        setPairResult(null);
+        if (!pairForm.url.trim()) {
+            setPairError('Enter the gateway service address.');
+            return;
+        }
+        if (selectedDef.key === 'gowa' && !pairForm.phone.trim()) {
+            setPairError('Enter the WhatsApp phone number already signed in to GOWA.');
+            return;
+        }
+        if (selectedDef.key === 'gramrift' && !pairForm.instagram_username.trim()) {
+            setPairError('Enter the Instagram username already connected in GramRift.');
+            return;
+        }
+        if (selectedDef.key === 'gowa' && !pairForm.username.trim()) {
+            setPairError('Enter the GOWA service username.');
+            return;
+        }
+        if (selectedDef.key === 'gramrift' && (!pairForm.username.trim() || !pairForm.password)) {
+            setPairError('Enter the GramRift administrator username and password.');
+            return;
+        }
+        const existing = firstConnectionForType(selectedDef.type);
+        const gatewayId = existing?.id || (selectedDef.key === 'gowa' ? 'gowa' : 'ig-shop');
+        const allowed = pairForm.allowed
+            .split('\n')
+            .map((value) => value.trim())
+            .filter(Boolean);
+        setPairing(true);
+        try {
+            const res = await fetch('/admin/channels/auto-pair', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: csrfHeaders(),
+                body: JSON.stringify({
+                    type: selectedDef.type,
+                    gateway_id: gatewayId,
+                    revision,
+                    url: pairForm.url.trim(),
+                    username: pairForm.username.trim(),
+                    password: pairForm.password,
+                    phone: pairForm.phone.trim(),
+                    instagram_username: pairForm.instagram_username.trim(),
+                    profile: selectedDef.key === 'gramrift' ? pairForm.profile.trim() || 'default' : '',
+                    webhook_url: pairForm.webhook_url.trim(),
+                    allowed,
+                }),
+            });
+            let value: AutoPairResult;
+            try {
+                value = (await res.json()) as AutoPairResult;
+            } catch {
+                value = { ok: false, status: 'failed', message: "We couldn't auto-pair this channel right now." };
+            }
+            setPairResult(value);
+            if (value.ok) {
+                setPairForm((old) => ({ ...old, password: '' }));
+                router.reload();
+            } else if (!value.message) {
+                setPairResult({ ...value, message: 'Auto-pair did not succeed.' });
+            }
+        } catch {
+            setPairError("We couldn't auto-pair this channel right now. Check that ChiChi is running and try again.");
+        } finally {
+            setPairing(false);
+        }
     }
 
     function update<K extends keyof FormState>(key: K, value: FormState[K]) {
@@ -822,9 +957,24 @@ export default function SimpleChannels({
                                                 </div>
                                             )}
                                             <div className="cc-actions">
+                                                {(selectedDef.key === 'gowa' || selectedDef.key === 'gramrift') && (
+                                                    <button
+                                                        type="button"
+                                                        className="cc-btn"
+                                                        onClick={openAutoPair}
+                                                        disabled={live || !selectedDef.flagEnabled}
+                                                        title={
+                                                            live
+                                                                ? 'Turn off live customer messaging before changing connections.'
+                                                                : undefined
+                                                        }
+                                                    >
+                                                        Auto-pair
+                                                    </button>
+                                                )}
                                                 <button
                                                     type="button"
-                                                    className="cc-btn"
+                                                    className={(selectedDef.key === 'gowa' || selectedDef.key === 'gramrift') ? 'cc-btn secondary' : 'cc-btn'}
                                                     onClick={beginForm}
                                                     disabled={!selectedDef.flagEnabled}
                                                 >
@@ -847,6 +997,180 @@ export default function SimpleChannels({
                                                     Close
                                                 </button>
                                             </div>
+                                            {autoPairOpen && (selectedDef.key === 'gowa' || selectedDef.key === 'gramrift') && (
+                                                <form
+                                                    className="cc-channel-form"
+                                                    onSubmit={(e) => {
+                                                        e.preventDefault();
+                                                        void submitAutoPair();
+                                                    }}
+                                                >
+                                                    <h3 className="cc-subhead">
+                                                        Auto-pair {selectedDef.title}
+                                                    </h3>
+                                                    {live && (
+                                                        <div className="cc-notice">
+                                                            Live customer messaging is on. A technical administrator must
+                                                            turn it off (CHICHI_GO_LIVE=false and restart ChiChi) before
+                                                            auto-pairing can change a connection.
+                                                        </div>
+                                                    )}
+                                                    <div className="cc-grid">
+                                                        {selectedDef.key === 'gowa' ? (
+                                                            <label className="cc-field">
+                                                                WhatsApp phone number
+                                                                <input
+                                                                    value={pairForm.phone}
+                                                                    onChange={(e) => updatePair('phone', e.target.value)}
+                                                                    placeholder="628123456789 or 0812..."
+                                                                    required
+                                                                    disabled={live || pairing}
+                                                                />
+                                                            </label>
+                                                        ) : (
+                                                            <label className="cc-field">
+                                                                Instagram username
+                                                                <input
+                                                                    value={pairForm.instagram_username}
+                                                                    onChange={(e) =>
+                                                                        updatePair('instagram_username', e.target.value)
+                                                                    }
+                                                                    placeholder="yourbrand (without @)"
+                                                                    required
+                                                                    disabled={live || pairing}
+                                                                />
+                                                            </label>
+                                                        )}
+                                                        <label className="cc-field">
+                                                            {selectedDef.key === 'gowa'
+                                                                ? 'GOWA service address'
+                                                                : 'GramRift service address'}
+                                                            <input
+                                                                value={pairForm.url}
+                                                                onChange={(e) => updatePair('url', e.target.value)}
+                                                                required
+                                                                disabled={live || pairing}
+                                                            />
+                                                        </label>
+                                                        <label className="cc-field">
+                                                            {selectedDef.key === 'gowa'
+                                                                ? 'GOWA username'
+                                                                : 'GramRift admin username'}
+                                                            <input
+                                                                value={pairForm.username}
+                                                                onChange={(e) => updatePair('username', e.target.value)}
+                                                                autoComplete="off"
+                                                                required
+                                                                disabled={live || pairing}
+                                                            />
+                                                        </label>
+                                                        <label className="cc-field">
+                                                            {selectedDef.key === 'gowa'
+                                                                ? 'GOWA password'
+                                                                : 'GramRift admin password'}
+                                                            <input
+                                                                type="password"
+                                                                value={pairForm.password}
+                                                                onChange={(e) => updatePair('password', e.target.value)}
+                                                                autoComplete="new-password"
+                                                                placeholder={
+                                                                    selectedDef.key === 'gowa' &&
+                                                                    connections.find((c) => c.type === 'gowa')?.has_password
+                                                                        ? 'Stored — leave blank to keep'
+                                                                        : ''
+                                                                }
+                                                                required={
+                                                                    selectedDef.key === 'gramrift' ||
+                                                                    !connections.find((c) => c.type === 'gowa')?.has_password
+                                                                }
+                                                                disabled={live || pairing}
+                                                            />
+                                                        </label>
+                                                        {selectedDef.key === 'gramrift' && (
+                                                            <label className="cc-field">
+                                                                GramRift profile
+                                                                <input
+                                                                    value={pairForm.profile}
+                                                                    onChange={(e) => updatePair('profile', e.target.value)}
+                                                                    placeholder="default"
+                                                                    disabled={live || pairing}
+                                                                />
+                                                            </label>
+                                                        )}
+                                                        <label className="cc-field">
+                                                            ChiChi webhook URL (optional)
+                                                            <input
+                                                                value={pairForm.webhook_url}
+                                                                onChange={(e) =>
+                                                                    updatePair('webhook_url', e.target.value)
+                                                                }
+                                                                placeholder="Auto-detect from ChiChi settings"
+                                                                disabled={live || pairing}
+                                                            />
+                                                        </label>
+                                                    </div>
+                                                    <label className="cc-field">
+                                                        Allowed test customers (one per line)
+                                                        <textarea
+                                                            rows={3}
+                                                            value={pairForm.allowed}
+                                                            onChange={(e) => updatePair('allowed', e.target.value)}
+                                                            placeholder={
+                                                                selectedDef.key === 'gowa'
+                                                                    ? 'One phone number or JID per line'
+                                                                    : 'One Instagram sender ID per line'
+                                                            }
+                                                            disabled={live || pairing}
+                                                        />
+                                                    </label>
+                                                    <p className="cc-hint">
+                                                        {selectedDef.key === 'gowa'
+                                                            ? 'The WhatsApp account must already be paired and signed in inside GOWA. ChiChi finds its device from the phone number and configures the signed webhook automatically.'
+                                                            : 'The Instagram account must already be connected inside GramRift. ChiChi resolves the username to its numeric account ID, creates a profile-scoped chatbot key and configures the webhook automatically. Administrator credentials are used only for this pairing request and are not stored.'}
+                                                    </p>
+                                                    {pairError && (
+                                                        <ErrorNotice
+                                                            title="Auto-pair did not succeed."
+                                                            detail={pairError}
+                                                            next="Check the details and try again."
+                                                        />
+                                                    )}
+                                                    {pairResult &&
+                                                        (pairResult.ok ? (
+                                                            <div role="status" className="cc-notice">
+                                                                <strong>{pairResult.message}</strong> Connection{' '}
+                                                                {pairResult.gateway_id} was saved with encrypted
+                                                                credentials.
+                                                            </div>
+                                                        ) : (
+                                                            <ErrorNotice
+                                                                title="Auto-pair did not succeed."
+                                                                detail={pairResult.message}
+                                                                next="Make sure the account is already authenticated in the gateway service, then try again."
+                                                            />
+                                                        ))}
+                                                    <div className="cc-actions">
+                                                        <button
+                                                            className="cc-btn"
+                                                            disabled={pairing || live || !selectedDef.flagEnabled}
+                                                        >
+                                                            {pairing ? 'Pairing…' : 'Pair automatically'}
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className="cc-btn secondary"
+                                                            onClick={() => {
+                                                                setAutoPairOpen(false);
+                                                                setPairError('');
+                                                                setPairResult(null);
+                                                            }}
+                                                            disabled={pairing}
+                                                        >
+                                                            Cancel
+                                                        </button>
+                                                    </div>
+                                                </form>
+                                            )}
                                             {showHelp && (
                                                 <div className="cc-notice">
                                                     <strong>ChiChi works with your messaging service.</strong> For

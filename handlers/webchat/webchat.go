@@ -249,7 +249,11 @@ func replyAndStore(ctx context.Context, session webchatsvc.Session, visitor webc
 			cleanHistory = append(cleanHistory, turn)
 		}
 	}
-	options := agent.RunOptions{Vector: svc.Vector, Embedding: agent.DocumentEmbedding{Key: svc.Vector.VoyageKey, Model: svc.Vector.Model}, Workspace: session.Workspace, SessionID: session.ConversationID, RunID: runID, TraceID: traceID, ParentSpanID: incomingSpan}
+	businessLanguage := ""
+	if profile, _, err := services.LoadBusinessProfile(ctx); err == nil {
+		businessLanguage = profile.Language
+	}
+	options := agent.RunOptions{Vector: svc.Vector, DefaultLanguage: businessLanguage, Embedding: agent.DocumentEmbedding{Key: svc.Vector.VoyageKey, Model: svc.Vector.Model}, Workspace: session.Workspace, SessionID: session.ConversationID, RunID: runID, TraceID: traceID, ParentSpanID: incomingSpan}
 	if studio, rev, err := agent.LoadStudio(ctx); err == nil {
 		options.AgentRevision = rev
 		if runtime := studio.Select("webchat"); runtime != nil {

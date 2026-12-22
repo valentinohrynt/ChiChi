@@ -230,7 +230,11 @@ func (j Process) Handle(ctx context.Context) error {
 								}
 							}
 						}
-						options := agent.RunOptions{Attachments: attachments, OlderContext: older, Vector: s.Vector, Studio: runtime, IntentReview: s.IntentReview, ResponseReview: s.ResponseReview, ResponseRepair: s.ResponseRepair, ExternalScope: integrations.Scope{EventKey: r.EventKey, Scope: r.Scope}, Embedding: agent.DocumentEmbedding{Key: s.Vector.VoyageKey, Model: s.Vector.Model}, Trace: func(t agent.TraceStep) {
+						businessLanguage := ""
+						if businessProfile, _, profileErr := services.LoadBusinessProfile(ctx); profileErr == nil {
+							businessLanguage = businessProfile.Language
+						}
+						options := agent.RunOptions{Attachments: attachments, OlderContext: older, Vector: s.Vector, Studio: runtime, IntentReview: s.IntentReview, ResponseReview: s.ResponseReview, ResponseRepair: s.ResponseRepair, DefaultLanguage: businessLanguage, ExternalScope: integrations.Scope{EventKey: r.EventKey, Scope: r.Scope}, Embedding: agent.DocumentEmbedding{Key: s.Vector.VoyageKey, Model: s.Vector.Model}, Trace: func(t agent.TraceStep) {
 							if runtime != nil {
 								trace = append(trace, t)
 								agentID = t.Agent

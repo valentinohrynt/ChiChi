@@ -138,6 +138,18 @@ func (b *adkTurnBuilder) buildPlan(ctx context.Context, input agentruntime.RunIn
 			opts.Vector.Enabled = false
 		}
 	}
+	if language, ok := supportedLanguage(opts.DefaultLanguage); ok {
+		system += "\nBusiness primary language: " + language + ". Use it only when the customer has no recognizable language yet; always mirror the customer's language otherwise."
+	}
+	if language := detectedConversationLanguage(b.question, b.history); language != "" {
+		name := languageName(language)
+		system += "\nThe customer's current language is " + name + " (" + language + "). Write the entire customer-facing reply in " + name + "; never answer in English or another language unless the customer switches language."
+	} else if ambiguousMessage(b.question) {
+		if language, ok := supportedLanguage(opts.DefaultLanguage); ok {
+			name := languageName(language)
+			system += "\nThe customer's latest message has no clear language, so keep using the business primary language: " + name + " (" + language + "). Write the entire customer-facing reply in " + name + "."
+		}
+	}
 	readOnly := opts.ReadOnly || input.ReadOnly
 	if readOnly {
 		opts.Prepare = nil

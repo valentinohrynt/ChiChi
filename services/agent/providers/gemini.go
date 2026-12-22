@@ -106,6 +106,7 @@ func (p *geminiProvider) Complete(ctx context.Context, req Request) (Response, e
 			if len(tool.Parameters) > 0 && json.Unmarshal(tool.Parameters, &params) != nil {
 				return Response{}, &ProviderError{Kind: ErrInvalidRequest, Provider: string(TypeGemini), Model: model, Message: "invalid tool schema"}
 			}
+			params = geminiSchema(params)
 			decl = append(decl, map[string]any{"name": tool.Name, "description": tool.Description, "parameters": params})
 		}
 		body["tools"] = []any{map[string]any{"functionDeclarations": decl}}
@@ -137,6 +138,68 @@ func (p *geminiProvider) Complete(ctx context.Context, req Request) (Response, e
 		return Response{}, err
 	}
 	return parseGeminiResponse(p.cfg, model, raw, len(req.ResponseSchema) > 0)
+}
+
+// geminiSchema drops JSON Schema keywords that Gemini's FunctionDeclaration
+// schema rejects while preserving the declared properties and requirements.
+func geminiSchema(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, val := range x {
+			if k == "additionalProperties" || k == "$schema" {
+				continue
+			}
+			out[k] = geminiSchema(val)
+		}
+		if raw, ok := out["type"]; ok {
+			if names, ok := geminiTypeList(raw); ok {
+				nonNull := make([]string, 0, len(names))
+				nullable := false
+				for _, name := range names {
+					if name == "null" {
+						nullable = true
+					} else if name != "" {
+						nonNull = append(nonNull, name)
+					}
+				}
+				if len(nonNull) == 1 {
+					out["type"] = nonNull[0]
+					if nullable {
+						out["nullable"] = true
+					}
+				}
+			}
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, val := range x {
+			out[i] = geminiSchema(val)
+		}
+		return out
+	default:
+		return v
+	}
+}
+
+func geminiTypeList(v any) ([]string, bool) {
+	switch x := v.(type) {
+	case []any:
+		out := make([]string, 0, len(x))
+		for _, item := range x {
+			s, ok := item.(string)
+			if !ok {
+				return nil, false
+			}
+			out = append(out, s)
+		}
+		return out, len(out) > 0
+	case []string:
+		return x, len(x) > 0
+	default:
+		return nil, false
+	}
 }
 
 func geminiContents(messages []Message) (string, []any, error) {

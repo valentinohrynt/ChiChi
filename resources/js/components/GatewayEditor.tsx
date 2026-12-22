@@ -29,7 +29,7 @@ type Connection = {
     observe_receipts: boolean;
     allow_experimental_media: boolean;
 };
-type View = Omit<Connection, 'password' | 'token' | 'secret' | 'allow_all'> & { id: string; has_secret: boolean };
+type View = Omit<Connection, 'password' | 'token' | 'secret' | 'allow_all'> & { id: string; has_secret: boolean; has_password?: boolean; has_token?: boolean };
 const blank: Connection = {
     type: 'gowa',
     enabled: false,

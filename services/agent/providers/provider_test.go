@@ -160,6 +160,53 @@ func TestGeminiMessageConversion(t *testing.T) {
 	}
 }
 
+func TestGeminiToolSchemaStripsUnsupportedKeywords(t *testing.T) {
+	var sent map[string]any
+	cfg := Config{
+		ID: "gemini", Type: TypeGemini, DisplayName: "Gemini", Model: "gemini-2.5-flash",
+		APIKey: "test-key", Enabled: true,
+		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			if err := json.NewDecoder(r.Body).Decode(&sent); err != nil {
+				t.Fatal(err)
+			}
+			return response(200, `{"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"ok"}]}}]}`), nil
+		}),
+	}
+	p, err := NewProvider(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = p.Complete(context.Background(), Request{
+		Messages: []Message{{Role: "user", Content: "hi"}},
+		Tools: []ToolDefinition{{
+			Name:        "probe",
+			Description: "Check",
+			Parameters:  json.RawMessage(`{"type":"object","properties":{"value":{"type":"string"}},"required":["value"],"additionalProperties":false,"$schema":"https://json-schema.org/draft/2020-12/schema"}`),
+		}},
+		ToolChoice: "required",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	params := sent["tools"].([]any)[0].(map[string]any)["functionDeclarations"].([]any)[0].(map[string]any)["parameters"].(map[string]any)
+	if _, ok := params["additionalProperties"]; ok {
+		t.Fatal("additionalProperties was forwarded to Gemini")
+	}
+	if _, ok := params["$schema"]; ok {
+		t.Fatal("$schema was forwarded to Gemini")
+	}
+	props, ok := params["properties"].(map[string]any)
+	if !ok || props["value"] == nil {
+		t.Fatalf("properties not preserved: %#v", params)
+	}
+	nullable := map[string]any{"type": "object", "properties": map[string]any{"slot": map[string]any{"type": []any{"string", "null"}}}, "required": []any{"slot"}, "additionalProperties": false}
+	cleaned := geminiSchema(nullable).(map[string]any)
+	slot := cleaned["properties"].(map[string]any)["slot"].(map[string]any)
+	if slot["type"] != "string" || slot["nullable"] != true {
+		t.Fatalf("nullable type not converted: %#v", slot)
+	}
+}
+
 type fakeProvider struct {
 	cfg      Config
 	caps     Capabilities

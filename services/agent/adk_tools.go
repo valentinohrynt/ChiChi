@@ -394,8 +394,19 @@ func (s *adkTurnToolState) storeDocumentResult(toolName, raw string, sources []s
 	return map[string]any{"id": id, "untrusted_data": framed, "omitted": framed == ""}
 }
 
+func (s *adkTurnToolState) customerLanguage() string {
+	fallback := s.options.DefaultLanguage
+	if s.builder == nil {
+		if code, ok := supportedLanguage(fallback); ok {
+			return code
+		}
+		return languageEnglish
+	}
+	return detectConversationLanguage(s.builder.question, s.builder.history, fallback)
+}
+
 func (s *adkTurnToolState) handleCatalogTool(ctx context.Context, call adk.ToolCall) (map[string]any, error) {
-	raw, err := tool(ctx, call.Name, json.RawMessage(call.ArgumentsRaw), s.baseConfig.Business)
+	raw, err := tool(ctx, call.Name, json.RawMessage(call.ArgumentsRaw), s.baseConfig.Business, s.customerLanguage())
 	if err != nil {
 		return nil, err
 	}
@@ -475,6 +486,9 @@ func (s *adkTurnToolState) handleSearchDocuments(ctx context.Context, call adk.T
 	result, sources, err := search(ctx, s.options.Studio.Current.Documents, a.Query)
 	if err != nil {
 		return nil, err
+	}
+	if len(sources) == 0 && result == catalogTextFor(languageEnglish).noDocumentMatch {
+		result = catalogTextFor(s.customerLanguage()).noDocumentMatch
 	}
 	return s.storeDocumentResult(call.Name, result, sources), nil
 }
@@ -618,7 +632,7 @@ func (s *adkTurnToolState) handleFindSimilarOfferings(ctx context.Context, call 
 			Description: row.Description, PriceMinor: row.PriceMinor, Currency: row.Currency, Stock: row.Stock,
 		})
 	}
-	return s.storeResult(call.Name, render(items)), nil
+	return s.storeResult(call.Name, render(items, s.customerLanguage())), nil
 }
 
 type advisorOutcome struct {
