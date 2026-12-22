@@ -30,6 +30,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 	secure.Get("/messages/{id}", admin.Detail)
 	secure.Handle("GET /messages/{id}/attachment", http.HandlerFunc(admin.Attachment))
 	secure.Post("/messages/{id}/control", admin.Control)
+	secure.Post("/messages/{id}/retry", admin.RetryMessage)
 	secure.Post("/settings", admin.Settings)
 	secure.Post("/settings/probe", admin.ProbeAI)
 	secure.Post("/gateways", admin.GatewaySettings)

@@ -20,7 +20,7 @@ func WithRole(ctx context.Context,role string)context.Context{return context.Wit
 func Role(ctx context.Context)string{r,_:=ctx.Value(roleKey{}).(string);return r}
 var messagePath=regexp.MustCompile("^/admin/messages/[0-9]+$")
 var attachmentPath=regexp.MustCompile("^/admin/messages/[0-9]+/attachment$")
-var controlPath=regexp.MustCompile("^/admin/messages/[0-9]+/(control|media|action)$")
+var controlPath=regexp.MustCompile("^/admin/messages/[0-9]+/(control|media|action|retry)$")
 func Allows(role,method,path string)bool{
  if role=="admin"{return true}
  if !ValidRole(role){return false}

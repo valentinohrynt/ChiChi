@@ -62,9 +62,13 @@ export function deliveryStatus(status: string): StatusDisplay {
         case 'sent':
         case 'confirmed':
             return { label: 'Delivered', tone: 'good' };
+        case 'delivery_deferred':
+            return { label: 'Retry scheduled', tone: 'wait' };
         case 'failed':
         case 'delivery_rejected':
             return { label: 'Delivery failed', tone: 'bad' };
+        case 'gateway_unavailable':
+            return { label: 'Gateway unavailable', tone: 'bad' };
         case 'delivery_unknown':
         case 'unknown':
             return { label: 'Delivery needs verification', tone: 'wait' };

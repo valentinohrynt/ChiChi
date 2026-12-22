@@ -39,9 +39,11 @@ type Row struct {
 	RemoteChange       *string   `json:"remote_change"`
 	OutgoingChange     *string   `json:"outgoing_change"`
 	Receipt            *string   `json:"receipt"`
-	GenerationAttempts int       `json:"-"`
-	CreatedAt          time.Time `json:"created_at"`
-	UpdatedAt          time.Time `json:"updated_at"`
+	GenerationAttempts  int        `json:"-"`
+	DeliveryRetryCount  int        `db:"delivery_retry_count" json:"delivery_retry_count"`
+	NextRetryAt         *time.Time `db:"next_retry_at" json:"next_retry_at,omitempty"`
+	CreatedAt           time.Time  `json:"created_at"`
+	UpdatedAt           time.Time  `json:"updated_at"`
 }
 
 func existingInbound(ctx context.Context, gateway string, m gateways.Message, key string) (bool, error) {
@@ -230,5 +232,5 @@ func Recover(ctx context.Context) error {
 			return err
 		}
 	}
-	return nil
+	return recoverDeliveryRetries(ctx, s)
 }

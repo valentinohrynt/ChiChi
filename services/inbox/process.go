@@ -402,8 +402,11 @@ func deliverPrepared(ctx context.Context, c gateways.Connection, m gateways.Mess
 		remote = &result.RemoteID
 	}
 	// If persistence fails after send, recovery marks sending as unknown, never retries it.
-	_, err = Set(ctx, r.EventKey, "sending", result.State, r.Answer, remote)
-	return err
+	changed, err = Set(ctx, r.EventKey, "sending", result.State, r.Answer, remote)
+	if err != nil || !changed {
+		return err
+	}
+	return settleDeliveryRetry(ctx, r.EventKey, result.State, r.DeliveryRetryCount)
 }
 func History(ctx context.Context, r Row) ([]agent.Turn, error) {
 	boundary, err := transactionBoundary(ctx, r)

@@ -8,6 +8,24 @@ import (
 	"strconv"
 )
 
+func RetryMessage(r *web.Request) *web.Response {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		return web.JSON(map[string]string{"error": "Conversation not found."}).WithStatus(404)
+	}
+	var f struct {
+		Confirm bool `json:"confirm"`
+	}
+	if r.BindInto(&f) != nil {
+		return web.JSON(map[string]string{"error": "Invalid retry request."}).WithStatus(422)
+	}
+	if err := inbox.Retry(r, id, f.Confirm); err != nil {
+		return web.JSON(map[string]string{"error": err.Error()}).WithStatus(409)
+	}
+	_ = recordAudit(r, "message.retry", "conversation", strconv.FormatInt(id, 10), "success", map[string]any{"confirmed": f.Confirm})
+	return web.JSON(map[string]any{"ok": true, "status": "queued"})
+}
+
 func SendMedia(r *web.Request) *web.Response {
 	id, e := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if e != nil {

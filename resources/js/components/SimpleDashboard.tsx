@@ -1,9 +1,18 @@
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
+import { useState } from 'react';
 import { channelName, deliveryStatus } from '../lib/labels';
 import { Metric, Panel } from './Workspace';
 
 type Gateway = { id: string; type: string; enabled: boolean; allowed: number };
-type Row = { id: number; gateway: string; scope: string; status: string; created_at: string };
+type Row = {
+    id: number;
+    gateway: string;
+    scope: string;
+    status: string;
+    created_at: string;
+    delivery_retry_count?: number;
+    next_retry_at?: string | null;
+};
 type Checklist = {
     business_profile: boolean;
     ai_service: boolean;
@@ -53,8 +62,11 @@ function statusText(status: string) {
         case 'confirmed':
             return 'Your assistant responded to a customer.';
         case 'failed':
+        case 'gateway_unavailable':
         case 'delivery_rejected':
             return 'A message could not be delivered.';
+        case 'delivery_deferred':
+            return 'A reply is waiting to be retried.';
         case 'unknown':
         case 'delivery_unknown':
             return 'A message delivery needs verification.';
@@ -73,7 +85,69 @@ function statusText(status: string) {
     }
 }
 
+function csrfHeaders(): Record<string, string> {
+    const cookie = document.cookie.split('; ').find((x) => x.startsWith('XSRF-TOKEN='));
+    return {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+        'X-XSRF-TOKEN': decodeURIComponent(cookie?.slice(11) ?? ''),
+    };
+}
+
+function retryable(status: string) {
+    return [
+        'delivery_rejected',
+        'delivery_deferred',
+        'failed',
+        'gateway_unavailable',
+        'delivery_unknown',
+        'unknown',
+    ].includes(status);
+}
+
+function needsRetryConfirmation(status: string) {
+    return status === 'delivery_unknown' || status === 'unknown';
+}
+
 export default function SimpleDashboard(p: Props) {
+    const [retryingId, setRetryingId] = useState(0);
+    const [retryError, setRetryError] = useState('');
+
+    async function retryMessage(row: Row) {
+        if (needsRetryConfirmation(row.status)) {
+            const ok = window.confirm(
+                'This delivery outcome is unknown. Retrying can send a duplicate message. Check the original channel first. Continue?',
+            );
+            if (!ok) return;
+        }
+        setRetryingId(row.id);
+        setRetryError('');
+        try {
+            const res = await fetch('/admin/messages/' + row.id + '/retry', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: csrfHeaders(),
+                body: JSON.stringify({ confirm: needsRetryConfirmation(row.status) }),
+            });
+            let data: { error?: string } = {};
+            try {
+                data = (await res.json()) as { error?: string };
+            } catch {
+                data = {};
+            }
+            if (!res.ok) {
+                setRetryError(data.error || 'Could not retry this message.');
+                return;
+            }
+            router.reload({ only: ['counts', 'rows', 'message_details', 'role', 'gateways'] });
+        } catch {
+            setRetryError('Could not reach ChiChi. Check the connection and try again.');
+        } finally {
+            setRetryingId(0);
+        }
+    }
+
     const businessName = p.profile?.name || p.settings.business || p.business || 'your business';
     const delivered = p.counts
         .filter((c) => ['sent', 'confirmed'].includes(c.status))
@@ -268,6 +342,11 @@ export default function SimpleDashboard(p: Props) {
                         <p>Your connected channels are ready to receive conversations.</p>
                     </div>
                 )}
+                {p.rows.length > 0 && retryError && (
+                    <div role="alert" className="cc-notice error cc-mt">
+                        {retryError}
+                    </div>
+                )}
                 {p.rows.length > 0 && (
                     <div className="cc-activity-list">
                         {p.rows.slice(0, 8).map((row) => {
@@ -275,20 +354,52 @@ export default function SimpleDashboard(p: Props) {
                             const channel = detail?.channel_name || channelName(row.gateway);
                             const customerName = detail?.customer_name || channel + ' Customer';
                             const state = deliveryStatus(row.status);
+                            const attempts = row.delivery_retry_count ?? 0;
+                            const automatic = row.next_retry_at && retryable(row.status);
                             return (
-                                <Link key={row.id} href={'/admin/messages/' + row.id} className="cc-activity-item">
-                                    <span className={'cc-activity-dot cc-' + state.tone} aria-hidden="true" />
-                                    <div>
-                                        <strong>{statusText(row.status)}</strong>
-                                        <span>
-                                            {customerName} · {channel} · {new Date(row.created_at).toLocaleString()}
-                                        </span>
-                                        {detail?.latest_message && (
-                                            <span className="cc-activity-preview">“{detail.latest_message}”</span>
-                                        )}
-                                    </div>
-                                    <span className={'cc-pill ' + state.tone}>{state.label}</span>
-                                </Link>
+                                <div key={row.id} className="cc-activity-item">
+                                    <Link href={'/admin/messages/' + row.id} className="cc-activity-main">
+                                        <span className={'cc-activity-dot cc-' + state.tone} aria-hidden="true" />
+                                        <div>
+                                            <strong>{statusText(row.status)}</strong>
+                                            <span>
+                                                {customerName} · {channel} ·{' '}
+                                                {new Date(row.created_at).toLocaleString()}
+                                            </span>
+                                            {detail?.latest_message && (
+                                                <span className="cc-activity-preview">
+                                                    “{detail.latest_message}”
+                                                </span>
+                                            )}
+                                            {automatic && (
+                                                <span className="cc-activity-retry">
+                                                    Automatic retry scheduled{' '}
+                                                    {new Date(row.next_retry_at as string).toLocaleTimeString()} (
+                                                    {attempts}/{3})
+                                                </span>
+                                            )}
+                                            {!automatic &&
+                                                attempts >= 3 &&
+                                                (row.status === 'delivery_rejected' ||
+                                                    row.status === 'delivery_deferred') && (
+                                                    <span className="cc-activity-retry">
+                                                        Automatic retries exhausted
+                                                    </span>
+                                                )}
+                                        </div>
+                                        <span className={'cc-pill ' + state.tone}>{state.label}</span>
+                                    </Link>
+                                    {retryable(row.status) && (
+                                        <button
+                                            type="button"
+                                            className="cc-btn secondary"
+                                            disabled={retryingId === row.id}
+                                            onClick={() => void retryMessage(row)}
+                                        >
+                                            {retryingId === row.id ? 'Retrying...' : 'Retry'}
+                                        </button>
+                                    )}
+                                </div>
                             );
                         })}
                     </div>

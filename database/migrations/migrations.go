@@ -45,4 +45,5 @@ var All = []db.Migration{
 	{Name: "2026_12_17_200012_create_booking", Run: createBooking},
 	{Name: "2026_12_17_200013_create_plugin_installations", Run: createPluginInstallations},
 	{Name: "2026_12_22_300001_create_acceptance_budget", Run: createAcceptanceBudget},
+	{Name: "2026_12_22_300002_add_delivery_retries", Run: addDeliveryRetries},
 }

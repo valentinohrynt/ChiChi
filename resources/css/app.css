@@ -1667,6 +1667,38 @@ button.cc-nav-link {
     color: inherit;
     text-decoration: none;
 }
+.cc-activity-main {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 1;
+    min-width: 0;
+    color: inherit;
+    text-decoration: none;
+}
+.cc-activity-main > div {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+.cc-activity-main strong {
+    font-size: 14px;
+    font-weight: 600;
+}
+.cc-activity-main div span {
+    font-size: 12.5px;
+    color: var(--cc-muted);
+    overflow-wrap: anywhere;
+}
+.cc-activity-retry {
+    color: var(--cc-pill-wait-text);
+    font-variant-numeric: tabular-nums;
+}
+.cc-activity-item > .cc-btn {
+    flex: none;
+}
 .cc-activity-item:hover,
 .cc-inbox-row:hover {
     background: var(--cc-hover);
