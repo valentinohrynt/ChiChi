@@ -3,6 +3,15 @@ import { useState, useEffect } from 'react';
 import Overview from '../components/Overview';
 import GatewayEditor from '../components/GatewayEditor';
 import FeatureFlags, { type FeatureFlag } from '../components/FeatureFlags';
+import SimpleDashboard from '../components/SimpleDashboard';
+import SimpleInbox from '../components/SimpleInbox';
+import SimpleBusinessProfile from '../components/SimpleBusinessProfile';
+import SimpleSettings from '../components/SimpleSettings';
+import SimpleChannels from '../components/SimpleChannels';
+import KnowledgeDocs from '../components/KnowledgeDocs';
+import ErrorNotice from '../components/ErrorNotice';
+import { deliveryStatus, roleLabel } from '../lib/labels';
+import { useUiMode } from '../lib/uiMode';
 import type { ComponentProps } from 'react';
 import {
     Workspace,
@@ -13,6 +22,7 @@ import {
     Empty,
     allowsSection,
     titles,
+    simpleTitles,
     hrefFor,
 } from '../components/Workspace';
 type State = { status: string; total: number };
@@ -56,6 +66,7 @@ interface Props {
     gateway_settings: ComponentProps<typeof GatewayEditor>['connections'];
     gateway_revision: string;
     gateway_save: string;
+    gateway_error?: string;
     probe_status: string;
     role: string;
     section: string;
@@ -81,10 +92,53 @@ interface Props {
     feature_flags_locked?: boolean;
     features_saved?: string;
     features_error?: string;
+    business_profile?: { name: string; category: string; description: string; language: string; timezone: string };
+    business_profile_revision?: string;
+    onboarding?: {
+        state: { step: number; completed: boolean; skipped: boolean };
+        revision: string;
+        needed: boolean;
+        checklist: {
+            business_profile: boolean;
+            ai_service: boolean;
+            channel: boolean;
+            assistant: boolean;
+            knowledge: boolean;
+            onboarding: boolean;
+        };
+        channels: number;
+        live: boolean;
+        configured: boolean;
+    };
+    today_conversations?: number;
+    ai_calls_24h?: number;
+    agent_documents?: { id: string; title: string; chunk_count?: number | null }[];
+    agent_index_progress?: Record<string, number>;
+    embedding_ready?: boolean;
+    operation_error?: string;
+    message_details?: Record<
+        string,
+        {
+            customer_name?: string;
+            customer_ref?: string;
+            channel_name?: string;
+            latest_message?: string;
+            customer_stage?: string;
+            assignee?: string;
+            labels?: string[];
+        }
+    >;
+    channel_verifications?: Record<
+        string,
+        { gateway_id: string; ok: boolean; checked_at: string; message: string; revision: string }
+    >;
+    channel_flags?: { telegram?: boolean; email?: boolean; web_chat?: boolean; web_chat_origins?: boolean };
 }
 const fmt = (n: number) => new Intl.NumberFormat().format(n);
 const yes = (v: boolean) => (v ? 'Enabled' : 'Disabled');
 export default function Dashboard(p: Props) {
+    const mode = useUiMode(p.role);
+    const simple = mode === 'simple';
     const section = Object.hasOwn(titles, p.section) && allowsSection(p.role, p.section) ? p.section : 'overview';
     const rows = p.rows ?? [],
         counts = p.counts ?? [],
@@ -92,11 +146,6 @@ export default function Dashboard(p: Props) {
         offerings = p.offerings ?? [],
         knowledge = p.knowledge ?? [],
         usage = p.usage ?? [];
-    const total = counts.reduce((a, c) => a + c.total, 0),
-        sent = counts.find((c) => c.status === 'sent')?.total ?? 0,
-        pending = counts
-            .filter((c) => ['pending', 'ready', 'manual_ready', 'sending'].includes(c.status))
-            .reduce((a, c) => a + c.total, 0);
     const [search, setSearch] = useState(''),
         [state, setState] = useState('all');
     const form = useForm({
@@ -109,6 +158,17 @@ export default function Dashboard(p: Props) {
     useEffect(() => {
         form.setData('revision', p.settings.revision);
     }, [p.settings.revision]);
+    useEffect(() => {
+        if (
+            simple &&
+            p.role === 'admin' &&
+            p.onboarding?.needed &&
+            !p.onboarding.state.completed &&
+            !p.onboarding.state.skipped
+        ) {
+            router.visit('/admin/onboarding');
+        }
+    }, [simple, p.role, p.onboarding?.needed, p.onboarding?.state.completed, p.onboarding?.state.skipped]);
     const index = useForm({ limit: 100, force: false });
     const image = useForm<{ sku: string; file: File | null }>({ sku: '', file: null });
     const operator = useForm({ username: '', role: 'support', password: '', action: 'save' });
@@ -144,10 +204,27 @@ export default function Dashboard(p: Props) {
     function saveOffering() {
         const price = o.data.price.trim(),
             stock = o.data.stock.trim();
+        const sku =
+            o.data.sku.trim() ||
+            (simple
+                ? 'item-' +
+                  o.data.name
+                      .toLowerCase()
+                      .replace(/[^a-z0-9]+/g, '-')
+                      .replace(/^-+|-+$/g, '')
+                      .slice(0, 24) +
+                  '-' +
+                  Math.random().toString(36).slice(2, 6)
+                : '');
         importForm.transform(() => ({
             snapshot: JSON.stringify({
                 offerings: [
-                    { ...o.data, price: price === '' ? null : price, stock: stock === '' ? null : Number(stock) },
+                    {
+                        ...o.data,
+                        sku,
+                        price: price === '' ? null : price,
+                        stock: stock === '' ? null : Number(stock),
+                    },
                 ],
                 knowledge: [],
             }),
@@ -160,7 +237,16 @@ export default function Dashboard(p: Props) {
         });
     }
     function saveKnowledge() {
-        importForm.transform(() => ({ snapshot: JSON.stringify({ offerings: [], knowledge: [k.data] }) }));
+        const slug =
+            k.data.slug.trim() ||
+            (simple
+                ? k.data.title
+                      .toLowerCase()
+                      .replace(/[^a-z0-9]+/g, '-')
+                      .replace(/^-+|-+$/g, '')
+                      .slice(0, 64) || 'info-' + Date.now().toString(36)
+                : '');
+        importForm.transform(() => ({ snapshot: JSON.stringify({ offerings: [], knowledge: [{ ...k.data, slug }] }) }));
         importForm.post('/admin/catalog?section=knowledge', { onSuccess: () => k.reset() });
     }
     const importPanel = (
@@ -305,87 +391,166 @@ export default function Dashboard(p: Props) {
         </div>
     );
     return (
-        <Workspace role={p.role} section={section} business={p.settings.business} gateways={gateways.map((g) => g.id)}>
-            <Head title={'ChiChi — ' + titles[section]} />
-            {['saved', 'queued', 'failed'].includes(p.operation) && (
-                <div role="status" className={'cc-notice ' + (p.operation === 'failed' ? 'error' : '')}>
-                    {p.operation === 'saved'
-                        ? 'Saved successfully.'
-                        : p.operation === 'queued'
-                          ? 'Indexing job queued.'
-                          : 'Operation rejected or unavailable.'}
-                </div>
-            )}
-            {section === 'overview' && (
-                <>
-                    {p.role === 'admin' && (p.config_invalid || !p.live) && (
-                        <div className={'cc-notice' + (p.config_invalid ? ' error' : '')}>
-                            {p.config_invalid
-                                ? 'Gateway configuration is invalid.'
-                                : 'Messaging disabled — configure a test gateway before enabling live processing.'}
-                        </div>
-                    )}
-                    <Overview
-                        role={p.role}
-                        rows={rows}
-                        gateways={gateways}
-                        published={p.published_total}
-                        catalog={p.catalog_total}
-                        indexed={p.indexed_total}
-                        knowledge={p.knowledge_total}
-                    />
-                </>
-            )}
-            {section === 'conversations' && (
-                <>
-                    <PageHead
-                        title="Conversations"
-                        description="Inspect the latest 30 messages, delivery states and conversation history."
-                    />
-                    <Panel title="Unified inbox">
-                        <div className="cc-grid">
-                            <input
-                                className="cc-input"
-                                placeholder="Search gateway or scope…"
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                            />
-                            <select className="cc-input" value={state} onChange={(e) => setState(e.target.value)}>
-                                <option value="all">All states</option>
-                                {counts.map((c) => (
-                                    <option key={c.status}>{c.status}</option>
-                                ))}
-                            </select>
-                        </div>
-                        {messages(
-                            rows.filter(
-                                (m) =>
-                                    filter(m.gateway + ' ' + m.scope + ' ' + m.id) &&
-                                    (state === 'all' || m.status === state),
-                            ),
+        <Workspace
+            role={p.role}
+            section={section}
+            business={p.business_profile?.name || p.settings.business}
+            gateways={gateways.map((g) => g.id)}
+        >
+            <Head
+                title={
+                    'ChiChi — ' +
+                    (simple
+                        ? section === 'monitoring'
+                            ? 'System status'
+                            : (simpleTitles[section] ?? titles[section])
+                        : titles[section])
+                }
+            />
+            {['saved', 'queued', 'failed'].includes(p.operation) &&
+                !(p.operation === 'failed' && simple && section === 'company') &&
+                (p.operation === 'failed' ? (
+                    <ErrorNotice message={p.operation_error} title="We couldn't save that change." />
+                ) : (
+                    <div role="status" className="cc-notice">
+                        {p.operation === 'saved'
+                            ? simple
+                                ? 'Your changes were saved.'
+                                : 'Saved successfully.'
+                            : 'Indexing job queued.'}
+                    </div>
+                ))}
+            {section === 'overview' &&
+                (simple && p.role === 'admin' ? (
+                    <>
+                        {p.config_invalid && (
+                            <div className="cc-notice error">
+                                Your messaging channel configuration needs attention. Open Channels to review it.
+                            </div>
                         )}
-                    </Panel>
-                    <Panel title="History & retention">
-                        <dl className="cc-detail">
-                            <dt>Older context</dt>
-                            <dd>{yes(p.memory_enabled)}</dd>
-                            <dt>Retention</dt>
-                            <dd>{p.retention_days ? p.retention_days + ' days' : 'Disabled'}</dd>
-                        </dl>
-                        <p className="cc-hint mt-3">
-                            Individual conversations can be erased by an administrator after resolving outstanding
-                            deliveries. Retention is currently configured through ENV.
-                        </p>
-                    </Panel>
-                </>
-            )}
+                        <SimpleDashboard
+                            business={p.settings.business}
+                            profile={p.business_profile}
+                            settings={p.settings}
+                            live={p.live}
+                            gateways={gateways}
+                            counts={counts}
+                            rows={rows}
+                            todayConversations={p.today_conversations ?? 0}
+                            aiCalls24h={p.ai_calls_24h ?? 0}
+                            knowledgeTotal={p.knowledge_total}
+                            catalogTotal={p.catalog_total}
+                            publishedTotal={p.published_total}
+                            onboarding={
+                                p.onboarding ?? {
+                                    state: { step: 1, completed: false, skipped: false },
+                                    revision: 'env',
+                                    needed: false,
+                                    checklist: {
+                                        business_profile: false,
+                                        ai_service: false,
+                                        channel: false,
+                                        assistant: false,
+                                        knowledge: false,
+                                        onboarding: false,
+                                    },
+                                    channels: 0,
+                                    live: p.live,
+                                    configured: false,
+                                }
+                            }
+                            messageDetails={p.message_details}
+                        />
+                    </>
+                ) : (
+                    <>
+                        {p.role === 'admin' && (p.config_invalid || !p.live) && (
+                            <div className={'cc-notice' + (p.config_invalid ? ' error' : '')}>
+                                {p.config_invalid
+                                    ? 'Gateway configuration is invalid.'
+                                    : 'Messaging disabled — configure a test gateway before enabling live processing.'}
+                            </div>
+                        )}
+                        <Overview
+                            role={p.role}
+                            rows={rows}
+                            gateways={gateways}
+                            published={p.published_total}
+                            catalog={p.catalog_total}
+                            indexed={p.indexed_total}
+                            knowledge={p.knowledge_total}
+                        />
+                    </>
+                ))}
+            {section === 'conversations' &&
+                (simple ? (
+                    <SimpleInbox
+                        rows={rows}
+                        counts={counts}
+                        search={search}
+                        filter={state}
+                        onSearch={setSearch}
+                        onFilter={setState}
+                        messageDetails={p.message_details}
+                    />
+                ) : (
+                    <>
+                        <PageHead
+                            title="Conversations"
+                            description="Inspect the latest 30 messages, delivery states and conversation history."
+                        />
+                        <Panel title="Unified inbox">
+                            <div className="cc-grid">
+                                <input
+                                    className="cc-input"
+                                    placeholder="Search gateway or scope…"
+                                    value={search}
+                                    onChange={(e) => setSearch(e.target.value)}
+                                />
+                                <select className="cc-input" value={state} onChange={(e) => setState(e.target.value)}>
+                                    <option value="all">All states</option>
+                                    {counts.map((c) => (
+                                        <option key={c.status}>{c.status}</option>
+                                    ))}
+                                </select>
+                            </div>
+                            {messages(
+                                rows.filter(
+                                    (m) =>
+                                        filter(m.gateway + ' ' + m.scope + ' ' + m.id) &&
+                                        (state === 'all' || m.status === state),
+                                ),
+                            )}
+                        </Panel>
+                        <Panel title="History & retention">
+                            <dl className="cc-detail">
+                                <dt>Older context</dt>
+                                <dd>{yes(p.memory_enabled)}</dd>
+                                <dt>Retention</dt>
+                                <dd>{p.retention_days ? p.retention_days + ' days' : 'Disabled'}</dd>
+                            </dl>
+                            <p className="cc-hint mt-3">
+                                Individual conversations can be erased by an administrator after resolving outstanding
+                                deliveries. Retention is currently configured through ENV.
+                            </p>
+                        </Panel>
+                    </>
+                ))}
             {section === 'catalog' && (
                 <>
                     <PageHead
-                        title="Products & services"
-                        description="Maintain your business offerings and publication status."
+                        title={simple ? 'Products & Services' : 'Products & services'}
+                        description={
+                            simple
+                                ? 'Add the products and services your assistant can recommend and discuss with customers.'
+                                : 'Maintain your business offerings and publication status.'
+                        }
                     />
-                    <Panel title={editing ? 'Edit offering' : 'Add offering'}>
+                    <Panel
+                        title={
+                            editing ? 'Edit product or service' : simple ? 'Add a product or service' : 'Add offering'
+                        }
+                    >
                         <form
                             onSubmit={(e) => {
                                 e.preventDefault();
@@ -393,43 +558,76 @@ export default function Dashboard(p: Props) {
                             }}
                         >
                             <div className="cc-grid">
-                                {(['sku', 'name', 'category', 'currency', 'price', 'stock'] as const).map((v) => (
+                                {(simple
+                                    ? (['name', 'category', 'kind', 'currency', 'price', 'stock'] as const)
+                                    : (['sku', 'name', 'category', 'currency', 'price', 'stock'] as const)
+                                ).map((v) => (
                                     <label key={v} className="cc-field">
-                                        {v === 'price' ? 'Price (optional)' : v === 'stock' ? 'Stock (optional)' : v}
-                                        <input
-                                            required={['sku', 'name', 'category', 'currency'].includes(v)}
-                                            readOnly={v === 'sku' && editing}
-                                            value={o.data[v]}
-                                            onChange={(e) => o.setData(v, e.target.value)}
-                                        />
+                                        {v === 'price'
+                                            ? 'Price (optional)'
+                                            : v === 'stock'
+                                              ? 'Stock (optional)'
+                                              : v === 'kind'
+                                                ? 'Type'
+                                                : v === 'name'
+                                                  ? 'Name'
+                                                  : v === 'category'
+                                                    ? 'Category'
+                                                    : v === 'currency'
+                                                      ? 'Currency'
+                                                      : v}
+                                        {v === 'kind' ? (
+                                            <select
+                                                value={o.data.kind}
+                                                onChange={(e) => o.setData('kind', e.target.value)}
+                                            >
+                                                <option value="product">Product</option>
+                                                <option value="service">Service</option>
+                                            </select>
+                                        ) : (
+                                            <input
+                                                required={
+                                                    v === 'sku'
+                                                        ? !simple
+                                                        : ['sku', 'name', 'category', 'currency'].includes(v)
+                                                }
+                                                readOnly={v === 'sku' && editing}
+                                                value={o.data[v]}
+                                                onChange={(e) => o.setData(v, e.target.value)}
+                                                placeholder={
+                                                    v === 'name'
+                                                        ? 'Product or service name'
+                                                        : v === 'category'
+                                                          ? 'e.g. Drinks, Consulting, Clothing'
+                                                          : v === 'price'
+                                                            ? 'Leave empty for quote'
+                                                            : undefined
+                                                }
+                                            />
+                                        )}
                                     </label>
                                 ))}
                                 <label className="cc-field">
-                                    Kind
-                                    <select value={o.data.kind} onChange={(e) => o.setData('kind', e.target.value)}>
-                                        <option>product</option>
-                                        <option>service</option>
-                                    </select>
-                                </label>
-                                <label className="cc-field">
                                     Description
                                     <textarea
+                                        rows={3}
                                         value={o.data.description}
                                         onChange={(e) => o.setData('description', e.target.value)}
+                                        placeholder="Describe what this product or service includes."
                                     />
                                 </label>
                             </div>
-                            <label className="flex gap-2 items-center">
+                            <label className="cc-check">
                                 <input
                                     type="checkbox"
                                     checked={o.data.published}
                                     onChange={(e) => o.setData('published', e.target.checked)}
-                                />{' '}
-                                Published
+                                />
+                                <span>{simple ? 'Available to customers' : 'Published'}</span>
                             </label>
                             <div className="cc-actions">
                                 <button className="cc-btn" disabled={importForm.processing}>
-                                    Save offering
+                                    {editing ? 'Save changes' : simple ? 'Add product or service' : 'Save offering'}
                                 </button>
                                 {editing && (
                                     <button
@@ -447,20 +645,24 @@ export default function Dashboard(p: Props) {
                         </form>
                     </Panel>
                     <Panel
-                        title={'Catalog · ' + fmt(p.catalog_total)}
-                        description="Showing up to 100 records. Unpublished entries are not used by the AI."
+                        title={simple ? 'Your products & services' : 'Catalog · ' + fmt(p.catalog_total)}
+                        description={
+                            simple
+                                ? 'Items marked as available are used by your assistant.'
+                                : 'Showing up to 100 records. Unpublished entries are not used by the AI.'
+                        }
                     >
                         <input
                             className="cc-input mb-3"
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
-                            placeholder="Filter displayed products…"
+                            placeholder="Search products or services…"
                         />
                         <div className="cc-table">
                             <table>
                                 <thead>
                                     <tr>
-                                        <th>SKU / offering</th>
+                                        <th>{simple ? 'Product / service' : 'SKU / offering'}</th>
                                         <th>Category</th>
                                         <th>Price</th>
                                         <th>Stock</th>
@@ -476,7 +678,7 @@ export default function Dashboard(p: Props) {
                                                 <td>
                                                     <strong>{x.name}</strong>
                                                     <p className="cc-hint">
-                                                        {x.sku} · {x.kind}
+                                                        {simple ? 'Code: ' + x.sku : x.sku + ' · ' + x.kind}
                                                     </p>
                                                 </td>
                                                 <td>{x.category}</td>
@@ -487,7 +689,13 @@ export default function Dashboard(p: Props) {
                                                 </td>
                                                 <td>{x.stock ?? '—'}</td>
                                                 <td>
-                                                    <Status value={x.published ? 'published' : 'unpublished'} />
+                                                    {simple ? (
+                                                        <span className={'cc-pill ' + (x.published ? 'good' : '')}>
+                                                            {x.published ? 'Available' : 'Hidden'}
+                                                        </span>
+                                                    ) : (
+                                                        <Status value={x.published ? 'published' : 'unpublished'} />
+                                                    )}
                                                 </td>
                                                 <td>
                                                     <button
@@ -505,13 +713,21 @@ export default function Dashboard(p: Props) {
                                         ))}
                                 </tbody>
                             </table>
-                            {!offerings.length && <Empty>No offerings yet.</Empty>}
+                            {!offerings.length && (
+                                <Empty>
+                                    {simple
+                                        ? "You haven't added any products or services yet. Add your first item above so your assistant can answer customer questions about it."
+                                        : 'No offerings yet.'}
+                                </Empty>
+                            )}
                         </div>
                     </Panel>
-                    <Panel
-                        title="Product image"
-                        description="Upload a validated local image (JPEG, PNG, WebP; max 5 MiB)."
-                    >
+                    <Panel title="Product image" description="Upload a product photo (JPEG, PNG or WebP, max 5 MB).">
+                        {simple && (
+                            <p className="cc-hint">
+                                Save the product first, then copy the code shown in your product list.
+                            </p>
+                        )}
                         <form
                             onSubmit={(e) => {
                                 e.preventDefault();
@@ -523,11 +739,12 @@ export default function Dashboard(p: Props) {
                         >
                             <div className="cc-grid">
                                 <label className="cc-field">
-                                    Exact SKU
+                                    {simple ? 'Product code' : 'Exact SKU'}
                                     <input
                                         value={image.data.sku}
                                         onChange={(e) => image.setData('sku', e.target.value)}
                                         required
+                                        placeholder={simple ? 'Copy the code shown in your product list' : undefined}
                                     />
                                 </label>
                                 <label className="cc-field">
@@ -541,20 +758,24 @@ export default function Dashboard(p: Props) {
                                 </label>
                             </div>
                             <button className="cc-btn" disabled={image.processing}>
-                                Attach image
+                                Upload image
                             </button>
                         </form>
                     </Panel>
-                    {importPanel}
+                    {!simple && importPanel}
                 </>
             )}
             {section === 'knowledge' && (
                 <>
                     <PageHead
-                        title="Knowledge base"
-                        description="Maintain approved policies, FAQ and business information."
+                        title={simple ? 'Business Knowledge' : 'Knowledge base'}
+                        description={
+                            simple
+                                ? 'Help your assistant learn about your business by adding useful information and documents.'
+                                : 'Maintain approved policies, FAQ and business information.'
+                        }
                     />
-                    <Panel title="Create or update knowledge">
+                    <Panel title={simple ? 'Add business information' : 'Create or update knowledge'}>
                         <form
                             onSubmit={(e) => {
                                 e.preventDefault();
@@ -562,44 +783,52 @@ export default function Dashboard(p: Props) {
                             }}
                         >
                             <div className="cc-grid">
+                                {!simple && (
+                                    <label className="cc-field">
+                                        Slug
+                                        <input
+                                            value={k.data.slug}
+                                            onChange={(e) => k.setData('slug', e.target.value)}
+                                            required
+                                        />
+                                    </label>
+                                )}
                                 <label className="cc-field">
-                                    Slug
-                                    <input
-                                        value={k.data.slug}
-                                        onChange={(e) => k.setData('slug', e.target.value)}
-                                        required
-                                    />
-                                </label>
-                                <label className="cc-field">
-                                    Title
+                                    {simple ? 'Topic title' : 'Title'}
                                     <input
                                         value={k.data.title}
                                         onChange={(e) => k.setData('title', e.target.value)}
                                         required
+                                        placeholder={simple ? 'e.g. Shipping policy, Opening hours' : undefined}
                                     />
                                 </label>
                             </div>
                             <label className="cc-field">
-                                Content
+                                {simple ? 'Information' : 'Content'}
                                 <textarea
                                     rows={5}
                                     maxLength={4000}
                                     value={k.data.body}
                                     onChange={(e) => k.setData('body', e.target.value)}
                                     required
+                                    placeholder={
+                                        simple
+                                            ? 'Write the information your assistant should use when answering customers.'
+                                            : undefined
+                                    }
                                 />
                             </label>
-                            <label className="flex gap-2 items-center mt-3">
+                            <label className="cc-check">
                                 <input
                                     type="checkbox"
                                     checked={k.data.published}
                                     onChange={(e) => k.setData('published', e.target.checked)}
-                                />{' '}
-                                Published
+                                />
+                                <span>{simple ? 'Available to your assistant' : 'Published'}</span>
                             </label>
                             <div className="cc-actions">
                                 <button className="cc-btn" disabled={importForm.processing}>
-                                    Save knowledge
+                                    {simple ? 'Save information' : 'Save knowledge'}
                                 </button>
                                 <button type="button" className="cc-btn secondary" onClick={() => k.reset()}>
                                     Clear
@@ -607,10 +836,10 @@ export default function Dashboard(p: Props) {
                             </div>
                         </form>
                     </Panel>
-                    <Panel title={'Entries · ' + fmt(p.knowledge_total)}>
+                    <Panel title={(simple ? 'Business information · ' : 'Entries · ') + fmt(p.knowledge_total)}>
                         <input
                             className="cc-input mb-3"
-                            placeholder="Filter displayed entries…"
+                            placeholder="Search information…"
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                         />
@@ -620,7 +849,13 @@ export default function Dashboard(p: Props) {
                                 <article className="border-b border-neutral-200 py-3" key={x.slug}>
                                     <div className="flex justify-between gap-2">
                                         <strong>{x.title}</strong>
-                                        <Status value={x.published ? 'published' : 'unpublished'} />
+                                        {simple ? (
+                                            <span className={'cc-pill ' + (x.published ? 'good' : '')}>
+                                                {x.published ? 'Available to assistant' : 'Hidden'}
+                                            </span>
+                                        ) : (
+                                            <Status value={x.published ? 'published' : 'unpublished'} />
+                                        )}
                                     </div>
                                     <p className="whitespace-pre-wrap my-2 text-sm">{x.body}</p>
                                     <button className="cc-btn secondary" onClick={() => k.setData(x)}>
@@ -628,9 +863,23 @@ export default function Dashboard(p: Props) {
                                     </button>
                                 </article>
                             ))}
-                        {!knowledge.length && <Empty>No knowledge entries yet.</Empty>}
+                        {!knowledge.length && (
+                            <Empty>
+                                {simple
+                                    ? "Your assistant doesn't have any business information yet. Add policies, products, FAQs or helpful facts above."
+                                    : 'No knowledge entries yet.'}
+                            </Empty>
+                        )}
                     </Panel>
-                    {importPanel}
+                    {simple && (
+                        <KnowledgeDocs
+                            documents={p.agent_documents ?? []}
+                            indexProgress={p.agent_index_progress}
+                            embeddingReady={p.embedding_ready}
+                            returnTo="knowledge"
+                        />
+                    )}
+                    {!simple && importPanel}
                 </>
             )}
             {section === 'indexing' && (
@@ -730,55 +979,70 @@ export default function Dashboard(p: Props) {
                     </Panel>
                 </>
             )}
-            {section === 'gateways' && (
-                <>
-                    <PageHead title="Gateway connections" description="WhatsApp, Instagram and custom integrations." />
-                    <Panel title="Configured connections">
-                        {gateways.map((g) => (
-                            <article key={g.id} className="py-3 border-b border-neutral-200">
-                                <div className="flex items-center justify-between">
-                                    <strong>
-                                        {g.id} · {g.type}
-                                    </strong>
-                                    <Status value={g.enabled ? 'enabled' : 'disabled'} />
-                                </div>
-                                <dl className="cc-detail mt-3">
-                                    <dt>Webhook</dt>
-                                    <dd className="font-mono">/api/webhooks/{g.id}</dd>
-                                    <dt>Test allowlist</dt>
-                                    <dd>{g.allowed} sender(s)</dd>
-                                    <dt>Automatic read</dt>
-                                    <dd>{yes(g.auto_read)}</dd>
-                                    <dt>Typing indicator</dt>
-                                    <dd>{yes(g.auto_typing)}</dd>
-                                    <dt>Active presence</dt>
-                                    <dd>{yes(g.presence)}</dd>
-                                    <dt>Inbound media</dt>
-                                    <dd>{yes(g.media)}</dd>
-                                </dl>
-                            </article>
-                        ))}
-                        {!gateways.length && <Empty>No gateway configured.</Empty>}
-                    </Panel>
-                    <GatewayEditor
-                        key={p.gateway_revision}
+            {section === 'gateways' &&
+                (simple ? (
+                    <SimpleChannels
+                        gateways={gateways}
                         connections={p.gateway_settings ?? []}
                         revision={p.gateway_revision}
                         live={p.live}
                         result={p.gateway_save}
+                        error={p.gateway_error}
+                        flags={p.channel_flags}
+                        verifications={p.channel_verifications}
                     />
-                    <Panel title="Connection setup">
-                        <p className="cc-hint">
-                            The encrypted gateway configuration supersedes the private JSON file after the first save.
-                            Configured does not mean connected; use a separate sandbox account. Messaging remains
-                            controlled by CHICHI_GO_LIVE.
-                        </p>
-                        <Link href="/admin?section=behavior" className="cc-btn secondary">
-                            Bot behavior
-                        </Link>
-                    </Panel>
-                </>
-            )}
+                ) : (
+                    <>
+                        <PageHead
+                            title="Gateway connections"
+                            description="WhatsApp, Instagram and custom integrations."
+                        />
+                        <Panel title="Configured connections">
+                            {gateways.map((g) => (
+                                <article key={g.id} className="py-3 border-b border-neutral-200">
+                                    <div className="flex items-center justify-between">
+                                        <strong>
+                                            {g.id} · {g.type}
+                                        </strong>
+                                        <Status value={g.enabled ? 'enabled' : 'disabled'} />
+                                    </div>
+                                    <dl className="cc-detail mt-3">
+                                        <dt>Webhook</dt>
+                                        <dd className="font-mono">/api/webhooks/{g.id}</dd>
+                                        <dt>Test allowlist</dt>
+                                        <dd>{g.allowed} sender(s)</dd>
+                                        <dt>Automatic read</dt>
+                                        <dd>{yes(g.auto_read)}</dd>
+                                        <dt>Typing indicator</dt>
+                                        <dd>{yes(g.auto_typing)}</dd>
+                                        <dt>Active presence</dt>
+                                        <dd>{yes(g.presence)}</dd>
+                                        <dt>Inbound media</dt>
+                                        <dd>{yes(g.media)}</dd>
+                                    </dl>
+                                </article>
+                            ))}
+                            {!gateways.length && <Empty>No gateway configured.</Empty>}
+                        </Panel>
+                        <GatewayEditor
+                            key={p.gateway_revision}
+                            connections={p.gateway_settings ?? []}
+                            revision={p.gateway_revision}
+                            live={p.live}
+                            result={p.gateway_save}
+                        />
+                        <Panel title="Connection setup">
+                            <p className="cc-hint">
+                                The encrypted gateway configuration supersedes the private JSON file after the first
+                                save. Configured does not mean connected; use a separate sandbox account. Messaging
+                                remains controlled by CHICHI_GO_LIVE.
+                            </p>
+                            <Link href="/admin?section=behavior" className="cc-btn secondary">
+                                Bot behavior
+                            </Link>
+                        </Panel>
+                    </>
+                ))}
             {section === 'behavior' && (
                 <>
                     <PageHead title="Bot behavior" description="Runtime capabilities and activity policies." />
@@ -805,38 +1069,85 @@ export default function Dashboard(p: Props) {
                     </Panel>
                 </>
             )}
-            {section === 'monitoring' && (
-                <>
-                    <PageHead
-                        title="System monitoring"
-                        description="Recorded delivery states and runtime diagnostics."
-                    />
-                    <div className="cc-grid">
-                        {counts.map((c) => (
-                            <Metric
-                                key={c.status}
-                                label={c.status.replaceAll('_', ' ')}
-                                value={fmt(c.total)}
-                                note="Recorded messages"
-                            />
-                        ))}
-                    </div>
-                    <Panel title="Service diagnostics">
-                        <p className="cc-hint">
-                            HTTP health and engine version are directly accessible. Worker and scheduler health are not
-                            inferred from the HTTP response.
-                        </p>
-                        <div className="cc-actions">
-                            <a className="cc-btn secondary" href="/up">
-                                Health endpoint
-                            </a>
-                            <a className="cc-btn secondary" href="/api/version">
-                                Engine version
-                            </a>
+            {section === 'monitoring' &&
+                (simple ? (
+                    <>
+                        <PageHead
+                            title="System status"
+                            description="A quick check of message delivery and whether ChiChi is running."
+                        />
+                        {counts.length === 0 ? (
+                            <Panel title="Message delivery">
+                                <div className="cc-empty">
+                                    <strong>No messages recorded yet.</strong>
+                                    <p>
+                                        Delivery results will appear here after customers start messaging your
+                                        assistant.
+                                    </p>
+                                </div>
+                            </Panel>
+                        ) : (
+                            <div className="cc-grid">
+                                {counts.map((c) => {
+                                    const state = deliveryStatus(c.status);
+                                    return (
+                                        <Metric
+                                            key={c.status}
+                                            label={state.label}
+                                            value={fmt(c.total)}
+                                            note="Recorded messages"
+                                        />
+                                    );
+                                })}
+                            </div>
+                        )}
+                        <Panel title="Service health">
+                            <p className="cc-hint">
+                                Application health checks whether ChiChi is running. It does not check your AI service
+                                or messaging services.
+                            </p>
+                            <div className="cc-actions">
+                                <a className="cc-btn secondary" href="/up" target="_blank" rel="noopener noreferrer">
+                                    Check application health
+                                </a>
+                                <Link href="/admin?section=gateways" className="cc-btn secondary">
+                                    Open Channels
+                                </Link>
+                            </div>
+                        </Panel>
+                    </>
+                ) : (
+                    <>
+                        <PageHead
+                            title="System monitoring"
+                            description="Recorded delivery states and runtime diagnostics."
+                        />
+                        <div className="cc-grid">
+                            {counts.map((c) => (
+                                <Metric
+                                    key={c.status}
+                                    label={c.status.replaceAll('_', ' ')}
+                                    value={fmt(c.total)}
+                                    note="Recorded messages"
+                                />
+                            ))}
                         </div>
-                    </Panel>
-                </>
-            )}
+                        <Panel title="Service diagnostics">
+                            <p className="cc-hint">
+                                HTTP health and engine version are directly accessible. Worker and scheduler health are
+                                not inferred from the HTTP response.
+                            </p>
+                            <div className="cc-actions">
+                                <a className="cc-btn secondary" href="/up">
+                                    Health endpoint
+                                </a>
+                                <a className="cc-btn secondary" href="/api/version">
+                                    Engine version
+                                </a>
+                            </div>
+                        </Panel>
+                    </>
+                ))}
             {section === 'usage' && (
                 <>
                     <PageHead title="AI usage" description="Provider-reported usage during the last 30 days." />
@@ -871,44 +1182,75 @@ export default function Dashboard(p: Props) {
                     </Panel>
                 </>
             )}
-            {section === 'company' && (
-                <>
-                    <PageHead title="Business profile" description="Business identity used by the AI assistant." />
-                    <Panel title="Current business">
-                        <dl className="cc-detail">
-                            <dt>Name</dt>
-                            <dd>{p.settings.business || 'Not configured'}</dd>
-                        </dl>
-                        <div className="cc-actions">
-                            <Link className="cc-btn" href={hrefFor('configuration')}>
-                                Edit business name
-                            </Link>
-                        </div>
-                    </Panel>
-                </>
-            )}
-            {section === 'configuration' && (
-                <>
-                    <PageHead
-                        title="System configuration"
-                        description="Provider, model, encrypted runtime settings and dashboard-managed feature flags."
+            {section === 'company' &&
+                (simple ? (
+                    <SimpleBusinessProfile
+                        profile={
+                            p.business_profile ?? {
+                                name: p.settings.business,
+                                category: '',
+                                description: '',
+                                language: 'en',
+                                timezone: 'UTC',
+                            }
+                        }
+                        revision={p.business_profile_revision ?? 'env'}
+                        error={p.operation === 'failed' ? p.operation_error : undefined}
                     />
-                    {p.role === 'admin' && (
-                        <FeatureFlags
-                            flags={p.feature_flags ?? []}
-                            revision={p.feature_flags_revision ?? ''}
-                            locked={p.feature_flags_locked ?? false}
-                            saved={p.features_saved}
-                            error={p.features_error}
+                ) : (
+                    <>
+                        <PageHead title="Business profile" description="Business identity used by the AI assistant." />
+                        <Panel title="Current business">
+                            <dl className="cc-detail">
+                                <dt>Name</dt>
+                                <dd>{p.settings.business || 'Not configured'}</dd>
+                            </dl>
+                            <div className="cc-actions">
+                                <Link className="cc-btn" href={hrefFor('configuration')}>
+                                    Edit business name
+                                </Link>
+                            </div>
+                        </Panel>
+                    </>
+                ))}
+            {section === 'configuration' &&
+                (simple ? (
+                    <SimpleSettings
+                        businessName={p.business_profile?.name || p.settings.business}
+                        aiConnected={!!p.settings.has_key && !!p.settings.model}
+                        channelsConnected={gateways.filter((g) => g.enabled).length}
+                        assistantReady={!!p.onboarding?.checklist.assistant}
+                        live={p.live}
+                    />
+                ) : (
+                    <>
+                        <PageHead
+                            title="System configuration"
+                            description="Provider, model, encrypted runtime settings and dashboard-managed feature flags."
                         />
-                    )}
-                    {settingsPanel}
-                </>
-            )}
+                        {p.role === 'admin' && (
+                            <FeatureFlags
+                                flags={p.feature_flags ?? []}
+                                revision={p.feature_flags_revision ?? ''}
+                                locked={p.feature_flags_locked ?? false}
+                                saved={p.features_saved}
+                                error={p.features_error}
+                            />
+                        )}
+                        {settingsPanel}
+                    </>
+                ))}
             {section === 'security' && (
                 <>
-                    <PageHead title="Access & security" description="Administrator and operator permissions." />
-                    <Panel title="Named operators">
+                    <PageHead
+                        title={simple ? 'Team & Permissions' : 'Access & security'}
+                        description={
+                            simple
+                                ? 'Add employee accounts and choose what each person can access.'
+                                : 'Administrator and operator permissions.'
+                        }
+                    />
+                    <Panel title={simple ? 'Team members' : 'Named operators'}>
                         <form
                             onSubmit={(e) => {
                                 e.preventDefault();
@@ -917,26 +1259,34 @@ export default function Dashboard(p: Props) {
                         >
                             <div className="cc-grid">
                                 <label className="cc-field">
-                                    Username
+                                    {simple ? 'Employee username' : 'Username'}
                                     <input
                                         value={operator.data.username}
                                         onChange={(e) => operator.setData('username', e.target.value)}
+                                        autoComplete="username"
                                         required
                                     />
                                 </label>
                                 <label className="cc-field">
-                                    Role
+                                    {simple ? 'Access role' : 'Role'}
                                     <select
                                         value={operator.data.role}
                                         onChange={(e) => operator.setData('role', e.target.value)}
                                     >
-                                        {['viewer', 'support', 'catalog', 'publisher'].map((v) => (
-                                            <option key={v}>{v}</option>
+                                        {[
+                                            ['viewer', simple ? 'Viewer — read-only access' : 'viewer'],
+                                            ['support', simple ? 'Support — conversations & customers' : 'support'],
+                                            ['catalog', simple ? 'Catalog manager — products & knowledge' : 'catalog'],
+                                            ['publisher', simple ? 'Publisher — social drafts' : 'publisher'],
+                                        ].map(([value, label]) => (
+                                            <option key={value} value={value}>
+                                                {label}
+                                            </option>
                                         ))}
                                     </select>
                                 </label>
                                 <label className="cc-field">
-                                    Password
+                                    {simple ? 'Password (minimum 16 characters)' : 'Password'}
                                     <input
                                         type="password"
                                         minLength={16}
@@ -949,14 +1299,14 @@ export default function Dashboard(p: Props) {
                                 </label>
                             </div>
                             <button className="cc-btn" disabled={operator.processing}>
-                                Create / update
+                                {simple ? 'Add employee' : 'Create / update'}
                             </button>
                         </form>
                         <div className="cc-table mt-4">
                             <table>
                                 <thead>
                                     <tr>
-                                        <th>Username</th>
+                                        <th>{simple ? 'Employee' : 'Username'}</th>
                                         <th>Role</th>
                                         <th>Status</th>
                                         <th />
@@ -966,16 +1316,28 @@ export default function Dashboard(p: Props) {
                                     {(p.operators ?? []).map((u) => (
                                         <tr key={u.username}>
                                             <td>{u.username}</td>
-                                            <td>{u.role}</td>
+                                            <td>{simple ? roleLabel(u.role) : u.role}</td>
                                             <td>
-                                                <Status value={u.enabled ? 'enabled' : 'disabled'} />
+                                                {simple ? (
+                                                    <span className={'cc-pill ' + (u.enabled ? 'good' : 'wait')}>
+                                                        {u.enabled ? 'Active' : 'Disabled'}
+                                                    </span>
+                                                ) : (
+                                                    <Status value={u.enabled ? 'enabled' : 'disabled'} />
+                                                )}
                                             </td>
                                             <td>
                                                 {u.enabled && (
                                                     <button
                                                         className="cc-btn secondary"
                                                         onClick={() => {
-                                                            if (window.confirm('Disable this operator?'))
+                                                            if (
+                                                                window.confirm(
+                                                                    simple
+                                                                        ? 'Disable this employee?'
+                                                                        : 'Disable this operator?',
+                                                                )
+                                                            )
                                                                 router.post('/admin/operators', {
                                                                     username: u.username,
                                                                     role: u.role,
@@ -994,7 +1356,7 @@ export default function Dashboard(p: Props) {
                             </table>
                         </div>
                     </Panel>
-                    <Panel title="Roles">
+                    <Panel title={simple ? 'What each role can do' : 'Roles'}>
                         <dl className="cc-detail">
                             <dt>Administrator</dt>
                             <dd>Full workspace access</dd>
@@ -1007,12 +1369,17 @@ export default function Dashboard(p: Props) {
                             <dt>Publisher</dt>
                             <dd>Social drafts and approval</dd>
                         </dl>
-                        <p className="cc-hint mt-3">
-                            Root credentials are managed in ENV. Named operators can be created here or with the CLI.
-                        </p>
-                        <pre className="bg-neutral-100 rounded-xl p-3 overflow-auto text-sm">
-                            .\\chichi.exe chichi:operator --username NAME --role support
-                        </pre>
+                        {!simple && (
+                            <>
+                                <p className="cc-hint mt-3">
+                                    Root credentials are managed in ENV. Named operators can be created here or with the
+                                    CLI.
+                                </p>
+                                <pre className="bg-neutral-100 rounded-xl p-3 overflow-auto text-sm">
+                                    .\\chichi.exe chichi:operator --username NAME --role support
+                                </pre>
+                            </>
+                        )}
                     </Panel>
                 </>
             )}

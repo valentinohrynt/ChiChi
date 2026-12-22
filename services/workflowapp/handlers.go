@@ -622,10 +622,12 @@ func agentNodeHandler(ctx context.Context, req workflow.HandlerRequest) (workflo
 		return workflow.HandlerResult{}, nodeError("validation", "configured agent not found", false, nil)
 	}
 	if runtimeOverride := stringConfig(req.Node.Config, "runtime"); runtimeOverride != "" {
-		if runtimeOverride != "native" && runtimeOverride != "adk" {
-			return workflow.HandlerResult{}, nodeError("validation", "invalid runtime override", false, nil)
+		switch strings.ToLower(strings.TrimSpace(runtimeOverride)) {
+		case "native", "adk", "google_adk":
+			// Legacy workflow runtime selections normalize to Google ADK.
+		default:
+			return workflow.HandlerResult{}, nodeError("validation", "unsupported runtime override", false, nil)
 		}
-		profile.Runtime = runtimeOverride
 	}
 	question := promptFor(req, "prompt", true)
 	if strings.TrimSpace(question) == "" {
@@ -1656,9 +1658,11 @@ func communicationHandler(nodeType string) workflow.Handler {
 		if req.DryRun {
 			return workflow.HandlerResult{Output: map[string]any{"dry_run": true, "sent": false, "channel": nodeType, "gateway_id": gatewayID}}, nil
 		}
-		if !services.From(ctx).LiveEnabled {
+		svc := services.From(ctx)
+		if !svc.LiveEnabled {
 			return workflow.HandlerResult{}, nodeError("configuration", "live messaging is disabled", false, nil)
 		}
+		ctx = svc.OutboundAuthorizedContext(ctx)
 		device := connection.Device
 		if connection.Type == "gramrift" {
 			device = connection.Profile
@@ -1694,6 +1698,7 @@ func sendEmailNode(ctx context.Context, req workflow.HandlerRequest) (workflow.H
 	if !svc.LiveEnabled {
 		return workflow.HandlerResult{}, nodeError("configuration", "live messaging is disabled", false, nil)
 	}
+	ctx = svc.OutboundAuthorizedContext(ctx)
 	message := renderString(req, "message")
 	target := strings.ToLower(strings.TrimSpace(renderString(req, "target")))
 	if strings.TrimSpace(message) == "" || len([]rune(message)) > 8000 || target == "" || len(target) > 254 || !strings.Contains(target, "@") || strings.ContainsAny(target, " \t\r\n\x00") {

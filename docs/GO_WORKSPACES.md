@@ -1,5 +1,9 @@
 # Isolated Laravel Go workspaces
 
+> **ADK-only note:** Generated workspaces no longer include
+> `CHICHI_ADK_ENABLED` or `CHICHI_ADK_DEFAULT_RUNTIME`. Google ADK for Go is
+> always the sole agent runtime. See [AI_RUNTIME.md](AI_RUNTIME.md).
+
 ## Deployment isolation requirement
 
 ChiChi is designed for **one isolated deployment per customer/workspace**,
@@ -55,8 +59,8 @@ Run shop-b separately. Linux/macOS use ./chichi. Default root is OS user config 
 7. Start the server and its dedicated queue/scheduler workers. Do not share a
    worker/queue namespace with another deployment.
 8. Activate features in dependency order in staging using synthetic data and
-   authorized sandbox credentials: unified providers -> native runtime checks
-   -> optional ADK for one test agent -> workflow/booking/audio/channels/RAG/
+   authorized sandbox credentials: unified providers -> Google ADK agent checks
+   -> workflow/booking/audio/channels/RAG/
    visual/CRM/observability. Keep live delivery off until acceptance.
 9. Upgrades: back up DB/`APP_KEY`/`.env`/storage, stop workers and web
    processes, deploy binary/source, run additive `migrate`, verify legacy data

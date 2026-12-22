@@ -1,5 +1,9 @@
 # Platform audit and implementation status (December 2026)
 
+> **ADK-only note:** Google ADK for Go is now the sole agent runtime. Historical
+> references below to native/ADK runtime selection, `CHICHI_ADK_*` flags or
+> mixed-runtime behavior are superseded. See [AI_RUNTIME.md](AI_RUNTIME.md).
+
 This document records the Phase 0 repository audit and the integration status after the production-wiring phase. The source tree, not prior documentation, was treated as the source of truth.
 
 ## Phase 3 addendum (current working tree)

@@ -1,5 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { useEffect, useState, type ReactNode } from 'react';
+import { roleLabel } from '../lib/labels';
+import { setUiMode, useUiMode } from '../lib/uiMode';
 
 const groups = [
     {
@@ -60,7 +62,38 @@ const groups = [
         ],
     },
 ];
+const simpleGroups = [
+    {
+        label: 'Main',
+        items: [
+            ['overview', 'Dashboard', 'grid'],
+            ['conversations', 'Inbox', 'chat'],
+            ['crm', 'Customers', 'building'],
+        ],
+    },
+    {
+        label: 'Business',
+        items: [
+            ['catalog', 'Products & Services', 'box'],
+            ['knowledge', 'Business Knowledge', 'book'],
+            ['agents', 'AI Assistant', 'sliders'],
+            ['automation', 'Automation', 'layers'],
+            ['analytics', 'Reports', 'chart'],
+            ['social', 'Social posts', 'send'],
+        ],
+    },
+    {
+        label: 'Configuration',
+        items: [
+            ['gateways', 'Channels', 'link'],
+            ['company', 'Business Profile', 'building'],
+            ['security', 'Team & Permissions', 'shield'],
+            ['configuration', 'Settings', 'settings'],
+        ],
+    },
+];
 export const titles = Object.fromEntries(groups.flatMap((g) => g.items.map((i) => [i[0], i[1]])));
+export const simpleTitles = Object.fromEntries(simpleGroups.flatMap((g) => g.items.map((i) => [i[0], i[1]])));
 const paths: Record<string, string> = {
     grid: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
     chat: 'M4 4h16v13H9l-5 4z M8 9h8 M8 13h5',
@@ -160,9 +193,24 @@ export function Workspace({
     const [mobileOpen, setMobileOpen] = useState(false);
     const [collapsed, setCollapsed] = useState(false);
     const [theme, setTheme] = useState<Theme>(initialTheme);
+    const mode = useUiMode(role);
+    const simple = mode === 'simple';
+    const navGroups = simple ? simpleGroups : groups;
     useEffect(() => {
         document.documentElement.dataset.theme = theme;
     }, [theme]);
+    useEffect(() => {
+        const toggle = () =>
+            setTheme((current) => {
+                const next = current === 'dark' ? 'light' : 'dark';
+                try {
+                    window.localStorage.setItem('cc-theme', next);
+                } catch {}
+                return next;
+            });
+        window.addEventListener('cc:toggle-theme', toggle);
+        return () => window.removeEventListener('cc:toggle-theme', toggle);
+    }, []);
     const toggleTheme = () => {
         const next = theme === 'dark' ? 'light' : 'dark';
         setTheme(next);
@@ -189,7 +237,7 @@ export function Workspace({
         return () => window.removeEventListener('keydown', close);
     }, [mobileOpen]);
     const can = (k: string) => allowsSection(role, k);
-    const link = (key: string, icon: string, cls: string, label?: string) =>
+    const link = (key: string, icon: string, cls: string, label?: string, showCaption = true) =>
         can(key) && (
             <Link
                 key={key}
@@ -201,7 +249,7 @@ export function Workspace({
                 onClick={() => setMobileOpen(false)}
             >
                 <Glyph name={icon} />
-                {label && <span className="cc-caption">{label}</span>}
+                {label && showCaption && <span className="cc-caption">{label}</span>}
             </Link>
         );
     return (
@@ -238,9 +286,32 @@ export function Workspace({
                         <Glyph name="panel" />
                     </button>
                 </div>
+                {role === 'admin' && (
+                    <div className="cc-mode-box" role="group" aria-label="Interface mode">
+                        <span className="cc-mode-label">Mode</span>
+                        <div className="cc-mode-options">
+                            <button
+                                type="button"
+                                className={'cc-mode-option' + (simple ? ' cc-active' : '')}
+                                aria-pressed={simple}
+                                onClick={() => setUiMode('simple')}
+                            >
+                                Simple
+                            </button>
+                            <button
+                                type="button"
+                                className={'cc-mode-option' + (mode === 'advanced' ? ' cc-active' : '')}
+                                aria-pressed={mode === 'advanced'}
+                                onClick={() => setUiMode('advanced')}
+                            >
+                                Advanced
+                            </button>
+                        </div>
+                    </div>
+                )}
                 <nav aria-label="All sections">
-                    {groups.map((g) => {
-                        const items = g.items.filter(([k]) => can(k));
+                    {navGroups.map((g) => {
+                        const items = g.items.filter(([k]) => (k === 'social' ? role === 'publisher' : can(k)));
                         return (
                             items.length > 0 && (
                                 <div className="cc-nav-group" key={g.label}>
@@ -250,6 +321,23 @@ export function Workspace({
                             )
                         );
                     })}
+                    {simple && role === 'admin' && (
+                        <div className="cc-nav-group">
+                            <div className="cc-nav-label">Advanced</div>
+                            <button
+                                type="button"
+                                className="cc-nav-link"
+                                title="Advanced Administration"
+                                onClick={() => {
+                                    setUiMode('advanced');
+                                    setMobileOpen(false);
+                                }}
+                            >
+                                <Glyph name="settings" />
+                                <span className="cc-caption">Advanced Administration</span>
+                            </button>
+                        </div>
+                    )}
                 </nav>
             </aside>
             <div className="cc-main">
@@ -258,16 +346,26 @@ export function Workspace({
                         type="button"
                         className="cc-icon-button cc-mobile-toggle"
                         aria-label="Open navigation"
+                        title="Open navigation"
                         aria-expanded={mobileOpen}
                         aria-controls="cc-sidebar"
                         onClick={() => setMobileOpen(true)}
                     >
                         <Glyph name="panel" />
                     </button>
+                    <Link
+                        href="/admin"
+                        className="cc-mobile-brand"
+                        title={business || 'ChiChi'}
+                        onClick={() => setMobileOpen(false)}
+                    >
+                        <strong>ChiChi</strong>
+                        <small>{business || 'Workspace'}</small>
+                    </Link>
                     <nav className="cc-topbar-links" aria-label="Quick links">
                         {link('overview', 'grid', 'cc-tab', 'Dashboard')}
-                        {link('conversations', 'chat', 'cc-tab', 'Conversations')}
-                        {link('crm', 'building', 'cc-tab', 'Contacts')}
+                        {link('conversations', 'chat', 'cc-tab', simple ? 'Inbox' : 'Conversations')}
+                        {link('crm', 'building', 'cc-tab', simple ? 'Customers' : 'Contacts')}
                     </nav>
                     <div className="cc-topbar-right">
                         <div className="cc-avatars">
@@ -280,20 +378,38 @@ export function Workspace({
                                 <span title={gateways.slice(3).join(', ')}>{gateways.length - 3}+</span>
                             )}
                         </div>
-                        {link('gateways', 'plus', 'cc-tab cc-tab-add', 'Add gateway')}
+                        {link('gateways', 'plus', 'cc-tab cc-tab-add', simple ? 'Connect channel' : 'Add gateway')}
+                        {role === 'admin' && (
+                            <button
+                                type="button"
+                                className="cc-chip cc-mode-button"
+                                aria-label={simple ? 'Switch to Advanced Mode' : 'Switch to Simple Mode'}
+                                title={simple ? 'Switch to Advanced Mode' : 'Switch to Simple Mode'}
+                                onClick={() => setUiMode(simple ? 'advanced' : 'simple')}
+                            >
+                                <Glyph name="panel" />
+                                <span className="cc-caption">{simple ? 'Simple Mode' : 'Advanced Mode'}</span>
+                            </button>
+                        )}
                         <button
                             type="button"
-                            className="cc-icon-button"
+                            className="cc-icon-button cc-theme-toggle"
                             aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
                             title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
                             onClick={toggleTheme}
                         >
                             <Glyph name={theme === 'dark' ? 'sun' : 'moon'} />
                         </button>
-                        <span className="cc-me" title={role}>
+                        <span className="cc-me" title={'Signed in as ' + roleLabel(role)} aria-hidden="true">
                             {role.slice(0, 1).toUpperCase()}
                         </span>
-                        {link('monitoring', 'bell', 'cc-icon-button')}
+                        {link(
+                            'monitoring',
+                            'bell',
+                            'cc-icon-button',
+                            simple ? 'System status' : 'System monitoring',
+                            false,
+                        )}
                     </div>
                 </header>
                 <main id="cc-content" className="cc-content" tabIndex={-1}>

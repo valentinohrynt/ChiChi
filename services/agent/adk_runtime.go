@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -19,7 +18,7 @@ import (
 	"google.golang.org/genai"
 )
 
-// adkTurnBudget mirrors the legacy runAgent call budget across the parent and
+// adkTurnBudget bounds the shared model call budget across the parent and
 // delegated agents of one user turn. Google ADK's runner owns the actual loop.
 type adkTurnBudget struct {
 	mu        sync.Mutex
@@ -117,23 +116,17 @@ func depthLimitFor(options RunOptions) int {
 }
 
 // buildPlan constructs a native Google ADK plan for one ChiChi turn. It
-// resolves the same Studio profile, unified provider/route, context budget and
-// tool permissions as the established native runtime.
+// resolves the Studio profile, unified provider/route, context budget and tool
+// permissions for the sole Google ADK runtime.
 func (b *adkTurnBuilder) buildPlan(ctx context.Context, input agentruntime.RunInput) (*adk.Plan, error) {
 	if b == nil || b.budget == nil {
 		return nil, errors.New("ADK turn builder is not configured")
-	}
-	if b.rootOptions.runtimeName == agentruntime.RuntimeADK && !featureEnabled("CHICHI_ADK_ENABLED") {
-		return nil, errors.New("ADK runtime is disabled")
 	}
 	opts := b.rootOptions
 	profile := Profile{}
 	system := instructions
 	if opts.Studio != nil {
 		profile = opts.Studio.Current
-		if profile.Runtime != "" && profile.Runtime != agentruntime.RuntimeADK {
-			return nil, fmt.Errorf("mixed-runtime delegation from adk to %s is not supported", profile.Runtime)
-		}
 		system = profileInstructions(profile)
 		if !profile.AllowsTool("prepare_business_request") {
 			opts.Prepare = nil
@@ -301,7 +294,7 @@ func adkInputContent(text string, attachments []gateways.Attachment, providerTyp
 func recordADKProviderResult(result providers.RouteResult, profile Profile, options RunOptions, metrics *runMetrics) {
 	agentID := profile.ID
 	if agentID == "" {
-		agentID = "legacy"
+		agentID = "default"
 	}
 	if options.Trace != nil {
 		for i, attempt := range result.Attempts {

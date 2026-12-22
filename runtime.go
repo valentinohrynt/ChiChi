@@ -63,6 +63,7 @@ func supervise()error{
  exe,e:=os.Executable();if e!=nil{return e}
  if len(os.Args)!=2{return errors.New("usage: chichi start")}
  roles:=[][]string{{},{"queue:work","--queue=catalog"},{"schedule:work"}}
+ if webhookGateEnabled(){roles=append(roles,[]string{"webhook:gate"})}
  for _,name:=range queuerouting.Workers(queuerouting.Shards()){roles=append(roles,[]string{"queue:work","--queue="+name})}
  restartEnabled:=os.Getenv("CHICHI_RESTART_WORKERS")=="true"
  type result struct{slot int;err error}

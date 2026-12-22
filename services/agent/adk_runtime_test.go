@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -11,7 +10,6 @@ import (
 	"app/services/agent/adk"
 	"app/services/agent/providers"
 	agentruntime "app/services/agent/runtime"
-	"app/services/runtimeoptions"
 
 	adksession "google.golang.org/adk/session"
 )
@@ -40,11 +38,7 @@ func (p *captureProvider) Complete(_ context.Context, req providers.Request) (pr
 	}, nil
 }
 
-func TestADKTurnBuilderProducesNativePlanAndFiltersTools(t *testing.T) {
-	runtimeoptions.Configure(map[string]string{
-		"CHICHI_ADK_ENABLED": "true",
-	})
-	t.Cleanup(func() { runtimeoptions.Configure(nil) })
+func TestADKTurnBuilderProducesPlanAndFiltersTools(t *testing.T) {
 	fp := &captureProvider{reply: "adk native"}
 	cfg := providers.Config{
 		ID: "fake", Workspace: "default", Type: providers.TypeOpenAICompatible,
@@ -68,16 +62,13 @@ func TestADKTurnBuilderProducesNativePlanAndFiltersTools(t *testing.T) {
 	studio := StudioConfig{
 		Default: "support",
 		Agents: []Profile{{
-			ID: "support", Name: "Support", RouteID: "support-route", Runtime: "adk",
+			ID: "support", Name: "Support", RouteID: "support-route", Runtime: "native",
 			Commerce: true, RestrictTools: true, Tools: []string{"search_offerings"},
 		}},
 	}
 	options := RunOptions{
 		Studio:    &StudioRuntime{Config: studio, Current: studio.Agents[0]},
 		Workspace: "default", unified: unified, runtimeName: agentruntime.RuntimeADK,
-		nextCall: func(context.Context, Config, *dialogue, []definition) (Call, error) {
-			return Call{}, errors.New("legacy loop must not run for ADK")
-		},
 	}
 	builder := &adkTurnBuilder{
 		rootConfig: Config{Business: "Demo Shop"}, rootOptions: options,

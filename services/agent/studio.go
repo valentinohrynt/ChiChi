@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"go.laravel.com/cache"
 	"go.laravel.com/crypt"
 	"go.laravel.com/db"
@@ -55,6 +56,51 @@ type StudioRuntime struct {
 
 var studioID = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,63}$")
 
+// normalizeRuntimeSelection accepts historical runtime values for backward
+// compatibility and always resolves them to the sole Google ADK runtime.
+// Unknown values fail safely instead of silently selecting an engine.
+func normalizeRuntimeSelection(value string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "", "adk", "native", "google_adk":
+		return "", nil
+	default:
+		return "", fmt.Errorf("unsupported agent runtime %q", value)
+	}
+}
+
+func normalizeStudioConfig(s *StudioConfig) error {
+	if _, err := normalizeRuntimeSelection(s.DefaultRuntime); err != nil {
+		return err
+	}
+	s.DefaultRuntime = ""
+	for i := range s.Agents {
+		if _, err := normalizeRuntimeSelection(s.Agents[i].Runtime); err != nil {
+			return fmt.Errorf("agent %s: %w", s.Agents[i].ID, err)
+		}
+		s.Agents[i].Runtime = ""
+	}
+	return nil
+}
+
+// NormalizeStudioRuntime returns a copy whose legacy runtime fields are
+// normalized away. All agent execution uses Google ADK.
+func NormalizeStudioRuntime(studio *StudioRuntime) (*StudioRuntime, error) {
+	if studio == nil {
+		return nil, nil
+	}
+	cfg := studio.Config
+	cfg.Agents = append([]Profile(nil), cfg.Agents...)
+	if err := normalizeStudioConfig(&cfg); err != nil {
+		return nil, err
+	}
+	current := studio.Current
+	if _, err := normalizeRuntimeSelection(current.Runtime); err != nil {
+		return nil, err
+	}
+	current.Runtime = ""
+	return &StudioRuntime{Config: cfg, Current: current}, nil
+}
+
 func (s StudioConfig) Find(id string) (Profile, bool) {
 	for _, p := range s.Agents {
 		if p.ID == id {
@@ -67,16 +113,16 @@ func (s StudioConfig) Validate() error {
 	if len(s.Agents) > 32 || len(s.Gateways) > 64 || (s.MaxCalls != 0 && (s.MaxCalls < 2 || s.MaxCalls > 8)) || (s.MaxDepth != 0 && (s.MaxDepth < 1 || s.MaxDepth > 3)) {
 		return errors.New("studio limit exceeded")
 	}
-	if s.DefaultRuntime != "" && s.DefaultRuntime != "native" && s.DefaultRuntime != "adk" {
-		return errors.New("invalid default runtime")
+	if _, err := normalizeRuntimeSelection(s.DefaultRuntime); err != nil {
+		return err
 	}
 	ids := map[string]bool{}
 	for _, p := range s.Agents {
 		if !studioID.MatchString(p.ID) || ids[p.ID] || strings.TrimSpace(p.Name) == "" || len(p.Name) > 100 || len(p.Description) > 500 || len(p.Instructions) > 4000 || len(p.Model) > 191 || len(p.Documents) > 8 || len(p.Delegates) > 8 || len(p.Key) > 4096 || len(p.Tools) > len(permittedTools) {
 			return errors.New("invalid agent profile")
 		}
-		if p.Runtime != "" && p.Runtime != "native" && p.Runtime != "adk" {
-			return errors.New("invalid agent runtime")
+		if _, err := normalizeRuntimeSelection(p.Runtime); err != nil {
+			return err
 		}
 		if p.ProviderID != "" && !studioID.MatchString(p.ProviderID) {
 			return errors.New("invalid provider ID")
@@ -178,6 +224,9 @@ func LoadStudio(ctx context.Context) (StudioConfig, string, error) {
 	if e = json.Unmarshal([]byte(raw), &s); e != nil {
 		return s, "", e
 	}
+	if e = normalizeStudioConfig(&s); e != nil {
+		return s, "", e
+	}
 	if e = s.Validate(); e != nil {
 		return s, "", e
 	}
@@ -192,6 +241,9 @@ func randomID() (string, error) {
 }
 func decodeArgsLarge(raw string, s *StudioConfig) error { return json.Unmarshal([]byte(raw), s) }
 func SaveStudio(ctx context.Context, s StudioConfig, revision string) error {
+	if e := normalizeStudioConfig(&s); e != nil {
+		return e
+	}
 	if e := s.Validate(); e != nil {
 		return e
 	}

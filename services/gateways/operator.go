@@ -18,6 +18,10 @@ func (c Connection) CanSendMedia() bool {
 func (c Connection) SendMedia(ctx context.Context, m Message, a Attachment) Delivery {
 	reject := Delivery{State: "delivery_rejected"}
 	unknown := Delivery{State: "delivery_unknown"}
+	if !OutboundAuthorized(ctx) {
+		blockedOutbound(ctx, "SendMedia")
+		return reject
+	}
 	allowed := c.CanSendMedia() || (a.Kind == "audio" && c.SupportsOutboundAudio())
 	if c.Type == "telegram" || !allowed || !c.AllowsMessage(m) || len(a.Bytes) > 4*1024*1024 {
 		return reject
@@ -112,6 +116,10 @@ func (c Connection) SendMedia(ctx context.Context, m Message, a Attachment) Deli
 	return unknown
 }
 func (c Connection) OperatorAction(ctx context.Context, m Message, action, value string) bool {
+	if !OutboundAuthorized(ctx) {
+		blockedOutbound(ctx, "OperatorAction")
+		return false
+	}
 	if c.Type != "gowa" || !c.OperatorActions || !c.AllowsMessage(m) {
 		return false
 	}

@@ -12,14 +12,12 @@ retrieval and speech acceptance was not possible without authorized sandbox
 credentials, so this is not a claim of production readiness or a limited
 production pilot approval.
 
-> **Phase 4 supersedes the ADK limitation in this historical Phase 3 record.**
-> Phase 4 replaced the ADK adapter around ChiChi's shared executor with
-> genuine native Google ADK Go `llmagent`/`runner.Run` orchestration,
-> native ADK tools, `ModelAdapter` provider routing, encrypted ADK session
-> persistence and explicit mixed-runtime delegation rejection. See
-> [PHASE4_ARCHITECTURE_DECISIONS.md](PHASE4_ARCHITECTURE_DECISIONS.md) and
-> [PHASE4_VERIFICATION.md](PHASE4_VERIFICATION.md) for the current
-> implementation, verification matrix and readiness classification.
+> **Phase 4 and the ADK-only migration supersede the ADK limitation in this historical Phase 3 record.**
+> Google ADK for Go `llmagent`/`runner.Run` orchestration, native ADK tools,
+> `ModelAdapter` provider routing and encrypted ADK session persistence are
+> now the sole agent runtime. The legacy native executor, runtime selector,
+> fallback and `CHICHI_ADK_*` feature flags have been removed. See
+> [AI_RUNTIME.md](AI_RUNTIME.md) for the current implementation and tests.
 
 ## 1. Integration verification matrix
 

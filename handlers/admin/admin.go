@@ -3,6 +3,8 @@ package admin
 import (
 	"app/services"
 	"app/services/agent"
+	"app/services/crm"
+	gatewaypkg "app/services/gateways"
 	"app/services/inbox"
 	"app/services/operators"
 	"crypto/sha256"
@@ -147,6 +149,98 @@ func Dashboard(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Abort(503)
 	}
+	type messageDetail struct {
+		CustomerName  string   `json:"customer_name,omitempty"`
+		CustomerRef   string   `json:"customer_ref,omitempty"`
+		ChannelName   string   `json:"channel_name,omitempty"`
+		LatestMessage string   `json:"latest_message,omitempty"`
+		CustomerStage string   `json:"customer_stage,omitempty"`
+		Assignee      string   `json:"assignee,omitempty"`
+		Labels        []string `json:"labels,omitempty"`
+	}
+	messageDetails := map[int64]messageDetail{}
+	fullScopes := make([]string, 0, len(rows))
+	scopeByID := map[int64]string{}
+	for i := range rows {
+		scopeByID[rows[i].ID] = rows[i].Scope
+		if !operators.Scoped(r) || operators.CanScope(r, rows[i].Scope) {
+			fullScopes = append(fullScopes, rows[i].Scope)
+		}
+	}
+	contacts, err := crm.GetMany(r, fullScopes)
+	if err != nil {
+		return web.Abort(503)
+	}
+	channelName := func(gatewayID string) string {
+		if c, ok := s.Gateways[gatewayID]; ok {
+			switch c.Type {
+			case "gowa":
+				return "WhatsApp"
+			case "gramrift":
+				return "Instagram"
+			case "telegram":
+				return "Telegram"
+			case "email":
+				return "Email"
+			case "webchat":
+				return "Website chat"
+			default:
+				return "Messaging"
+			}
+		}
+		switch strings.ToLower(gatewayID) {
+		case "whatsapp", "gowa":
+			return "WhatsApp"
+		case "instagram", "gramrift":
+			return "Instagram"
+		case "telegram":
+			return "Telegram"
+		case "email":
+			return "Email"
+		case "webchat", "website":
+			return "Website chat"
+		default:
+			return "Messaging"
+		}
+	}
+	messageRef := func(gatewayID string, m gatewaypkg.Message) string {
+		ref := strings.TrimSpace(m.Chat)
+		if ref == "" {
+			ref = strings.TrimSpace(m.Sender)
+		}
+		if ref == "" {
+			ref = strings.TrimSpace(m.Target)
+		}
+		isGOWA := false
+		if c, ok := s.Gateways[gatewayID]; ok && c.Type == "gowa" {
+			isGOWA = true
+		} else if !ok && (strings.EqualFold(gatewayID, "whatsapp") || strings.EqualFold(gatewayID, "gowa")) {
+			isGOWA = true
+		}
+		if isGOWA {
+			ref = strings.TrimSuffix(ref, "@s.whatsapp.net")
+		}
+		return ref
+	}
+	for i := range rows {
+		fullScope := scopeByID[rows[i].ID]
+		detail := messageDetail{ChannelName: channelName(rows[i].GatewayID)}
+		if msg, msgErr := rows[i].Message(r); msgErr == nil {
+			detail.CustomerRef = messageRef(rows[i].GatewayID, msg)
+			text := []rune(strings.TrimSpace(msg.Text))
+			if len(text) > 160 {
+				text = append(text[:160], '…')
+			}
+			detail.LatestMessage = string(text)
+		}
+		if contact, ok := contacts[fullScope]; ok {
+			detail.CustomerName = strings.TrimSpace(contact.Profile.Name)
+			detail.CustomerStage = contact.Stage
+			detail.Assignee = crm.Assigned(contact)
+			detail.Labels = contact.Profile.Labels
+		}
+		messageDetails[rows[i].ID] = detail
+	}
 	for i := range rows {
 		rows[i].Scope = rows[i].Scope[:8]
 	}
@@ -229,9 +323,49 @@ func Dashboard(r *web.Request) *web.Response {
 			return web.Abort(503)
 		}
 	}
+	businessProfile, businessProfileRevision, err := services.LoadBusinessProfile(r)
+	if err != nil {
+		return web.Abort(503)
+	}
+	onboardingStatus, err := services.LoadOnboardingStatus(r)
+	if err != nil {
+		return web.Abort(503)
+	}
+	nowUTC := time.Now().UTC()
+	todayStart := time.Date(nowUTC.Year(), nowUTC.Month(), nowUTC.Day(), 0, 0, 0, 0, time.UTC)
+	todayConversations, err := db.SelectOne[int64](r, "select count(distinct scope) from chichi_messages where status!='erased' and created_at>=?", todayStart)
+	if err != nil {
+		return web.Abort(503)
+	}
+	aiCalls24h, err := db.SelectOne[int64](r, "select count(*) from chichi_ai_usage where created_at>=?", nowUTC.Add(-24*time.Hour))
+	if err != nil {
+		return web.Abort(503)
+	}
 	section := r.URL.Query().Get("section")
 	if section == "" {
 		section = "overview"
+	}
+	agentDocuments := []agent.DocumentInfo{}
+	agentIndexProgress := map[string]int{}
+	embeddingReady := false
+	if role == "admin" && section == "knowledge" {
+		agentDocuments, err = agent.ListDocuments(r)
+		if err != nil {
+			return web.Abort(503)
+		}
+		embedding := agent.DocumentEmbedding{Key: s.Vector.VoyageKey, Model: s.Vector.Model}
+		agentIndexProgress, err = agent.DocumentProgress(r, embedding)
+		if err != nil {
+			return web.Abort(503)
+		}
+		embeddingReady = embedding.Ready()
+	}
+	channelVerifications := map[string]services.ChannelVerification{}
+	if role == "admin" {
+		channelVerifications, err = services.LoadChannelVerifications(r)
+		if err != nil {
+			return web.Abort(503)
+		}
 	}
 	featureFlags := []featureFlagView{}
 	featureRevision := ""
@@ -278,7 +412,7 @@ func Dashboard(r *web.Request) *web.Response {
 		indexed = 0
 		knowledgeTotal = 0
 	}
-	return inertia.Render("Dashboard", inertia.Props{"role": role, "index_runs": indexRuns, "operators": operatorRows, "operation": r.URL.Query().Get("operation"), "gateway_settings": gatewaySettings, "gateway_revision": gatewayRevision, "gateway_save": r.URL.Query().Get("gateway_save"), "probe_status": r.URL.Query().Get("probe"), "section": section, "catalog_total": total, "published_total": published, "indexed_total": indexed, "knowledge_total": knowledgeTotal, "vector_enabled": s.Vector.Enabled, "memory_enabled": s.MemoryEnabled, "retention_days": s.RetentionDays, "requests_enabled": s.Requests.Enabled, "usage": usage, "live": s.LiveEnabled, "config_invalid": s.GatewayConfigInvalid, "counts": counts, "gateways": gateways, "rows": rows, "offerings": offerings, "knowledge": knowledge, "settings": map[string]any{"provider": ai.Provider, "model": ai.Model, "business": ai.Business, "has_key": ai.Key != "", "revision": rev}, "feature_flags": featureFlags, "feature_flags_revision": featureRevision, "feature_flags_locked": featureLocked, "features_saved": r.URL.Query().Get("features"), "features_error": r.URL.Query().Get("features_error")}).WithHeader("Cache-Control", "no-store, private")
+	return inertia.Render("Dashboard", inertia.Props{"role": role, "index_runs": indexRuns, "operators": operatorRows, "operation": r.URL.Query().Get("operation"), "gateway_settings": gatewaySettings, "gateway_revision": gatewayRevision, "gateway_save": r.URL.Query().Get("gateway_save"), "gateway_error": r.URL.Query().Get("gateway_error"), "probe_status": r.URL.Query().Get("probe"), "section": section, "catalog_total": total, "published_total": published, "indexed_total": indexed, "knowledge_total": knowledgeTotal, "vector_enabled": s.Vector.Enabled, "memory_enabled": s.MemoryEnabled, "retention_days": s.RetentionDays, "requests_enabled": s.Requests.Enabled, "usage": usage, "live": s.LiveEnabled, "config_invalid": s.GatewayConfigInvalid, "counts": counts, "gateways": gateways, "rows": rows, "offerings": offerings, "knowledge": knowledge, "settings": map[string]any{"provider": ai.Provider, "model": ai.Model, "business": ai.Business, "has_key": ai.Key != "", "revision": rev}, "feature_flags": featureFlags, "feature_flags_revision": featureRevision, "feature_flags_locked": featureLocked, "features_saved": r.URL.Query().Get("features"), "features_error": r.URL.Query().Get("features_error"), "business": workspaceBusinessName(r), "business_profile": businessProfile, "business_profile_revision": businessProfileRevision, "onboarding": onboardingStatus, "today_conversations": todayConversations, "ai_calls_24h": aiCalls24h, "agent_documents": agentDocuments, "agent_index_progress": agentIndexProgress, "embedding_ready": embeddingReady, "message_details": messageDetails, "channel_verifications": channelVerifications, "operation_error": r.URL.Query().Get("error"), "channel_flags": map[string]bool{"telegram": s.Features.TelegramEnabled, "email": s.Features.EmailEnabled, "web_chat": s.Features.WebChatEnabled, "web_chat_origins": services.WebChatConfigured(r)}}).WithHeader("Cache-Control", "no-store, private")
 }
 func Detail(r *web.Request) *web.Response {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -347,7 +481,59 @@ func Detail(r *web.Request) *web.Response {
 			turns[i].Preview = false
 		}
 	}
-	return inertia.Render("Conversation", inertia.Props{"role": role, "operator_media": media, "can_media": valid && c.CanSendMedia(), "can_action": valid && c.Type == "gowa" && c.OperatorActions, "id": id, "gateway": m.GatewayID, "status": m.Status, "paused": paused > 0, "turns": turns})
+	customer := map[string]any{}
+	customerRef := ""
+	channelName := "Messaging"
+	if conn, ok := services.From(r).Gateways[m.GatewayID]; ok {
+		switch conn.Type {
+		case "gowa":
+			channelName = "WhatsApp"
+		case "gramrift":
+			channelName = "Instagram"
+		case "telegram":
+			channelName = "Telegram"
+		case "email":
+			channelName = "Email"
+		case "webchat":
+			channelName = "Website chat"
+		}
+	} else {
+		switch strings.ToLower(m.GatewayID) {
+		case "whatsapp", "gowa":
+			channelName = "WhatsApp"
+		case "instagram", "gramrift":
+			channelName = "Instagram"
+		case "telegram":
+			channelName = "Telegram"
+		case "email":
+			channelName = "Email"
+		case "webchat", "website":
+			channelName = "Website chat"
+		}
+	}
+	if msg, msgErr := m.Message(r); msgErr == nil {
+		customerRef = strings.TrimSpace(msg.Chat)
+		if customerRef == "" {
+			customerRef = strings.TrimSpace(msg.Sender)
+		}
+		if customerRef == "" {
+			customerRef = strings.TrimSpace(msg.Target)
+		}
+		if conn, ok := services.From(r).Gateways[m.GatewayID]; ok && conn.Type == "gowa" {
+			customerRef = strings.TrimSuffix(customerRef, "@s.whatsapp.net")
+		} else if !ok && (strings.EqualFold(m.GatewayID, "whatsapp") || strings.EqualFold(m.GatewayID, "gowa")) {
+			customerRef = strings.TrimSuffix(customerRef, "@s.whatsapp.net")
+		}
+	}
+	if contact, crmErr := crm.Get(r, m.Scope); crmErr == nil && contact.Scope != "" {
+		customer["name"] = strings.TrimSpace(contact.Profile.Name)
+		customer["stage"] = contact.Stage
+		customer["assignee"] = crm.Assigned(contact)
+		customer["labels"] = contact.Profile.Labels
+		customer["notes"] = contact.Profile.Notes
+		customer["since"] = contact.CreatedAt
+	}
+	return inertia.Render("Conversation", inertia.Props{"business": workspaceBusinessName(r), "role": role, "customer": customer, "customer_ref": customerRef, "channel_name": channelName, "operator_media": media, "can_media": valid && c.CanSendMedia(), "can_action": valid && c.Type == "gowa" && c.OperatorActions, "id": id, "gateway": m.GatewayID, "status": m.Status, "paused": paused > 0, "turns": turns})
 }
 func Control(r *web.Request) *web.Response {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -384,9 +570,12 @@ func Settings(r *web.Request) *web.Response {
 		return web.Abort(422)
 	}
 	if services.SaveAI(r, agent.Config{Provider: f.Provider, Model: f.Model, Key: f.Key, Business: f.Business}, f.Revision) != nil {
+		if isInertiaRequest(r) {
+			return redirectWithMessage("/admin?section=configuration&operation=failed", "error", "We couldn't connect to your AI service. Check the provider, model and access key, then try again.")
+		}
 		return web.Text("Invalid AI settings or stale revision.").WithStatus(422)
 	}
-	return web.Redirect("/admin?section=configuration")
+	return web.Redirect("/admin?section=configuration&operation=saved")
 }
 
 func Attachment(w http.ResponseWriter, r *http.Request) {
@@ -430,11 +619,11 @@ func Attachment(w http.ResponseWriter, r *http.Request) {
 
 func ProbeAI(r *web.Request) *web.Response {
 	var f struct {
-		Provider string
-		Model    string
-		Key      string
-		Business string
-		Revision string
+		Provider string `json:"provider"`
+		Model    string `json:"model"`
+		Key      string `json:"key"`
+		Business string `json:"business"`
+		Revision string `json:"revision"`
 	}
 	if r.BindInto(&f) != nil || len(f.Key) > 4096 || len(f.Business) > 255 {
 		return web.Abort(422)

@@ -256,6 +256,15 @@ func (c Connection) allows(sender string) bool {
 	}
 	return false
 }
+
+// InboundSenderPolicyConfigured reports whether direct inbound messages have an accepted sender policy.
+// Only WhatsApp supports allow_all; other gateways require an explicit allowlist.
+func (c Connection) InboundSenderPolicyConfigured() bool {
+	if c.AllowAll {
+		return c.Type == "gowa"
+	}
+	return len(c.Allowed) > 0
+}
 func NormalizeText(c Connection, e Envelope) (Message, error) {
 	var m Message
 	if !c.Enabled || e.Event != "message" || e.DeviceID != c.Account {

@@ -12,6 +12,7 @@ func SendMedia(ctx context.Context,id int64,key string,a gateways.Attachment)err
  acquired,e:=cache.Lock("chichi:conversation:"+row.Scope,200*time.Second).Run(ctx,func(ctx context.Context)error{
   r,e:=Load(ctx,row.EventKey);if e!=nil{return e};if !operators.CanScope(ctx,r.Scope){return errors.New("contact access denied")}
   s:=services.From(ctx);c,ok:=s.Gateways[r.GatewayID];if !s.LiveEnabled||s.GatewayConfigInvalid||!ok||c.AllowAll||!c.CanSendMedia()||c.RouteHash()!=r.RouteHash||r.RemoteChange!=nil||(r.Status!="sent"&&r.Status!="human_pending"){return errors.New("media unavailable")}
+  ctx=s.OutboundAuthorizedContext(ctx)
   m,e:=r.Message(ctx);if e!=nil||!c.AllowsMessage(m){return errors.New("route unavailable")}
   n,e:=db.SelectOne[int64](ctx,"select count(*) from chichi_controls where scope=? and paused=?",r.Scope,true);if e!=nil||n!=1{return errors.New("pause AI first")}
   n,e=db.SelectOne[int64](ctx,"select count(*) from chichi_operator_media where id=?",key);if e!=nil{return e};if n>0{return nil}
@@ -32,6 +33,7 @@ func Action(ctx context.Context,id int64,action,value string)error{
  acquired,e:=cache.Lock("chichi:conversation:"+row.Scope,200*time.Second).Run(ctx,func(ctx context.Context)error{
   r,e:=Load(ctx,row.EventKey);if e!=nil{return e};if !operators.CanScope(ctx,r.Scope){return errors.New("contact access denied")};s:=services.From(ctx);c,ok:=s.Gateways[r.GatewayID]
   if !s.LiveEnabled||!ok||c.AllowAll||c.RouteHash()!=r.RouteHash||r.Status=="erased"||r.RemoteChange!=nil{return errors.New("action unavailable")}
+  ctx=s.OutboundAuthorizedContext(ctx)
   m,e:=r.Message(ctx);if e!=nil{return e};if !c.OperatorAction(ctx,m,action,value){return errors.New("gateway did not confirm; inspect before retrying")};return nil
  });if e!=nil{return e};if !acquired{return errors.New("conversation busy")};return nil
 }

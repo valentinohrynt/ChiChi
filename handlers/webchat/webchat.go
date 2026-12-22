@@ -35,7 +35,8 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 }
 
 func enabled(r *http.Request) bool {
-	return services.From(r.Context()).Features.WebChatEnabled
+	s := services.From(r.Context())
+	return s.Features.WebChatEnabled && s.LiveEnabled
 }
 
 // cors validates the exact Origin allowlist and writes CORS headers. It

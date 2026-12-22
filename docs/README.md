@@ -14,10 +14,14 @@ All current installation and runtime instructions target the root Laravel Go app
 | [Database connections](DATABASE_CONNECTIONS.md) | Internal and external DB |
 | [Workspaces](GO_WORKSPACES.md) / [Plugin SDK](PLUGIN_SDK.md) | Extension and isolation |
 | [Operations](OPERATIONS.md) / [Troubleshooting](TROUBLESHOOTING.md) | Runtime support |
+| [Production deployment](PRODUCTION_DEPLOYMENT.md) | TLS/reverse proxy, supervision, upgrades and rollback |
+| [Backup and disaster recovery](BACKUP_AND_DISASTER_RECOVERY.md) | SQLite/native MySQL/PostgreSQL backup, restore, retention |
+| [Operations and monitoring](OPERATIONS_AND_MONITORING.md) | Structured logs, health/readiness, monitoring and alerting |
+| [Controlled pilot runbook](CONTROLLED_PILOT_RUNBOOK.md) | Bounded pilot scope, prerequisites, rollback, stop conditions |
 | [Migration](LARAVEL_GO_MIGRATION.md) | Existing installations |
 | [Local testing](LOCAL_TESTING.md) / [Status](PLATFORM_STATUS.md) | Acceptance and remaining limits |
 | [Platform audit](PLATFORM_AUDIT.md) | Baseline inventory, feature classifications and remaining work |
-| [AI runtime](AI_RUNTIME.md) | Shared runtime, ADK Go, providers/fallback, context and structured output |
+| [AI runtime](AI_RUNTIME.md) | Sole Google ADK Go runtime, providers/fallback, context and structured output |
 | [Workflow Studio](WORKFLOWS.md) | Schema, nodes, validation, durable engine, templates and admin UI |
 | [Advanced RAG & visual search](ADVANCED_RAG_VISUAL.md) | Chunking, hybrid retrieval, website sources, image hashes/cache/vector stores |
 | [Operations evolution](OPERATIONS_EVOLUTION.md) | Feature flags, Telegram, web chat, MCP server, payments, booking, audio, observability/evaluation, backup |

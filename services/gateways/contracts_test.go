@@ -3,6 +3,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -21,4 +22,68 @@ func TestAccountScopedNormalization(t *testing.T){
 	if a==x||b==y{t.Fatal("connection isolation failed")}
 	c.Profile="other";if _,err:=NormalizeText(c,e);err==nil{t.Fatal("profile mismatch accepted")}
 	c.Profile="store";c.Blocked=[]string{"222"};if _,err:=NormalizeText(c,e);err==nil{t.Fatal("blocklist ignored")}
+}
+func TestInboundAllowAllDirectSenders(t *testing.T) {
+	c := Connection{Type: "gowa", Enabled: true, Account: "device", Device: "device", AllowAll: true}
+	if !c.InboundSenderPolicyConfigured() {
+		t.Fatal("gowa allow_all policy not accepted")
+	}
+	for name, conn := range map[string]Connection{
+		"gowa empty allowlist": {Type: "gowa", Enabled: true, Account: "device"},
+		"telegram allow_all":   {Type: "telegram", Enabled: true, Account: "device", AllowAll: true},
+		"email allow_all":      {Type: "email", Enabled: true, Account: "device", AllowAll: true},
+		"generic allow_all":    {Type: "generic", Enabled: true, Account: "device", AllowAll: true},
+	} {
+		if conn.InboundSenderPolicyConfigured() {
+			t.Fatalf("%s accepted without supported sender policy", name)
+		}
+	}
+	cases := []struct {
+		name, chat, from string
+		isGroup, fromMe  bool
+		wantOK           bool
+	}{
+		{"direct phone", "628111111111@s.whatsapp.net", "628111111111@s.whatsapp.net", false, false, true},
+		{"direct lid", "123456789012345@lid", "123456789012345@lid", false, false, true},
+		{"group chat", "120363000000000001@g.us", "628111111111@s.whatsapp.net", false, false, false},
+		{"group metadata", "628111111111@s.whatsapp.net", "628111111111@s.whatsapp.net", true, false, false},
+		{"status broadcast", "status@broadcast", "status@broadcast", false, false, false},
+		{"newsletter", "120363000000000002@newsletter", "120363000000000002@newsletter", false, false, false},
+		{"from me", "628111111111@s.whatsapp.net", "628111111111@s.whatsapp.net", false, true, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, err := json.Marshal(map[string]any{
+				"event": "message", "device_id": "device",
+				"payload": map[string]any{
+					"id": "m1", "chat_id": tc.chat, "from": tc.from, "body": "synthetic",
+					"is_from_me": tc.fromMe, "is_group": tc.isGroup,
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			e, err := Decode(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = NormalizeText(c, e)
+			if (err == nil) != tc.wantOK {
+				t.Fatalf("NormalizeText error=%v wantOK=%v", err, tc.wantOK)
+			}
+		})
+	}
+	blocked := c
+	blocked.Blocked = []string{"628222222222"}
+	raw, _ := json.Marshal(map[string]any{
+		"event": "message", "device_id": "device",
+		"payload": map[string]any{
+			"id": "m2", "chat_id": "628222222222@s.whatsapp.net", "from": "628222222222@s.whatsapp.net",
+			"body": "synthetic", "is_from_me": false, "is_group": false,
+		},
+	})
+	e, _ := Decode(raw)
+	if _, err := NormalizeText(blocked, e); err == nil {
+		t.Fatal("blocked sender accepted under allow_all")
+	}
 }

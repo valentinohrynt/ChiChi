@@ -154,6 +154,7 @@ func audioReplyHandler(ctx context.Context, req workflow.HandlerRequest) (workfl
 	if !svc.LiveEnabled {
 		return workflow.HandlerResult{}, nodeError("configuration", "live messaging is disabled", false, nil)
 	}
+	ctx = svc.OutboundAuthorizedContext(ctx)
 	speed := configFloat(req.Node.Config, "speed", 1.0)
 	callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()

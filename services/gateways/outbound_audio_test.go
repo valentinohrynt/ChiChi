@@ -1,7 +1,6 @@
 package gateways
 
 import (
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -67,17 +66,17 @@ func TestSendAudioRejectsInvalidOrUnsupportedInputsBeforeNetwork(t *testing.T) {
 		Account: c.Account, Device: c.Device, Chat: "628123456789@s.whatsapp.net",
 		Target: "628123456789@s.whatsapp.net", Sender: "628123456789@s.whatsapp.net",
 	}
-	if got := c.SendAudio(context.Background(), m, Attachment{Bytes: []byte("<html>no</html>"), Kind: "audio"}); got.State != "delivery_rejected" {
+	if got := c.SendAudio(outboundTestContext(), m, Attachment{Bytes: []byte("<html>no</html>"), Kind: "audio"}); got.State != "delivery_rejected" {
 		t.Fatalf("invalid audio accepted: %#v", got)
 	}
 	disabled := c
 	disabled.Enabled = false
-	if got := disabled.SendAudio(context.Background(), m, Attachment{Bytes: sampleAudioMP3, MIME: "audio/mpeg", Kind: "audio"}); got.State != "delivery_rejected" {
+	if got := disabled.SendAudio(outboundTestContext(), m, Attachment{Bytes: sampleAudioMP3, MIME: "audio/mpeg", Kind: "audio"}); got.State != "delivery_rejected" {
 		t.Fatalf("disabled gateway accepted audio: %#v", got)
 	}
 	outside := m
 	outside.Target, outside.Chat, outside.Sender = "628999999999@s.whatsapp.net", "628999999999@s.whatsapp.net", "628999999999@s.whatsapp.net"
-	if got := c.SendAudio(context.Background(), outside, Attachment{Bytes: sampleAudioMP3, MIME: "audio/mpeg", Kind: "audio"}); got.State != "delivery_rejected" {
+	if got := c.SendAudio(outboundTestContext(), outside, Attachment{Bytes: sampleAudioMP3, MIME: "audio/mpeg", Kind: "audio"}); got.State != "delivery_rejected" {
 		t.Fatalf("non-allowlisted recipient accepted audio: %#v", got)
 	}
 }
@@ -111,7 +110,7 @@ func TestTelegramSendAudioUsesVoiceAndClassifiesDelivery(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"ok":true,"result":{"message_id":99}}`)), Header: make(http.Header)}, nil
 	})
-	result := c.SendAudio(context.Background(), m, Attachment{Bytes: sampleAudioMP3, MIME: "audio/mpeg", Kind: "audio"})
+	result := c.SendAudio(outboundTestContext(), m, Attachment{Bytes: sampleAudioMP3, MIME: "audio/mpeg", Kind: "audio"})
 	if result.State != "sent" || result.RemoteID != "99" || !strings.HasSuffix(path, "/sendAudio") || field != "audio" || chatID != "1001" || string(uploaded) != string(sampleAudioMP3) {
 		t.Fatalf("telegram audio send: %#v path=%s field=%s chat=%s bytes=%d", result, path, field, chatID, len(uploaded))
 	}
@@ -120,7 +119,7 @@ func TestTelegramSendAudioUsesVoiceAndClassifiesDelivery(t *testing.T) {
 			body, _ := json.Marshal(map[string]any{"ok": false, "description": "error"})
 			return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(string(body))), Header: make(http.Header)}, nil
 		})
-		if got := c.SendAudio(context.Background(), m, Attachment{Bytes: sampleAudioMP3, MIME: "audio/mpeg", Kind: "audio"}); got.State != want {
+		if got := c.SendAudio(outboundTestContext(), m, Attachment{Bytes: sampleAudioMP3, MIME: "audio/mpeg", Kind: "audio"}); got.State != want {
 			t.Fatalf("telegram status %d: got %s want %s", status, got.State, want)
 		}
 	}

@@ -2,7 +2,7 @@
 
 Self-hosted, gateway-agnostic AI agent platform for messaging, automation and conversational commerce.
 
-ChiChi uses Laravel for Go, React, TypeScript and Inertia. GOWA (WhatsApp), GramRift (Instagram) and generic gateway connections run separately. The repository root is the Go application; there is no PHP runtime or Composer requirement. SQLite is the default internal database; MySQL and PostgreSQL drivers are available, with live database compatibility subject to acceptance testing.
+ChiChi uses Laravel for Go, React, TypeScript and Inertia. All AI agents execute through Google ADK for Go; model providers remain configurable through ADK model adapters. GOWA (WhatsApp), GramRift (Instagram) and generic gateway connections run separately. The repository root is the Go application; there is no PHP runtime or Composer requirement. SQLite is the default internal database; MySQL and PostgreSQL drivers are available, with live database compatibility subject to acceptance testing.
 
 ## Quick start (Windows PowerShell)
 
@@ -30,6 +30,7 @@ Keep CHICHI_GO_LIVE=false and CHICHI_CAMPAIGNS_ENABLED=false until sandbox accep
 
 ## Features and documentation
 
+- [AI runtime: Google ADK for Go](docs/AI_RUNTIME.md)
 - [Agent Studio and document RAG](docs/AGENT_STUDIO.md)
 - [Platform modules: tools, CRM, automation, analytics and campaigns](docs/PLATFORM.md)
 - [Gateway integration](docs/GATEWAYS.md), [GOWA](docs/GOWA.md), [GramRift](docs/GRAMRIFT.md)

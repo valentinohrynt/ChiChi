@@ -1,6 +1,9 @@
 import { Head, router } from '@inertiajs/react';
 import { useState } from 'react';
+import ErrorNotice from '../components/ErrorNotice';
 import { Workspace, PageHead, Panel, Empty } from '../components/Workspace';
+import SimpleAssistant from '../components/SimpleAssistant';
+import { useUiMode } from '../lib/uiMode';
 type Agent = {
     id: string;
     name: string;
@@ -20,7 +23,6 @@ type Agent = {
     parallel_advice?: boolean;
     documents: string[];
     delegates: string[];
-    runtime?: string;
     provider_id?: string;
     route_id?: string;
 };
@@ -31,7 +33,6 @@ type Studio = {
     max_calls?: number;
     max_depth?: number;
     sticky?: boolean;
-    default_runtime?: string;
 };
 type AgentTemplate = { id: string; name: string; description: string; category: string; profile: Agent };
 type Doc = { id: string; title: string; chunk_count?: number | null };
@@ -55,6 +56,7 @@ type PlayResult = { status: string; answer: string; trace: Trace[] };
 type Turn = { customer: string; assistant: string };
 type Props = {
     agent_templates?: AgentTemplate[];
+    business?: string;
     custom_tools?: { id: string; description: string; enabled: boolean }[];
     role: string;
     studio: Studio;
@@ -62,10 +64,11 @@ type Props = {
     documents: Doc[];
     gateways: string[];
     result: string;
+    error?: string;
     revisions?: { revision: string; created_at: string }[];
     embedding_ready?: boolean;
     index_progress?: Record<string, number>;
-    features?: { adk_enabled?: boolean; unified_provider_enabled?: boolean; model_fallback_enabled?: boolean };
+    features?: { unified_provider_enabled?: boolean; model_fallback_enabled?: boolean };
     provider_configs?: { id: string; display_name: string; type: string; model: string; enabled: boolean }[];
     model_routes?: { id: string; primary: string; fallbacks?: string[] }[];
 };
@@ -87,7 +90,6 @@ export default function Agents(p: Props) {
         max_calls: p.studio.max_calls ?? 5,
         max_depth: p.studio.max_depth ?? 2,
         default: p.studio.default ?? '',
-        default_runtime: p.studio.default_runtime ?? '',
         gateways: p.studio.gateways ?? {},
         agents: (p.studio.agents ?? []).map((a) => ({
             ...a,
@@ -263,6 +265,7 @@ export default function Agents(p: Props) {
             setPlaying(false);
         }
     }
+    const mode = useUiMode(p.role);
     const selectAgent = (v: string, change: (v: string) => void) => (
         <select value={v} onChange={(e) => change(e.target.value)}>
             <option value="">Legacy commerce assistant</option>
@@ -273,8 +276,58 @@ export default function Agents(p: Props) {
             ))}
         </select>
     );
+    if (mode === 'simple') {
+        return (
+            <Workspace role={p.role} section="agents" business={p.business}>
+                <Head title="AI Assistant" />
+                <PageHead
+                    title="AI Assistant"
+                    description="Choose how your assistant talks to customers, what it can help with, and test it before going live."
+                >
+                    <button className="cc-btn" disabled={busy} onClick={save}>
+                        {busy ? 'Saving…' : 'Save changes'}
+                    </button>
+                </PageHead>
+                {p.result === 'failed' && <ErrorNotice message={p.error} title="We couldn't save the assistant." />}
+                {p.result && p.result !== 'failed' && (
+                    <p role="status" className="cc-notice">
+                        {p.result === 'uploaded'
+                            ? 'Document uploaded.'
+                            : p.result === 'indexed'
+                              ? 'Document prepared for your assistant.'
+                              : p.result === 'deleted'
+                                ? 'Document removed.'
+                                : 'Assistant saved.'}
+                    </p>
+                )}
+                <SimpleAssistant
+                    studio={s}
+                    selected={selected}
+                    onSelect={setSelected}
+                    agent={a}
+                    onUpdate={update}
+                    onSetDefault={(id) => setS((old) => ({ ...old, default: id }))}
+                    onRouteChannel={(gateway, agentId) =>
+                        setS((old) => {
+                            const next = { ...old.gateways };
+                            if (agentId) next[gateway] = agentId;
+                            else delete next[gateway];
+                            return { ...old, gateways: next };
+                        })
+                    }
+                    onSave={save}
+                    busy={busy}
+                    result={p.result === 'saved' ? p.result : ''}
+                    gateways={p.gateways}
+                    documents={docs}
+                    indexProgress={p.index_progress}
+                    embeddingReady={p.embedding_ready}
+                />
+            </Workspace>
+        );
+    }
     return (
-        <Workspace role={p.role} section="agents">
+        <Workspace role={p.role} section="agents" business={p.business}>
             <Head title="AI Agent Studio" />
             <PageHead
                 title="AI Agent Studio"
@@ -284,7 +337,8 @@ export default function Agents(p: Props) {
                     Save configuration
                 </button>
             </PageHead>
-            {p.result && <p role="status">Studio: {p.result}</p>}
+            {p.result === 'failed' && <ErrorNotice message={p.error} title="We couldn't save the assistant." />}
+            {p.result && p.result !== 'failed' && <p role="status">Studio: {p.result}</p>}
             <Panel
                 title="Agents"
                 description="Up to 32 agents. Built-in starter profiles are included; changes are drafts until saved."
@@ -362,19 +416,10 @@ export default function Agents(p: Props) {
                                 onChange={(e) => update({ instructions: e.target.value })}
                             />
                         </label>
-                        <label className="cc-field">
-                            Agent runtime
-                            <select value={a.runtime ?? ''} onChange={(e) => update({ runtime: e.target.value })}>
-                                <option value="">Inherit Studio default</option>
-                                <option value="native">Native ChiChi runtime</option>
-                                {p.features?.adk_enabled && <option value="adk">Google ADK runtime</option>}
-                            </select>
-                        </label>
-                        {!p.features?.adk_enabled && (
-                            <p className="cc-hint">
-                                ADK runtime is disabled by feature flag; existing native selections keep working.
-                            </p>
-                        )}
+                        <p className="cc-hint">
+                            All agents execute through Google ADK for Go. Model provider, model route and credentials
+                            remain configurable below.
+                        </p>
                         {p.features?.unified_provider_enabled && (
                             <div className="cc-grid">
                                 <label className="cc-field">
@@ -692,17 +737,7 @@ export default function Agents(p: Props) {
                         ))}
                     </select>
                 </label>
-                <label className="cc-field">
-                    Default agent runtime
-                    <select
-                        value={s.default_runtime ?? ''}
-                        onChange={(e) => setS((old) => ({ ...old, default_runtime: e.target.value }))}
-                    >
-                        <option value="">Installation default (native unless configured)</option>
-                        <option value="native">Native ChiChi runtime</option>
-                        {p.features?.adk_enabled && <option value="adk">Google ADK runtime</option>}
-                    </select>
-                </label>
+                <p className="cc-hint">All agents execute through Google ADK for Go.</p>
                 <label className="cc-check">
                     <input
                         type="checkbox"
@@ -878,7 +913,7 @@ export default function Agents(p: Props) {
                                     {play.trace.map((t, i) => (
                                         <tr key={i}>
                                             <td>{t.agent}</td>
-                                            <td>{t.runtime || 'native'}</td>
+                                            <td>{t.runtime || 'google_adk'}</td>
                                             <td>
                                                 {t.provider}/{t.model}
                                                 {t.provider_id ? ` / ${t.provider_id}` : ''}

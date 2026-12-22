@@ -96,7 +96,7 @@ func TestWorkflowAgentAndRetrievalNodesWithAutomaticTraces(t *testing.T) {
 	saveProviderFixture(t, ctx, "wf-provider", provider.URL, "wf-secret", "test-model")
 	studio := agent.StudioConfig{
 		Default: "support",
-		Agents:  []agent.Profile{{ID: "support", Name: "Support", ProviderID: "wf-provider", Runtime: "native"}},
+		Agents:  []agent.Profile{{ID: "support", Name: "Support", ProviderID: "wf-provider"}},
 	}
 	if err := agent.SaveStudio(ctx, studio, "env"); err != nil {
 		t.Fatal(err)
@@ -134,7 +134,7 @@ func TestWorkflowAgentAndRetrievalNodesWithAutomaticTraces(t *testing.T) {
 		if event.NodeID == "assistant" && event.Kind == "node_completed" {
 			if output, ok := event.Data["output"].(map[string]any); ok {
 				agentOutput, _ = output["answer"].(string)
-				if output["runtime"] != "native" || output["provider_id"] != "wf-provider" {
+				if output["runtime"] != "google_adk" || output["provider_id"] != "wf-provider" {
 					t.Fatalf("agent node metadata: %#v", output)
 				}
 			}

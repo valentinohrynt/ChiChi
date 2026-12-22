@@ -2,9 +2,9 @@
 
 ## Feature flags
 
-Every new capability flag defaults to `false` in `.env.example` and `services.FeatureFlags` (22 flags):
+Every new capability flag defaults to `false` in `.env.example` and `services.FeatureFlags` (20 flags). Google ADK for Go is a mandatory core capability, not a feature flag:
 
-- AI: `CHICHI_ADK_ENABLED`, `CHICHI_ADK_DEFAULT_RUNTIME`, `CHICHI_UNIFIED_PROVIDER_ENABLED`, `CHICHI_MODEL_FALLBACK_ENABLED`
+- AI: `CHICHI_UNIFIED_PROVIDER_ENABLED`, `CHICHI_MODEL_FALLBACK_ENABLED`
 - Workflow: `CHICHI_WORKFLOW_STUDIO_ENABLED`, `CHICHI_WORKFLOW_DURABLE_ENABLED`
 - Retrieval/visual: `CHICHI_ADVANCED_RAG_ENABLED`, `CHICHI_WEBSITE_KNOWLEDGE_ENABLED`, `CHICHI_VISUAL_HASH_SEARCH_ENABLED`, `CHICHI_LOCAL_VECTOR_ENABLED`, `CHICHI_VISUAL_RERANKING_ENABLED`
 - Channels: `CHICHI_TELEGRAM_ENABLED`, `CHICHI_WEB_CHAT_ENABLED`, `CHICHI_EMAIL_ENABLED`, `CHICHI_TTS_ENABLED`
@@ -12,8 +12,9 @@ Every new capability flag defaults to `false` in `.env.example` and `services.Fe
 - Observability/evaluation: `CHICHI_EVALUATION_ENABLED`, `CHICHI_OPENTELEMETRY_ENABLED`
 
 Dependency ordering: workflow run/debug/approval/cancel require both
-`CHICHI_WORKFLOW_STUDIO_ENABLED` and `CHICHI_WORKFLOW_DURABLE_ENABLED`; ADK
-selection requires `CHICHI_ADK_ENABLED` plus a valid configured provider/route;
+`CHICHI_WORKFLOW_STUDIO_ENABLED` and `CHICHI_WORKFLOW_DURABLE_ENABLED`; agent
+execution always runs through Google ADK and requires a valid configured
+model or provider/route;
 advanced RAG requires compatible embedding configuration before `primary`
 mode; visual search requires an embedder/store for vector candidates while
 exact hashes remain local; `send_audio` requires valid TTS plus live mode and
@@ -55,12 +56,13 @@ Activation procedure: back up first, keep live messaging off, set only the requi
   Oracle deployments use native database backup/restore with their credentials
   and encryption-key backup. Never regenerate `APP_KEY` for an existing data
   set.
-- Staging profiles: **A** core native runtime + SQLite/dedicated DB + inbox/CRM/
-  RAG/workflows with local fakes; **B** native ADK profile with
-  `CHICHI_ADK_ENABLED=true`, real ADK runner, deterministic fake model and
-  native tools/session persistence; **C** integration staging with dedicated
-  MySQL/PostgreSQL and authorized sandbox provider/gateway/booking/payment/TTS/
-  RAG credentials. Do not claim profile C accepted without external evidence.
+- Staging profiles: **A** core ChiChi with SQLite/dedicated DB + inbox/CRM/
+  RAG/workflows with local fakes and deterministic ADK provider adapters;
+  **B** Google ADK integration profile with real ADK runner, deterministic
+  fake model, native tools/session persistence and provider routing; **C**
+  integration staging with dedicated MySQL/PostgreSQL and authorized sandbox
+  provider/gateway/booking/payment/TTS/RAG credentials. Do not claim profile C
+  accepted without external evidence.
 
 ## Unified providers, ADK runtime and context
 
@@ -71,30 +73,28 @@ Activation procedure: back up first, keep live messaging off, set only the requi
   429, 5xx); cancellation, invalid credentials/request, permission, refusal,
   invalid output/tool arguments and business/validation errors never fall
   back.
-- Set `CHICHI_ADK_ENABLED=true` to allow per-agent ADK runtime selection in
-  Agent Studio. Native remains the default; `CHICHI_ADK_DEFAULT_RUNTIME=true`
-  only affects agents without an explicit runtime and only when ADK is
-  enabled. Agent Studio validates runtime/provider/route references before
-  saving or publishing.
-- ADK-selected agents execute through native Google ADK `llmagent` +
-  `runner.Run`: ADK owns the model/tool loop, native ADK tools call existing
-  ChiChi services, `ModelAdapter` uses the workspace provider/router, and
-  encrypted `chichi_adk_sessions` persists events. ADK does not use the shared
-  native executor. Native-to-ADK and ADK-to-native mixed delegation is
-  rejected with a clear error; delegates inherit the calling runtime unless
-  explicitly configured.
+- Google ADK for Go is the sole agent runtime. Every agent executes through
+  native ADK `llmagent` + `runner.Run`: ADK owns the model/tool loop, native
+  ADK tools call existing ChiChi services, `ModelAdapter` uses the workspace
+  provider/router, and encrypted `chichi_adk_sessions` persists events.
+  Obsolete `CHICHI_ADK_ENABLED` / `CHICHI_ADK_DEFAULT_RUNTIME` values are
+  ignored safely. Legacy `runtime` / `default_runtime` values normalize to ADK;
+  unknown values fail validation. There is no native executor, runtime selector
+  or runtime fallback.
 - Inbox processing, webchat, workflow agent/supervisor nodes, playground,
-  evaluations and parallel advice use `agent.RunDetailed`, honoring the
-  selected runtime, unified provider/route, read-only mode, fallback policy and
-  automatic traces.
+  evaluations and parallel advice use `agent.RunDetailed`, honoring unified
+  provider/route selection, read-only mode, fallback policy and automatic
+  traces. CRM Copilot, workflow LLM/classification/structured-output nodes and
+  knowledge query rewriting are single-shot non-agent model operations through
+  the shared provider adapter; they do not create another agent runtime.
 - `CHICHI_CONTEXT_BUDGET_TOKENS` (1000–200000, default 12000) sets the
   configured budget. `services/agent/tokenizer` resolves a provider/model
   tokenizer policy: built-in options are labelled heuristic/conservative,
   exact counters can be registered with verified limits, and unknown models
   use a conservative 32,000 effective cap with a 20% margin. Response tokens,
   tool-call tokens and safety margin are reserved; per-item/tool/retrieved/
-  binary payloads are bounded. Native, ADK, workflow model nodes, reviewers,
-  CRM Copilot, provider query rewriting and workflow prompts use the shared
+  binary payloads are bounded. ADK, workflow model nodes, reviewers, CRM
+  Copilot, provider query rewriting and workflow prompts use the shared
   context builder with untrusted-data isolation; raw document results cannot
   be emitted via `finish`.
 - Provider configs and model routes are workspace-owned. Cross-workspace provider overwrites, route references and admin writes are rejected; runtime resolves only the caller workspace's providers/routes.
@@ -196,5 +196,6 @@ Activation procedure: back up first, keep live messaging off, set only the requi
 ## Security and deployment notes
 
 - New tables are additive and store sensitive JSON with `crypt.EncryptString` (APP_KEY). Secrets are redacted from list responses and debug events.
-- Keep `CHICHI_GO_LIVE=false`, flags off, and a private `.env` with `APP_KEY` during upgrades. Do not expose `/api/mcp`, webchat, payment/email webhooks or admin routes without HTTPS/reverse proxy protections and rate limits.
+- Keep `CHICHI_GO_LIVE=false`, flags off, and a private `.env` with `APP_KEY` during upgrades. Do not expose `/api/mcp`, webchat, payment/email webhooks or admin routes without HTTPS/reverse proxy protections and rate limits. See [PRODUCTION_DEPLOYMENT.md](PRODUCTION_DEPLOYMENT.md), [BACKUP_AND_DISASTER_RECOVERY.md](BACKUP_AND_DISASTER_RECOVERY.md), [OPERATIONS_AND_MONITORING.md](OPERATIONS_AND_MONITORING.md) and [CONTROLLED_PILOT_RUNBOOK.md](CONTROLLED_PILOT_RUNBOOK.md) for the production baseline, native MySQL/PostgreSQL backup procedures, structured logging/readiness contract, bounded session retention and pilot prerequisites.
+- Application-level rate limits cover admin authentication failures, admin routes, WebChat session/message/stream endpoints, and MCP HTTP requests via the shared cache store; webhook providers are protected by signature verification, allowlists/deduplication and proxy-level policies that preserve legitimate retry windows. Production requires a shared cache/session/queue store (`database` or equivalent), not memory/sync.
 - CI/CD remains paused. Run `go test -count=1 ./...`, `go vet ./...`, `npm run types:check`, `npm run build`, `git diff --check`, migration tests on disposable engines, and authorized sandbox credential checks before release.

@@ -122,3 +122,37 @@ func TestCRMAdvancedAdminHTTPAuthorizationAndActions(t *testing.T) {
 	// Unauthorized roles cannot call the advanced CRM endpoints.
 	client.WithHeader("Authorization", adminBasic("support-user", "wrong-password-123")).PostJSON("/admin/crm/advanced", map[string]any{"action": "score_recalculate", "scope": scope}).AssertStatus(401)
 }
+
+func TestCRMSaveInertiaErrorRedirectPreservesValidationStatus(t *testing.T) {
+	client := tests.New(t, adminEnv(nil))
+	ctx := client.Context()
+	scope := strings.Repeat("c", 64)
+	if err := crm.Ensure(ctx, scope, "webchat"); err != nil {
+		t.Fatal(err)
+	}
+	insertConversationMessage(t, ctx, scope, 1, "Hello", "Hi there", "sent")
+	contact, err := crm.Get(ctx, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	auth := client.WithoutRedirects().WithHeader("Authorization", adminBasic("admin", "0123456789abcdef"))
+	payload := map[string]any{
+		"scope": scope, "revision": contact.Revision, "stage": "lead", "assignee": "",
+		"profile": map[string]any{"name": "Budi", "notes": "Prefers WhatsApp", "labels": []string{"vip"}, "agent": ""},
+	}
+	auth.PostJSON("/admin/crm", payload).AssertStatus(302)
+	// A stale save keeps the existing 422 response for non-Inertia callers.
+	auth.PostJSON("/admin/crm", payload).AssertStatus(422)
+	// Inertia form submissions redirect back with a friendly error instead of a raw 422 page.
+	res := auth.WithHeader("X-Inertia", "true").PostJSON("/admin/crm", payload)
+	res.AssertStatus(302)
+	location := res.Header.Get("Location")
+	if !strings.Contains(location, "/admin/crm?result=failed") || !strings.Contains(location, "error=") {
+		t.Fatalf("unexpected Inertia CRM error redirect: %q", location)
+	}
+	page := auth.Get("/admin/crm?result=failed&error=Customer+record+changed")
+	page.AssertStatus(200)
+	if !strings.Contains(page.Body, `"error":"Customer record changed"`) {
+		t.Fatal("CRM error query was not exposed to the page")
+	}
+}

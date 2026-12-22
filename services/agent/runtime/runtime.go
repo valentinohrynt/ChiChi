@@ -1,18 +1,17 @@
-// Package runtime defines the shared execution contract for native ChiChi
-// agents and the opt-in Google ADK runtime.
+// Package runtime defines the shared execution contract for ChiChi agents.
+// Google ADK for Go is the only supported agent runtime.
 package runtime
 
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 )
 
 const (
-	RuntimeNative = "native"
-	RuntimeADK    = "adk"
+	// RuntimeADK identifies Google ADK for Go execution in traces and metadata.
+	RuntimeADK = "google_adk"
 )
 
 type Status string
@@ -43,7 +42,7 @@ type Turn struct {
 	Content string `json:"content"`
 }
 
-// RunInput is shared by both runtimes. Execution limits are explicit so a
+// RunInput carries one bounded agent turn. Execution limits are explicit so a
 // caller cannot accidentally create an unbounded delegation or tool loop.
 type RunInput struct {
 	Workspace       string            `json:"workspace,omitempty"`
@@ -115,7 +114,7 @@ type RunError struct {
 	Retryable bool   `json:"retryable"`
 }
 
-// RunResult is the shared result shape across runtimes.
+// RunResult is the shared result shape produced by the ADK runtime.
 type RunResult struct {
 	RunID      string         `json:"run_id"`
 	TraceID    string         `json:"trace_id"`
@@ -139,47 +138,8 @@ func (r RunResult) Duration() time.Duration {
 	return r.EndedAt.Sub(r.StartedAt)
 }
 
-// Runtime is the single execution contract implemented by both engines.
+// Runtime is the execution contract implemented by the ADK runtime.
 type Runtime interface {
 	Name() string
 	Run(ctx context.Context, input RunInput) (RunResult, error)
-}
-
-// ErrNoRuntime indicates an explicit runtime selection could not be resolved.
-var ErrNoRuntime = errors.New("agent runtime unavailable")
-
-// Registry resolves explicit per-agent/workflow selections with a
-// backward-compatible native default.
-type Registry struct {
-	runtimes       map[string]Runtime
-	defaultRuntime string
-}
-
-func NewRegistry(defaultRuntime string) *Registry {
-	if defaultRuntime != RuntimeADK {
-		defaultRuntime = RuntimeNative
-	}
-	return &Registry{runtimes: map[string]Runtime{}, defaultRuntime: defaultRuntime}
-}
-
-func (r *Registry) Register(rt Runtime) error {
-	if rt == nil || strings.TrimSpace(rt.Name()) == "" {
-		return errors.New("invalid runtime")
-	}
-	r.runtimes[rt.Name()] = rt
-	return nil
-}
-
-// Resolve always honors an explicit selection. Only an empty selection falls
-// back to the registry default; an unknown explicit runtime is an error.
-func (r *Registry) Resolve(explicit string) (Runtime, error) {
-	name := strings.TrimSpace(explicit)
-	if name == "" {
-		name = r.defaultRuntime
-	}
-	rt, ok := r.runtimes[name]
-	if !ok {
-		return nil, fmt.Errorf("%w: %s", ErrNoRuntime, name)
-	}
-	return rt, nil
 }

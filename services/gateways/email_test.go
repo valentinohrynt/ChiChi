@@ -1,7 +1,6 @@
 package gateways
 
 import (
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -87,7 +86,7 @@ func TestEmailOutboundDeliveryStates(t *testing.T) {
 	c := emailTestConnection(server.URL)
 	c.Allowed = []string{"customer@example.com", "fail@example.com", "limit@example.com", "rejected@example.com"}
 	m := Message{Account: c.Account, Device: "email", Chat: "th-123", Target: "customer@example.com", Sender: "customer@example.com", ID: "msg-1", Text: "Subject: Order status\n\nWhere is my order?"}
-	result := c.SendText(context.Background(), m, "It ships today.")
+	result := c.SendText(outboundTestContext(), m, "It ships today.")
 	if result.State != "sent" || result.RemoteID != "remote-1" || calls.Load() != 1 {
 		t.Fatalf("email sent: %#v calls=%d", result, calls.Load())
 	}
@@ -103,7 +102,7 @@ func TestEmailOutboundDeliveryStates(t *testing.T) {
 		msg := m
 		msg.Target = tc.target
 		msg.Sender = tc.target
-		if got := c.SendText(context.Background(), msg, "hello").State; got != tc.want {
+		if got := c.SendText(outboundTestContext(), msg, "hello").State; got != tc.want {
 			t.Fatalf("target %s: got %s want %s", tc.target, got, tc.want)
 		}
 	}

@@ -10,7 +10,12 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
+
+	"app/services/acceptancebudget"
 )
+
+var geminiCallSequence atomic.Uint64
 
 type geminiProvider struct {
 	cfg  Config
@@ -127,7 +132,7 @@ func (p *geminiProvider) Complete(ctx context.Context, req Request) (Response, e
 	if err != nil {
 		return Response{}, &ProviderError{Kind: ErrInvalidRequest, Provider: string(TypeGemini), Model: model, Message: err.Error()}
 	}
-	raw, err := p.do(ctx, endpoint, body, model)
+	raw, err := p.do(ctx, endpoint, body, model, "generate_content")
 	if err != nil {
 		return Response{}, err
 	}
@@ -198,7 +203,7 @@ func geminiContents(messages []Message) (string, []any, error) {
 	return system.String(), contents, nil
 }
 
-func (p *geminiProvider) do(ctx context.Context, endpoint string, body any, model string) ([]byte, error) {
+func (p *geminiProvider) do(ctx context.Context, endpoint string, body any, model string, endpointClass string) ([]byte, error) {
 	payload, err := json.Marshal(body)
 	if err != nil {
 		return nil, &ProviderError{Kind: ErrInvalidRequest, Provider: string(TypeGemini), Model: model, Message: "invalid request JSON", Cause: err}
@@ -212,6 +217,18 @@ func (p *geminiProvider) do(ctx context.Context, endpoint string, body any, mode
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("x-goog-api-key", p.cfg.APIKey)
+	var reservation acceptancebudget.Reservation
+	if endpointClass != "" {
+		reservation, err = acceptancebudget.Reserve(ctx, string(TypeGemini), model, endpointClass)
+		if err != nil {
+			return nil, budgetGuardError(err, string(TypeGemini), model)
+		}
+	}
+	completeBudget := func(resultClass string, status int, timedOut bool) {
+		if reservation.Active {
+			_ = acceptancebudget.Complete(ctx, reservation, resultClass, status, timedOut)
+		}
+	}
 	client := &http.Client{
 		Timeout:   p.cfg.Timeout(),
 		Transport: p.cfg.Transport,
@@ -223,20 +240,28 @@ func (p *geminiProvider) do(ctx context.Context, endpoint string, body any, mode
 	if err != nil {
 		kind := ErrUnavailable
 		message := "Gemini request failed"
+		resultClass := "transport_error"
+		timedOut := false
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(callCtx.Err(), context.DeadlineExceeded) {
 			kind = ErrTimeout
+			resultClass = "timeout"
+			timedOut = true
 		} else if errors.Is(err, context.Canceled) || errors.Is(callCtx.Err(), context.Canceled) {
 			kind = ErrCancelled
 			message = "Gemini request cancelled"
+			resultClass = "cancelled"
 		}
+		completeBudget(resultClass, 0, timedOut)
 		return nil, &ProviderError{Kind: kind, Provider: string(TypeGemini), Model: model, Message: message, Cause: err}
 	}
 	defer res.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(res.Body, maxProviderResponse+1))
 	if err != nil || len(raw) > maxProviderResponse {
+		completeBudget("response_unreadable", res.StatusCode, false)
 		return nil, &ProviderError{Kind: ErrUnavailable, Provider: string(TypeGemini), Model: model, Message: "Gemini response unreadable or too large", Cause: err}
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		completeBudget("http_error", res.StatusCode, false)
 		pe := classifyStatus(string(TypeGemini), model, res.StatusCode)
 		var bodyErr struct {
 			Error struct {
@@ -249,6 +274,7 @@ func (p *geminiProvider) do(ctx context.Context, endpoint string, body any, mode
 		}
 		return nil, pe
 	}
+	completeBudget("completed", res.StatusCode, false)
 	return raw, nil
 }
 
@@ -298,7 +324,9 @@ func parseGeminiResponse(cfg Config, model string, raw []byte, structured bool) 
 			if part.FunctionCall.Name == "" || !json.Valid(args) || len(args) > 32000 {
 				return Response{}, &ProviderError{Kind: ErrModelOutput, Provider: string(TypeGemini), Model: model, Message: "invalid function call from Gemini"}
 			}
-			out.ToolCalls = append(out.ToolCalls, ToolCall{ID: fmt.Sprintf("gemini_call_%d", len(out.ToolCalls)+1), Name: part.FunctionCall.Name, Arguments: args})
+			// Gemini does not return tool-call IDs. Use a process-unique sequence
+			// so multiple tool calls in one ADK turn cannot collide.
+			out.ToolCalls = append(out.ToolCalls, ToolCall{ID: fmt.Sprintf("gemini_call_%d", geminiCallSequence.Add(1)), Name: part.FunctionCall.Name, Arguments: args})
 			continue
 		}
 		if !part.Thought {
@@ -341,7 +369,7 @@ func (p *geminiProvider) Embed(ctx context.Context, req EmbeddingRequest) (Embed
 	if err != nil {
 		return EmbeddingResponse{}, &ProviderError{Kind: ErrInvalidRequest, Provider: string(TypeGemini), Model: model, Message: err.Error()}
 	}
-	raw, err := p.do(ctx, endpoint, map[string]any{"requests": requests}, model)
+	raw, err := p.do(ctx, endpoint, map[string]any{"requests": requests}, model, "")
 	if err != nil {
 		return EmbeddingResponse{}, err
 	}

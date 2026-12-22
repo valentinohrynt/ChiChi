@@ -151,7 +151,7 @@ func BuiltinRegistry() *NodeRegistry {
 	}
 
 	// AI nodes.
-	add("agent", CategoryAI, "Agent", "Run a configured ChiChi agent.", nil, nil, []string{"agent_id"}, map[string]any{"agent_id": str, "runtime": str, "prompt": str, "read_only": map[string]any{"type": "boolean"}}, false, false)
+	add("agent", CategoryAI, "Agent", "Run a configured ChiChi agent through Google ADK.", nil, nil, []string{"agent_id"}, map[string]any{"agent_id": str, "prompt": str, "read_only": map[string]any{"type": "boolean"}}, false, false)
 	add("llm", CategoryAI, "LLM", "Single model completion.", nil, nil, []string{"prompt"}, map[string]any{"prompt": str, "provider_id": str, "model": str, "response_schema": map[string]any{"type": "object"}}, false, false)
 	add("supervisor", CategoryAI, "Supervisor", "Supervisor multi-agent node.", nil, nil, []string{"agents"}, map[string]any{"agents": map[string]any{"type": "array", "items": str}, "prompt": str}, false, false)
 	add("specialist_agent", CategoryAI, "Specialist Agent", "Specialist agent delegation.", nil, nil, []string{"agent_id"}, map[string]any{"agent_id": str, "prompt": str}, false, false)

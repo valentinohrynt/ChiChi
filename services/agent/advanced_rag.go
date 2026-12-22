@@ -78,9 +78,9 @@ func advancedRetrieveDocuments(ctx context.Context, rows []documentRow, query, l
 	}
 	request := knowledge.SearchRequest{
 		Workspace: "default", Query: query, Mode: ragModeForLegacy(legacyMode), TopK: 3,
-		Filter: rag.MetadataFilter{Workspace: "default", DocumentIDs: ids, Status: "published"},
-		Rerank: runtimeoptions.Get("CHICHI_RAG_RERANK_ENABLED") == "true",
-		Rewrite: runtimeoptions.Get("CHICHI_RAG_REWRITE_ENABLED") == "true",
+		Filter:   rag.MetadataFilter{Workspace: "default", DocumentIDs: ids, Status: "published"},
+		Rerank:   runtimeoptions.Get("CHICHI_RAG_RERANK_ENABLED") == "true",
+		Rewrite:  runtimeoptions.Get("CHICHI_RAG_REWRITE_ENABLED") == "true",
 		Embedder: embedder,
 	}
 	if request.Rewrite {
@@ -127,7 +127,7 @@ func recordRetrievalComparison(ctx context.Context, mode, rollout string, legacy
 	attributes := map[string]any{
 		"rollout": rollout, "mode": mode, "selected": selected,
 		"legacy_count": len(legacySources), "advanced_count": len(advanced.Sources),
-		"source_overlap": sourceOverlap(legacySources, advanced.Sources),
+		"source_overlap":    sourceOverlap(legacySources, advanced.Sources),
 		"legacy_latency_ms": legacyMS, "advanced_latency_ms": advancedMS,
 		"legacy_error": legacyErr != nil, "rewrite_applied": advanced.Response.RewriteApplied,
 		"reranked": advanced.Response.Reranked, "semantic_fallback": advanced.Response.SemanticFallback,

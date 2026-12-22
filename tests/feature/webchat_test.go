@@ -15,7 +15,7 @@ func TestWebChatSessionOriginIdentityMessagesAndHandoffState(t *testing.T) {
 	const origin = "https://chat.example.com"
 	const identitySecret = "0123456789abcdef0123456789abcdef"
 	client := tests.New(t, laraveltest.Env(map[string]string{
-		"CHICHI_WEB_CHAT_ENABLED": "true", "CHICHI_WEB_CHAT_ORIGINS": origin, "CHICHI_WEB_CHAT_IDENTITY_SECRET": identitySecret,
+		"CHICHI_GO_LIVE": "true", "CHICHI_WEB_CHAT_ENABLED": "true", "CHICHI_WEB_CHAT_ORIGINS": origin, "CHICHI_WEB_CHAT_IDENTITY_SECRET": identitySecret,
 	}))
 	// Feature page/API for widget is available.
 	client.Get("/widget/chichi-webchat.js").AssertOK().AssertSee("chichi-webchat-widget")

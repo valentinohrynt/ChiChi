@@ -30,7 +30,7 @@ func saveADKSupportStudio(t *testing.T, ctx context.Context, providerID string) 
 	t.Helper()
 	studio := agent.StudioConfig{
 		Default: "support",
-		Agents:  []agent.Profile{{ID: "support", Name: "Support", ProviderID: providerID, Runtime: "adk"}},
+		Agents:  []agent.Profile{{ID: "support", Name: "Support", ProviderID: providerID, Runtime: "google_adk"}},
 	}
 	if err := agent.ValidateStudioIntegrations(ctx, studio, "default"); err != nil {
 		t.Fatalf("validate ADK studio: %v", err)
@@ -40,16 +40,16 @@ func saveADKSupportStudio(t *testing.T, ctx context.Context, providerID string) 
 	}
 }
 
-// This test proves per-agent ADK runtime selection is honored through the
-// application entry points, not only through direct agent.RunDetailed calls.
+// This test proves every application entry point executes through the sole
+// Google ADK runtime, not only direct agent.RunDetailed calls.
 func TestADKRuntimeSelectionAcrossApplicationPaths(t *testing.T) {
 	t.Run("webchat", func(t *testing.T) {
 		const origin = "https://adk-chat.example"
 		client := tests.New(t, laraveltest.Env(map[string]string{
+			"CHICHI_GO_LIVE":                  "true",
 			"CHICHI_WEB_CHAT_ENABLED":         "true",
 			"CHICHI_WEB_CHAT_ORIGINS":         origin,
 			"CHICHI_UNIFIED_PROVIDER_ENABLED": "true",
-			"CHICHI_ADK_ENABLED":              "true",
 			"CHICHI_OPENTELEMETRY_ENABLED":    "true",
 		}))
 		ctx := client.Context()
@@ -78,7 +78,7 @@ func TestADKRuntimeSelectionAcrossApplicationPaths(t *testing.T) {
 		}
 		selected := false
 		for _, trace := range workspaceTraces(t, ctx) {
-			if trace.Kind == "runtime" && trace.Name == "adk" {
+			if trace.Kind == "runtime" && trace.Name == "google_adk" {
 				selected = true
 			}
 		}
@@ -90,7 +90,6 @@ func TestADKRuntimeSelectionAcrossApplicationPaths(t *testing.T) {
 	t.Run("playground", func(t *testing.T) {
 		client := tests.New(t, adminEnv(map[string]string{
 			"CHICHI_UNIFIED_PROVIDER_ENABLED": "true",
-			"CHICHI_ADK_ENABLED":              "true",
 		}))
 		ctx := client.Context()
 		var hits atomic.Int64
@@ -117,7 +116,7 @@ func TestADKRuntimeSelectionAcrossApplicationPaths(t *testing.T) {
 		}
 		foundADK := false
 		for _, step := range body.Trace {
-			if step.Runtime == "adk" && step.Tool == "model_call" {
+			if step.Runtime == "google_adk" && step.Tool == "model_call" {
 				foundADK = true
 			}
 		}
@@ -133,7 +132,6 @@ func TestADKRuntimeSelectionAcrossApplicationPaths(t *testing.T) {
 		client := tests.New(t, laraveltest.Env(map[string]string{
 			"CHICHI_WORKFLOW_STUDIO_ENABLED":  "true",
 			"CHICHI_UNIFIED_PROVIDER_ENABLED": "true",
-			"CHICHI_ADK_ENABLED":              "true",
 		}))
 		ctx := client.Context()
 		var hits atomic.Int64
@@ -149,7 +147,7 @@ func TestADKRuntimeSelectionAcrossApplicationPaths(t *testing.T) {
 			Trigger: workflow.Trigger{Type: "incoming_message"},
 			Nodes: []workflow.Node{
 				{ID: "start", Type: "incoming_message"},
-				{ID: "assistant", Type: "agent", Config: map[string]any{"agent_id": "support", "prompt": "{{message}}"}},
+				{ID: "assistant", Type: "agent", Config: map[string]any{"agent_id": "support", "prompt": "{{message}}", "runtime": "native"}},
 				{ID: "end", Type: "end"},
 			},
 			Edges:  []workflow.Edge{{From: "start", To: "assistant"}, {From: "assistant", To: "end"}},
@@ -175,7 +173,7 @@ func TestADKRuntimeSelectionAcrossApplicationPaths(t *testing.T) {
 				continue
 			}
 			output, _ := event.Data["output"].(map[string]any)
-			if output["runtime"] != "adk" || output["answer"] != "workflow adk answer" || output["provider_id"] != "workflow-adk" {
+			if output["runtime"] != "google_adk" || output["answer"] != "workflow adk answer" || output["provider_id"] != "workflow-adk" {
 				t.Fatalf("workflow agent node did not execute through ADK: %#v", output)
 			}
 			found = true
@@ -191,7 +189,6 @@ func TestADKRuntimeSelectionAcrossApplicationPaths(t *testing.T) {
 	t.Run("evaluation subject", func(t *testing.T) {
 		client := tests.New(t, adminEnv(map[string]string{
 			"CHICHI_UNIFIED_PROVIDER_ENABLED": "true",
-			"CHICHI_ADK_ENABLED":              "true",
 			"CHICHI_EVALUATION_ENABLED":       "true",
 		}))
 		ctx := client.Context()

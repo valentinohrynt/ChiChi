@@ -34,13 +34,14 @@ See [PHASE3_VERIFICATION.md](PHASE3_VERIFICATION.md) for the full verification m
 Three mandatory decisions shape the current implementation; full details are
 in [PHASE4_ARCHITECTURE_DECISIONS.md](PHASE4_ARCHITECTURE_DECISIONS.md).
 
-1. **Native Google ADK orchestration.** `services/agent/adk` now builds a real
+1. **Google ADK is the sole agent runtime.** `services/agent/adk` builds a real
    ADK `llmagent` and executes it through `runner.Run`; ADK owns the
    model/tool loop. `ModelAdapter` connects the existing provider
    registry/router, native tools implement ADK tool interfaces backed by
    existing ChiChi services, encrypted `DBSessionService` persists sessions,
-   and delegation/parallel advice use bounded native ADK child runs. An
-   ADK-selected agent never routes through the legacy shared executor.
+   and delegation/parallel advice use bounded ADK child runs. There is no
+   legacy shared executor, runtime selector or fallback. Legacy runtime values
+   normalize to Google ADK.
 2. **Isolated deployments.** One installation per customer/workspace remains
    the deployment model: independent process/workers, DB, `APP_KEY`, storage,
    provider/gateway credentials, vector collection, cache/session namespace,
@@ -54,7 +55,8 @@ in [PHASE4_ARCHITECTURE_DECISIONS.md](PHASE4_ARCHITECTURE_DECISIONS.md).
    caps. Native, ADK and workflow model paths share `agentcontext.ForModel`
    and the same untrusted-data trust boundaries.
 
-Native remains the default runtime and existing agent, provider, inbox, CRM,
+All agents execute through Google ADK; model providers remain configurable and
+provider-neutral through ADK model adapters. Existing provider, inbox, CRM,
 workflow, RAG, Voyage/Qdrant, gateway, booking, payment, audio and plugin
 behavior remains backward-compatible. Live external acceptance remains
 unverified without authorized sandbox credentials.

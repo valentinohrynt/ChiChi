@@ -46,7 +46,6 @@ func TestWorkspaceDeploymentIsolationConfiguration(t *testing.T) {
 		}
 	}
 	for _, flag := range []string{
-		"CHICHI_ADK_ENABLED=false", "CHICHI_ADK_DEFAULT_RUNTIME=false",
 		"CHICHI_UNIFIED_PROVIDER_ENABLED=false", "CHICHI_MODEL_FALLBACK_ENABLED=false",
 		"CHICHI_WORKFLOW_STUDIO_ENABLED=false", "CHICHI_WORKFLOW_DURABLE_ENABLED=false",
 		"CHICHI_ADVANCED_RAG_ENABLED=false", "CHICHI_WEBSITE_KNOWLEDGE_ENABLED=false",
@@ -60,6 +59,11 @@ func TestWorkspaceDeploymentIsolationConfiguration(t *testing.T) {
 	} {
 		if !strings.Contains(first, flag) {
 			t.Fatalf("workspace config did not preserve default-off flag %q", flag)
+		}
+	}
+	for _, obsolete := range []string{"CHICHI_ADK_ENABLED=", "CHICHI_ADK_DEFAULT_RUNTIME="} {
+		if strings.Contains(first, obsolete) {
+			t.Fatalf("workspace config still exposes obsolete ADK runtime toggle %q", obsolete)
 		}
 	}
 	adminLine := func(env string) string {

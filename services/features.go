@@ -28,8 +28,6 @@ type FeatureFlagDef struct {
 // FeatureFlagDefs is the canonical allowlist and presentation order for
 // dashboard-managed feature flags.
 var FeatureFlagDefs = []FeatureFlagDef{
-	{Key: "CHICHI_ADK_ENABLED", Label: "ADK runtime", Description: "Allow explicit per-agent ADK runtime selection.", Group: "AI & agents", Setup: "Requires a configured model or unified provider."},
-	{Key: "CHICHI_ADK_DEFAULT_RUNTIME", Label: "ADK as default runtime", Description: "Use ADK by default when no runtime is selected.", Group: "AI & agents", Requires: []string{"CHICHI_ADK_ENABLED"}},
 	{Key: "CHICHI_UNIFIED_PROVIDER_ENABLED", Label: "Unified provider registry", Description: "Enable encrypted model providers, routes and routing at Providers & routing.", Group: "AI & agents", Setup: "Configure providers at Providers & routing after enabling."},
 	{Key: "CHICHI_MODEL_FALLBACK_ENABLED", Label: "Model fallback routing", Description: "Allow deterministic fallback routes when the primary provider fails.", Group: "AI & agents", Requires: []string{"CHICHI_UNIFIED_PROVIDER_ENABLED"}},
 	{Key: "CHICHI_ADVANCED_RAG_ENABLED", Label: "Advanced RAG", Description: "Enable pluggable embeddings and the advanced retrieval rollout.", Group: "AI & agents", Setup: "Requires an embedding provider and vector store configuration."},
@@ -39,7 +37,7 @@ var FeatureFlagDefs = []FeatureFlagDef{
 	{Key: "CHICHI_VISUAL_RERANKING_ENABLED", Label: "Visual reranking", Description: "Rerank visual candidates with multimodal scoring.", Group: "AI & agents", Setup: "Requires visual hash search and a configured provider."},
 
 	{Key: "CHICHI_TELEGRAM_ENABLED", Label: "Telegram channel", Description: "Allow Telegram gateway connections.", Group: "Channels & voice", Setup: "Requires Telegram gateway credentials."},
-	{Key: "CHICHI_WEB_CHAT_ENABLED", Label: "Website live chat", Description: "Enable the web chat widget and visitor sessions.", Group: "Channels & voice", Setup: "Set CHICHI_WEB_CHAT_ORIGINS before accepting visitors."},
+	{Key: "CHICHI_WEB_CHAT_ENABLED", Label: "Website live chat", Description: "Enable the web chat widget and visitor sessions. Live visitor traffic also requires CHICHI_GO_LIVE=true.", Group: "Channels & voice", Setup: "Set CHICHI_WEB_CHAT_ORIGINS and CHICHI_GO_LIVE=true before accepting visitors."},
 	{Key: "CHICHI_EMAIL_ENABLED", Label: "Email channel", Description: "Allow email gateway connections.", Group: "Channels & voice", Setup: "Requires email gateway configuration."},
 	{Key: "CHICHI_TTS_ENABLED", Label: "Voice & audio", Description: "Enable speech synthesis and transcription.", Group: "Channels & voice", Setup: "Set CHICHI_TTS_API_KEY or CHICHI_TTS_LOCAL, plus STT settings."},
 
@@ -101,8 +99,6 @@ func FeatureFlagEnabled(flags FeatureFlags, key string) bool {
 
 func featureFlagValues(f FeatureFlags) map[string]bool {
 	return map[string]bool{
-		"CHICHI_ADK_ENABLED":                f.ADKEnabled,
-		"CHICHI_ADK_DEFAULT_RUNTIME":        f.ADKDefaultRuntime,
 		"CHICHI_UNIFIED_PROVIDER_ENABLED":   f.UnifiedProviderEnabled,
 		"CHICHI_MODEL_FALLBACK_ENABLED":     f.ModelFallbackEnabled,
 		"CHICHI_WORKFLOW_STUDIO_ENABLED":    f.WorkflowStudioEnabled,
@@ -129,10 +125,6 @@ func featureFlagValues(f FeatureFlags) map[string]bool {
 func applyFeatureFlagOverrides(base FeatureFlags, overrides map[string]bool) FeatureFlags {
 	for key, value := range overrides {
 		switch key {
-		case "CHICHI_ADK_ENABLED":
-			base.ADKEnabled = value
-		case "CHICHI_ADK_DEFAULT_RUNTIME":
-			base.ADKDefaultRuntime = value
 		case "CHICHI_UNIFIED_PROVIDER_ENABLED":
 			base.UnifiedProviderEnabled = value
 		case "CHICHI_MODEL_FALLBACK_ENABLED":

@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"app/services/acceptancebudget"
 )
 
 const maxProviderResponse = 4 * 1024 * 1024
@@ -163,7 +165,7 @@ func (p *openAIProvider) Complete(ctx context.Context, req Request) (Response, e
 	if req.Temperature != nil {
 		body["temperature"] = *req.Temperature
 	}
-	raw, err := p.do(ctx, "chat/completions", body)
+	raw, err := p.do(ctx, "chat/completions", body, model)
 	if err != nil {
 		return Response{}, err
 	}
@@ -177,25 +179,37 @@ func (p *openAIProvider) model(req Request) string {
 	return p.cfg.Model
 }
 
-func (p *openAIProvider) do(ctx context.Context, suffix string, body any) ([]byte, error) {
+func (p *openAIProvider) do(ctx context.Context, suffix string, body any, model string) ([]byte, error) {
 	endpoint, err := p.endpoint(suffix)
 	if err != nil {
-		return nil, &ProviderError{Kind: ErrInvalidRequest, Provider: string(p.cfg.Type), Model: p.cfg.Model, Message: err.Error()}
+		return nil, &ProviderError{Kind: ErrInvalidRequest, Provider: string(p.cfg.Type), Model: model, Message: err.Error()}
 	}
 	payload, err := json.Marshal(body)
 	if err != nil {
-		return nil, &ProviderError{Kind: ErrInvalidRequest, Provider: string(p.cfg.Type), Model: p.cfg.Model, Message: "invalid request JSON", Cause: err}
+		return nil, &ProviderError{Kind: ErrInvalidRequest, Provider: string(p.cfg.Type), Model: model, Message: "invalid request JSON", Cause: err}
 	}
 	callCtx, cancel := context.WithTimeout(ctx, p.cfg.Timeout())
 	defer cancel()
 	req, err := http.NewRequestWithContext(callCtx, http.MethodPost, endpoint, bytes.NewReader(payload))
 	if err != nil {
-		return nil, &ProviderError{Kind: ErrInvalidRequest, Provider: string(p.cfg.Type), Model: p.cfg.Model, Message: "invalid provider request", Cause: err}
+		return nil, &ProviderError{Kind: ErrInvalidRequest, Provider: string(p.cfg.Type), Model: model, Message: "invalid provider request", Cause: err}
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 	if p.cfg.APIKey != "" {
 		req.Header.Set("Authorization", "Bearer "+p.cfg.APIKey)
+	}
+	var reservation acceptancebudget.Reservation
+	if suffix == "chat/completions" {
+		reservation, err = acceptancebudget.Reserve(ctx, string(p.cfg.Type), model, "chat_completions")
+		if err != nil {
+			return nil, budgetGuardError(err, string(p.cfg.Type), model)
+		}
+	}
+	completeBudget := func(resultClass string, status int, timedOut bool) {
+		if reservation.Active {
+			_ = acceptancebudget.Complete(ctx, reservation, resultClass, status, timedOut)
+		}
 	}
 	client := &http.Client{
 		Timeout:   p.cfg.Timeout(),
@@ -208,21 +222,29 @@ func (p *openAIProvider) do(ctx context.Context, suffix string, body any) ([]byt
 	if err != nil {
 		kind := ErrUnavailable
 		message := "provider request failed"
+		resultClass := "transport_error"
+		timedOut := false
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(callCtx.Err(), context.DeadlineExceeded) {
 			kind = ErrTimeout
+			resultClass = "timeout"
+			timedOut = true
 		} else if errors.Is(err, context.Canceled) || errors.Is(callCtx.Err(), context.Canceled) {
 			kind = ErrCancelled
 			message = "provider request cancelled"
+			resultClass = "cancelled"
 		}
-		return nil, &ProviderError{Kind: kind, Provider: string(p.cfg.Type), Model: p.cfg.Model, Message: message, Cause: err}
+		completeBudget(resultClass, 0, timedOut)
+		return nil, &ProviderError{Kind: kind, Provider: string(p.cfg.Type), Model: model, Message: message, Cause: err}
 	}
 	defer res.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(res.Body, maxProviderResponse+1))
 	if err != nil || len(raw) > maxProviderResponse {
-		return nil, &ProviderError{Kind: ErrUnavailable, Provider: string(p.cfg.Type), Model: p.cfg.Model, Message: "provider response unreadable or too large", Cause: err}
+		completeBudget("response_unreadable", res.StatusCode, false)
+		return nil, &ProviderError{Kind: ErrUnavailable, Provider: string(p.cfg.Type), Model: model, Message: "provider response unreadable or too large", Cause: err}
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		pe := classifyStatus(string(p.cfg.Type), p.cfg.Model, res.StatusCode)
+		completeBudget("http_error", res.StatusCode, false)
+		pe := classifyStatus(string(p.cfg.Type), model, res.StatusCode)
 		var bodyErr struct {
 			Error struct {
 				Message string `json:"message"`
@@ -234,7 +256,18 @@ func (p *openAIProvider) do(ctx context.Context, suffix string, body any) ([]byt
 		}
 		return nil, pe
 	}
+	completeBudget("completed", res.StatusCode, false)
 	return raw, nil
+}
+
+func budgetGuardError(err error, provider, model string) *ProviderError {
+	if errors.Is(err, acceptancebudget.ErrExhausted) {
+		return &ProviderError{Kind: ErrBudgetExhausted, Provider: provider, Model: model, Message: err.Error()}
+	}
+	if errors.Is(err, acceptancebudget.ErrInvalidConfig) {
+		return &ProviderError{Kind: ErrInvalidRequest, Provider: provider, Model: model, Message: "acceptance model-request budget configuration invalid"}
+	}
+	return &ProviderError{Kind: ErrInvalidRequest, Provider: provider, Model: model, Message: "acceptance model-request budget guard unavailable"}
 }
 
 func parseOpenAIResponse(cfg Config, model string, raw []byte, structured bool) (Response, error) {
@@ -333,7 +366,7 @@ func (p *openAIProvider) Embed(ctx context.Context, req EmbeddingRequest) (Embed
 	if req.Dimensions > 0 {
 		body["dimensions"] = req.Dimensions
 	}
-	raw, err := p.do(ctx, "embeddings", body)
+	raw, err := p.do(ctx, "embeddings", body, model)
 	if err != nil {
 		return EmbeddingResponse{}, err
 	}

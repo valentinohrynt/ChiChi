@@ -1,13 +1,16 @@
 package routes
 
 import (
+	"net/http"
+
 	"app/handlers/admin"
 	"app/services"
+	"app/services/requestlimits"
 	"go.laravel.com/config"
 	"go.laravel.com/inertia"
+	"go.laravel.com/middleware"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
-	"net/http"
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
@@ -18,7 +21,11 @@ func Web(route *routing.Router, cfg *config.Config) {
 		}
 		return inertia.Render("Welcome", inertia.Props{})
 	})
-	secure := route.Prefix("/admin").Middleware(web.WrapMiddleware(admin.Auth))
+	secure := route.Prefix("/admin").Middleware(
+		middleware.Throttle{Limit: requestlimits.AdminRequests, Bucket: "admin"},
+		admin.AuthFailureLimit(),
+		web.WrapMiddleware(admin.Auth),
+	)
 	secure.Get("/", admin.Dashboard)
 	secure.Get("/messages/{id}", admin.Detail)
 	secure.Handle("GET /messages/{id}/attachment", http.HandlerFunc(admin.Attachment))
@@ -92,6 +99,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 	secure.Post("/retrieval", admin.RetrievalAction)
 	secure.Post("/operators", admin.Operator)
 	secure.Post("/features", admin.SaveFeatures)
+	secure.Get("/onboarding", admin.OnboardingPage)
+	secure.Post("/onboarding", admin.OnboardingAction)
+	secure.Post("/business-profile", admin.BusinessProfileSave)
+	secure.Post("/channels/test", admin.ChannelTest)
 	secure.Post("/messages/{id}/media", admin.SendMedia)
 	secure.Post("/messages/{id}/action", admin.Action)
 	secure.Get("/social", admin.Social)

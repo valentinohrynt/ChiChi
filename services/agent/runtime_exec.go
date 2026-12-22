@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -13,9 +12,14 @@ import (
 	"app/services/agent/adk"
 	"app/services/agent/providers"
 	agentruntime "app/services/agent/runtime"
-	"app/services/agent/runtime/native"
 	"app/services/runtimeoptions"
+
+	adksession "google.golang.org/adk/session"
 )
+
+// newADKSessionService is overridden only by package tests that run without a
+// Laravel application context. Production always uses encrypted DB sessions.
+var newADKSessionService = func() adksession.Service { return adk.NewDBSessionService() }
 
 type attemptRecord struct {
 	Provider   string
@@ -196,33 +200,6 @@ func turnsFromRuntime(history []agentruntime.Turn) []Turn {
 	return out
 }
 
-func effectiveRuntime(options RunOptions) (string, error) {
-	selected := ""
-	if options.Studio != nil {
-		selected = options.Studio.Current.Runtime
-		if selected == "" {
-			selected = options.Studio.Config.DefaultRuntime
-		}
-	}
-	if selected == "" {
-		selected = agentruntime.RuntimeNative
-		if featureEnabled("CHICHI_ADK_ENABLED") && featureEnabled("CHICHI_ADK_DEFAULT_RUNTIME") {
-			selected = agentruntime.RuntimeADK
-		}
-	}
-	switch selected {
-	case agentruntime.RuntimeNative:
-		return selected, nil
-	case agentruntime.RuntimeADK:
-		if !featureEnabled("CHICHI_ADK_ENABLED") {
-			return "", errors.New("ADK runtime is disabled")
-		}
-		return selected, nil
-	default:
-		return "", fmt.Errorf("unsupported agent runtime %q", selected)
-	}
-}
-
 func runtimeStepFromTrace(step TraceStep) agentruntime.Step {
 	kind := "tool_call"
 	switch step.Tool {
@@ -263,15 +240,17 @@ func runtimeStepFromTrace(step TraceStep) agentruntime.Step {
 	}
 }
 
-// RunDetailed executes one turn through the selected runtime, applies unified
-// provider routing when configured, and records traces when observability is
-// enabled. The legacy Run wrapper delegates here.
+// RunDetailed executes one turn through Google ADK, the only supported agent
+// runtime, applies unified provider routing when configured, and records
+// traces when observability is enabled. The Run wrapper delegates here.
 func RunDetailed(ctx context.Context, c Config, question string, history []Turn, quote string, options RunOptions) (Outcome, error) {
 	outcome := Outcome{Status: agentruntime.StatusFailed}
-	selectedRuntime, err := effectiveRuntime(options)
+	selectedRuntime := agentruntime.RuntimeADK
+	normalizedStudio, err := NormalizeStudioRuntime(options.Studio)
 	if err != nil {
 		return outcome, err
 	}
+	options.Studio = normalizedStudio
 	workspace := strings.TrimSpace(options.Workspace)
 	if workspace == "" {
 		workspace = "default"
@@ -296,7 +275,7 @@ func RunDetailed(ctx context.Context, c Config, question string, history []Turn,
 	if len(runID) > 128 || len(traceID) > 64 {
 		return outcome, errors.New("invalid run or trace ID")
 	}
-	if options.unified == nil && options.nextCall == nil && featureEnabled("CHICHI_UNIFIED_PROVIDER_ENABLED") {
+	if options.unified == nil && featureEnabled("CHICHI_UNIFIED_PROVIDER_ENABLED") {
 		unified, err := loadUnifiedRuntime(ctx, workspace)
 		if err != nil {
 			return outcome, errors.New("unified provider registry unavailable")
@@ -344,27 +323,12 @@ func RunDetailed(ctx context.Context, c Config, question string, history []Turn,
 		}
 		traceMu.Unlock()
 	}
-	executor := func(runCtx context.Context, runInput agentruntime.RunInput) (string, agentruntime.Usage, []agentruntime.Step, error) {
-		opts := options
-		output, runErr := runCore(runCtx, c, runInput.Input, turnsFromRuntime(runInput.History), runInput.Quote, opts)
-		return output, metrics.usage(), nil, runErr
-	}
 	builder := &adkTurnBuilder{
 		rootConfig: c, rootOptions: options, workspace: workspace, runID: runID, traceID: traceID,
 		metrics: metrics, budget: newADKTurnBudget(callLimitFor(options)), maxDepth: depthLimitFor(options),
 		depth: 0, visited: map[string]bool{}, question: question, history: history, quote: quote,
 	}
-	registry := agentruntime.NewRegistry(selectedRuntime)
-	if err := registry.Register(native.New(executor)); err != nil {
-		return outcome, err
-	}
-	if err := registry.Register(adk.NewNative(adk.NewDBSessionService(), builder.buildPlan)); err != nil {
-		return outcome, err
-	}
-	runtimeImpl, err := registry.Resolve(selectedRuntime)
-	if err != nil {
-		return outcome, err
-	}
+	runtimeImpl := adk.NewNative(newADKSessionService(), builder.buildPlan)
 	result, runErr := runtimeImpl.Run(withRetrievalTrace(ctx, traceID, runID, workspace), input)
 	if result.Runtime == "" {
 		result.Runtime = selectedRuntime
@@ -381,8 +345,19 @@ func RunDetailed(ctx context.Context, c Config, question string, history []Turn,
 	}
 	result.Steps = append([]agentruntime.Step{{Type: "runtime", Name: selectedRuntime, Status: string(result.Status), Attributes: map[string]any{"selected": selectedRuntime}}}, collected...)
 	usage, traceSteps, attempts, providerName, providerID, model, fallbackUsed := metrics.snapshot()
-	if result.Usage.TotalTokens() == 0 && (usage.TotalTokens() > 0 || usage.EstimatedCostUSD > 0 || usage.HasReportedCost) {
+	recordAttemptUsage(ctx, attempts)
+	if result.Usage.TotalTokens() == 0 {
 		result.Usage = usage
+	} else {
+		// ADK events carry token counts, while provider routing computes cost.
+		// Preserve the ADK token totals and merge the router's cost attribution.
+		if result.Usage.EstimatedCostUSD == 0 {
+			result.Usage.EstimatedCostUSD = usage.EstimatedCostUSD
+		}
+		if !result.Usage.HasReportedCost && usage.HasReportedCost {
+			result.Usage.ReportedCostUSD = usage.ReportedCostUSD
+			result.Usage.HasReportedCost = true
+		}
 	}
 	if model == "" {
 		model = c.Model

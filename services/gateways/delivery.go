@@ -30,6 +30,7 @@ func(c Connection) AllowsMessage(m Message)bool{
 type Delivery struct { State string; RemoteID string }
 func (c Connection) SendText(ctx context.Context,m Message,answer string) Delivery{
  rejected:=Delivery{State:"delivery_rejected"};unknown:=Delivery{State:"delivery_unknown"}
+ if !OutboundAuthorized(ctx){blockedOutbound(ctx,"SendText");return rejected}
  if !c.AllowsMessage(m)||strings.TrimSpace(answer)==""||!utf8.ValidString(answer){return rejected}
  if len(answer)>10000{answer=answer[:10000];for !utf8.ValidString(answer){answer=answer[:len(answer)-1]}}
  if c.Type=="telegram"{return c.sendTelegram(ctx,m,answer)}

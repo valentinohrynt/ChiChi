@@ -87,6 +87,10 @@ func (c Connection) SupportsOutboundAudio() bool {
 // delivery_rejected and are never reported as sent.
 func (c Connection) SendAudio(ctx context.Context, m Message, raw Attachment) Delivery {
 	reject := Delivery{State: "delivery_rejected"}
+	if !OutboundAuthorized(ctx) {
+		blockedOutbound(ctx, "SendAudio")
+		return reject
+	}
 	if !c.SupportsOutboundAudio() || !c.AllowsMessage(m) {
 		return reject
 	}

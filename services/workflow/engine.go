@@ -107,22 +107,22 @@ type Store interface {
 }
 
 type HandlerRequest struct {
-	Node           Node
-	Input          map[string]any
-	Variables      map[string]any
-	NodeOutputs    map[string]map[string]any
-	LoopIteration  int
-	LoopMax        int
-	RunID          string
-	IdempotencyKey string
-	ReadOnly       bool
-	Workspace      string
-	WorkflowID     string
+	Node            Node
+	Input           map[string]any
+	Variables       map[string]any
+	NodeOutputs     map[string]map[string]any
+	LoopIteration   int
+	LoopMax         int
+	RunID           string
+	IdempotencyKey  string
+	ReadOnly        bool
+	Workspace       string
+	WorkflowID      string
 	WorkflowVersion int
-	TraceID        string
-	SpanID         string
-	Permissions    Permissions
-	DryRun         bool
+	TraceID         string
+	SpanID          string
+	Permissions     Permissions
+	DryRun          bool
 }
 
 type HandlerResult struct {

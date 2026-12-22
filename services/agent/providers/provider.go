@@ -334,6 +334,7 @@ const (
 	ErrModelRefusal       ErrorKind = "model_refusal"
 	ErrModelOutput        ErrorKind = "invalid_model_output"
 	ErrUnsupported        ErrorKind = "unsupported_capability"
+	ErrBudgetExhausted    ErrorKind = "budget_exhausted"
 	ErrUnknown            ErrorKind = "unknown"
 )
 
@@ -369,6 +370,19 @@ func (e *ProviderError) Retryable() bool {
 	default:
 		return false
 	}
+}
+
+// IsBudgetExhausted reports the dedicated non-retryable acceptance budget
+// exhaustion error, including when wrapped by an agent runtime.
+func IsBudgetExhausted(err error) bool {
+	if err == nil {
+		return false
+	}
+	var pe *ProviderError
+	if errors.As(err, &pe) && pe.Kind == ErrBudgetExhausted {
+		return true
+	}
+	return strings.Contains(err.Error(), string(ErrBudgetExhausted))
 }
 
 // ClassifyError extracts the provider error taxonomy.

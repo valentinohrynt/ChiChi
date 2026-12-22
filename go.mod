@@ -12,6 +12,7 @@ require (
 	github.com/sijms/go-ora/v2 v2.8.24
 	go.laravel.com v0.3.0
 	golang.org/x/crypto v0.59.0
+	golang.org/x/image v0.49.0
 	golang.org/x/term v0.48.0
 	google.golang.org/adk v1.11.0
 	google.golang.org/genai v1.57.0
@@ -60,7 +61,6 @@ require (
 	go.opentelemetry.io/otel/trace v1.47.0 // indirect
 	go.opentelemetry.io/proto/otlp v1.11.0 // indirect
 	go.uber.org/atomic v1.12.0 // indirect
-	golang.org/x/image v0.49.0 // indirect
 	golang.org/x/net v0.62.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect

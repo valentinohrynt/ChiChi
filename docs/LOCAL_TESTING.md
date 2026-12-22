@@ -1,4 +1,8 @@
-# Manual local acceptance — Windows
+# Manual local acceptance - Windows
+
+> **ADK-only note:** All agents always execute through Google ADK for Go. Ignore
+> historical references to `CHICHI_ADK_ENABLED` or runtime selection; obsolete
+> flags are ignored safely. See [AI_RUNTIME.md](AI_RUNTIME.md).
 
 CI/CD is paused. Work on main. Back up existing databases and APP_KEY before migrations. Use an isolated disposable workspace for synthetic tests.
 
@@ -59,18 +63,19 @@ $env:CHICHI_WORKSPACE_ROOT = 'C:\ChiChi-Staging-Workspaces'
 
 Verify each generated `.env` has a different `APP_KEY`, admin password,
 `CHICHI_DEPLOYMENT_ID`, `CACHE_PREFIX`, `SESSION_COOKIE` and
-`QDRANT_COLLECTION`; each child database has the additive schema; all 22
-feature flags and `CHICHI_GO_LIVE` remain `false`. Creating a workspace beneath
-a directory containing `go.mod` must be rejected.
+`QDRANT_COLLECTION`; each child database has the additive schema; all 20
+optional feature flags and `CHICHI_GO_LIVE` remain `false` and obsolete ADK
+runtime toggles are absent. Creating a workspace beneath a directory containing
+`go.mod` must be rejected.
 
 Phase 4 local results: `go test -count=1 ./...`, `go vet ./...`,
-`npm run types:check`, `npm run build` and `git diff --check` passed. The ADK
-native `runner.Run` execution, model adapter, tool/permission enforcement,
-session persistence/resume, fallback policy, mixed-runtime delegation
-rejection, webchat/playground/workflow/evaluation runtime selection and
+`npm run types:check`, `npm run build` and `git diff --check` passed. ADK
+`runner.Run` execution, model adapter, tool/permission enforcement, session
+persistence/resume, fallback policy, legacy runtime normalization and
+webchat/playground/workflow/evaluation execution through ADK plus
 tokenizer-aware context tests passed. Two isolated local
 workspaces migrated separately and retained distinct keys/deployment IDs/databases.
-`npm run check` still reports 32 formatting issues in existing/current files
+`npm run check` still reports formatting issues in existing/current files
 and configs; `go test -race` was NOT RUN because `CGO_ENABLED=0` and no C
 compiler is available.
 

@@ -1,5 +1,11 @@
 # Phase 4 architecture decisions
 
+> **Historical record — superseded by the ADK-only migration.** Google ADK for
+> Go is now the sole agent runtime. There is no native executor, runtime
+> selector, runtime fallback, `CHICHI_ADK_ENABLED`/`CHICHI_ADK_DEFAULT_RUNTIME`
+> flag or mixed-runtime delegation. Legacy runtime values normalize to ADK.
+> See [AI_RUNTIME.md](AI_RUNTIME.md) for the current architecture.
+
 This document records the mandatory Phase 4 architecture decisions and how
 each decision is reflected in the current working tree.
 
@@ -57,28 +63,19 @@ orchestration runtime, not as a wrapper around ChiChi's legacy shared executor.
   external side effect, the platform does not replay that side effect
   automatically.
 
-## Decision 2 — Native runtime remains the default and backward-compatible
+## Decision 2 - Google ADK is the only runtime (superseded)
 
-**Decision:** The established native ChiChi runtime remains the default and
-keeps its existing behavior and configuration contract.
+**Original Phase 4 decision:** The legacy native ChiChi runtime remained the
+default with ADK opt-in.
 
-**Implementation:**
-
-- `effectiveRuntime` in `services/agent/runtime_exec.go` defaults to
-  `native`. `adk` is selected only by an explicit agent runtime, an explicit
-  Studio default runtime, or the opt-in global default flag.
-- `services/agent/runtime/native` and `runAgent`/`runCore` remain in use for
-  native agents. Existing provider/model/agent/key configuration and API
-  contracts are preserved.
-- Agent Studio, inbox, webchat, workflow agent/supervisor nodes, playground,
-  evaluations and parallel advisory calls continue to use `agent.RunDetailed`;
-  invalid runtime selections fail closed and never silently fall back.
-- Mixed-runtime delegation (ADK parent to explicit native child, or native
-  parent to explicit ADK child) is rejected with a clear error in both
-  runtimes. A delegate with no explicit runtime inherits the calling runtime
-  unless an explicit Studio default selects a different runtime.
-- Existing native runtime tool behavior, review gates, document evidence
-  rules and booking/request confirmation flow are unchanged.
+**Current ADK-only migration:** The legacy native executor, runtime selector,
+runtime registry, mixed-runtime delegation and `CHICHI_ADK_ENABLED` /
+`CHICHI_ADK_DEFAULT_RUNTIME` feature flags have been removed.
+`services/agent/runtime_exec.go` always executes through
+`services/agent/adk`. Legacy `runtime: "native"` / `"adk"` values normalize to
+Google ADK on load/read/save; unknown values fail validation. Existing
+provider/model/agent/key configuration, review gates, document evidence rules
+and booking/request confirmation flow are preserved.
 
 ## Decision 3 — Isolated deployment per customer/workspace
 
@@ -189,19 +186,20 @@ not a single four-runes-per-token assumption.
 
 ## Decision 6 — Feature flags remain opt-in
 
-All 22 existing feature flags remain present in `.env.example` and
-`services.FeatureFlags` with default `false` / disabled. ADK, unified
-providers, model fallback, workflow Studio/durable execution, advanced RAG,
-website knowledge, visual/local vector/reranking, Telegram, webchat, email,
-TTS, advanced CRM, AI Copilot, MCP server, payments, booking, evaluation and
-OpenTelemetry remain opt-in. `CHICHI_DEPLOYMENT_ID`, `CACHE_PREFIX` and
-`SESSION_COOKIE` are deployment configuration settings, not feature flags.
+All 20 optional feature flags remain present in `.env.example` and
+`services.FeatureFlags` with default `false` / disabled. Google ADK for Go is
+mandatory and is not a feature flag. Unified providers, model fallback,
+workflow Studio/durable execution, advanced RAG, website knowledge,
+visual/local vector/reranking, Telegram, webchat, email, TTS, advanced CRM,
+AI Copilot, MCP server, payments, booking, evaluation and OpenTelemetry remain
+opt-in. `CHICHI_DEPLOYMENT_ID`, `CACHE_PREFIX` and `SESSION_COOKIE` are
+deployment configuration settings, not feature flags.
 
 Rollout dependencies:
 
-- ADK requires `CHICHI_ADK_ENABLED=true` plus valid model/provider/route
-  configuration; ADK default runtime additionally requires the discovery flag
-  and is ineffective without ADK enabled.
+- Google ADK always executes agents and requires valid model/provider/route
+  configuration. Obsolete `CHICHI_ADK_ENABLED` / `CHICHI_ADK_DEFAULT_RUNTIME`
+  values are ignored safely.
 - Unified providers/routes require `CHICHI_UNIFIED_PROVIDER_ENABLED=true`;
   fallbacks require `CHICHI_MODEL_FALLBACK_ENABLED=true`.
 - Workflow execution/debug/approval/cancel requires both

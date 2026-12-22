@@ -280,7 +280,13 @@ func (s *adkTurnToolState) authorizeTool(name string) adk.ToolAuthorizer {
 func (s *adkTurnToolState) dynamicTools(_ adk.StepInfo) []adk.ToolSpec {
 	remaining := s.turn.Remaining()
 	s.mu.Lock()
-	resultCount, docCount := len(s.results), len(s.docResults)
+	resultCount, hasDocSources := len(s.results), false
+	for _, sources := range s.docResults {
+		if len(sources) > 0 {
+			hasDocSources = true
+			break
+		}
+	}
 	s.mu.Unlock()
 	terminal := remaining == 1 && resultCount > 0
 	out := []adk.ToolSpec{}
@@ -290,6 +296,9 @@ func (s *adkTurnToolState) dynamicTools(_ adk.StepInfo) []adk.ToolSpec {
 		}
 	}
 	for _, def := range defs(terminal, s.options.Prepare != nil) {
+		if def.Name == "respond" && resultCount > 0 {
+			continue
+		}
 		if s.options.Studio != nil && !s.profile.AllowsTool(def.Name) {
 			continue
 		}
@@ -299,7 +308,7 @@ func (s *adkTurnToolState) dynamicTools(_ adk.StepInfo) []adk.ToolSpec {
 		if len(s.profile.Documents) > 0 && remaining > 1 {
 			appendSpec("search_documents")
 		}
-		if docCount > 0 && docCount == resultCount {
+		if hasDocSources {
 			appendSpec("answer_documents")
 		}
 		if remaining > 1 {
@@ -394,14 +403,20 @@ func (s *adkTurnToolState) handleCatalogTool(ctx context.Context, call adk.ToolC
 }
 
 func (s *adkTurnToolState) handleRespond(ctx context.Context, call adk.ToolCall) (map[string]any, error) {
+	if s.resultCount() > 0 {
+		return nil, errors.New("invalid response: verified tool results require finish")
+	}
 	var a struct {
 		Reply string `json:"reply"`
 	}
-	if err := s.decodeCall(call, &a); err != nil || strings.TrimSpace(a.Reply) == "" || utf8.RuneCountInString(a.Reply) > 2000 {
-		return nil, errors.New("invalid response")
+	if err := s.decodeCall(call, &a); err != nil {
+		return nil, errors.New("invalid response: malformed respond arguments")
 	}
-	if s.resultCount() > 0 {
-		return nil, errors.New("invalid response")
+	if strings.TrimSpace(a.Reply) == "" {
+		return nil, errors.New("invalid response: respond reply is empty")
+	}
+	if utf8.RuneCountInString(a.Reply) > 2000 {
+		return nil, errors.New("invalid response: respond reply exceeds 2000 characters")
 	}
 	if s.options.ResponseReview {
 		reply, err := s.reviewedResponse(ctx, "response", a.Reply, nil)
@@ -424,7 +439,7 @@ func (s *adkTurnToolState) handleFinish(_ context.Context, call adk.ToolCall) (m
 	parts := []string{}
 	chosen := map[string]bool{}
 	for _, id := range a.IDs {
-		if _, isDocument := docs[id]; isDocument {
+		if labels, isDocument := docs[id]; isDocument && len(labels) > 0 {
 			return nil, errors.New("document evidence must be synthesized with answer_documents")
 		}
 		value, ok := results[id]
@@ -470,7 +485,7 @@ func (s *adkTurnToolState) handleAnswerDocuments(ctx context.Context, call adk.T
 		IDs   []string `json:"ids"`
 	}
 	results, docs := s.snapshotResults()
-	if len(docs) == 0 || len(docs) != len(results) || s.decodeCall(call, &a) != nil ||
+	if len(docs) == 0 || s.decodeCall(call, &a) != nil ||
 		strings.TrimSpace(a.Reply) == "" || utf8.RuneCountInString(a.Reply) > 2000 || len(a.IDs) == 0 || len(a.IDs) > 4 {
 		return nil, errors.New("invalid document answer")
 	}
@@ -650,8 +665,8 @@ func (s *adkTurnToolState) handleConsultAgents(ctx context.Context, call adk.Too
 		child.Instructions += "\nProvide a concise advisory answer. Do not claim actions or business facts; use assigned evidence when available."
 		childOpts := RunOptions{
 			Studio:    &StudioRuntime{Config: s.options.Studio.Config, Current: child},
-			Embedding: s.options.Embedding, nextCall: s.options.nextCall, documentSearch: s.options.documentSearch,
-			unified: s.options.unified, runtimeName: s.options.runtimeName, metrics: s.options.metrics,
+			Embedding: s.options.Embedding, documentSearch: s.options.documentSearch,
+			unified: s.options.unified, runtimeName: agentruntime.RuntimeADK, metrics: s.options.metrics,
 			Workspace: s.options.Workspace, AgentRevision: s.options.AgentRevision, ReadOnly: s.readOnly,
 			Trace: s.options.Trace,
 		}
@@ -733,23 +748,13 @@ func (s *adkTurnToolState) handleDelegateAgent(ctx context.Context, call adk.Too
 	if !permitted || !ok {
 		return nil, errors.New("delegation denied")
 	}
-	targetRuntime := strings.TrimSpace(target.Runtime)
-	if targetRuntime == "" {
-		if configured := strings.TrimSpace(s.options.Studio.Config.DefaultRuntime); configured != "" {
-			targetRuntime = configured
-		} else {
-			targetRuntime = agentruntime.RuntimeADK
-		}
-	}
-	if targetRuntime != agentruntime.RuntimeADK {
-		return nil, fmt.Errorf("mixed-runtime delegation from adk to %s is not supported", targetRuntime)
-	}
 	if s.turn.Remaining() <= 0 {
 		return nil, adk.ErrModelCallLimit
 	}
 	childOpts := s.builder.rootOptions
 	childOpts.Studio = &StudioRuntime{Config: s.options.Studio.Config, Current: target}
 	childOpts.tokenProvider, childOpts.tokenModel = "", ""
+	childOpts.runtimeName = agentruntime.RuntimeADK
 	visited := make(map[string]bool, len(s.visited)+1)
 	for key, value := range s.visited {
 		visited[key] = value

@@ -1,4 +1,4 @@
-// Package adk implements ChiChi's opt-in Google ADK for Go orchestration
+// Package adk implements ChiChi's sole Google ADK for Go orchestration
 // runtime. ADK's llmagent and runner own the model/tool loop; ChiChi supplies
 // platform policy, model adapters, authorized tools, bounded context and
 // encrypted session persistence.
@@ -17,6 +17,7 @@ import (
 	"time"
 
 	agentcontext "app/services/agent/context"
+	"app/services/agent/providers"
 	agentruntime "app/services/agent/runtime"
 	"app/services/agent/tokenizer"
 	"app/services/observability"
@@ -227,8 +228,9 @@ func (n *Native) Run(ctx context.Context, input agentruntime.RunInput) (agentrun
 	if appName == "" {
 		appName = "chichi"
 	}
+	sessionService := &turnSessionTracker{Service: n.Sessions}
 	r, err := runner.New(runner.Config{
-		AppName: appName, Agent: rootAgent, SessionService: n.Sessions, AutoCreateSession: true,
+		AppName: appName, Agent: rootAgent, SessionService: sessionService, AutoCreateSession: true,
 	})
 	if err != nil {
 		result.Error = &agentruntime.RunError{Class: "configuration", Message: err.Error()}
@@ -254,6 +256,11 @@ func (n *Native) Run(ctx context.Context, input agentruntime.RunInput) (agentrun
 		result.Error = &agentruntime.RunError{Class: "validation", Message: err.Error()}
 		result.EndedAt = time.Now().UTC()
 		return result, err
+	}
+	commitSession := func() error {
+		commitCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		return sessionService.Commit(commitCtx)
 	}
 	content := plan.Input
 	if content == nil {
@@ -310,6 +317,13 @@ func (n *Native) Run(ctx context.Context, input agentruntime.RunInput) (agentrun
 		runErr = ErrHumanHandoff
 	}
 	if runErr != nil {
+		// Human handoff is an intentional pause and its session state must be
+		// persisted. Every other failed attempt is discarded before returning.
+		if state.handoff || errors.Is(runErr, ErrHumanHandoff) {
+			if commitErr := commitSession(); commitErr != nil {
+				runErr = fmt.Errorf("%w (ADK handoff session commit failed: %v)", runErr, commitErr)
+			}
+		}
 		if errors.Is(runCtx.Err(), context.DeadlineExceeded) || errors.Is(runErr, context.DeadlineExceeded) {
 			runErr = context.DeadlineExceeded
 		} else if errors.Is(runCtx.Err(), context.Canceled) || errors.Is(runErr, context.Canceled) {
@@ -346,6 +360,13 @@ func (n *Native) Run(ctx context.Context, input agentruntime.RunInput) (agentrun
 			result.EndedAt = time.Now().UTC()
 			return result, runErr
 		}
+	}
+	if commitErr := commitSession(); commitErr != nil {
+		result.Status = agentruntime.StatusFailed
+		result.Output = ""
+		result.Error = classifyRunError(runCtx, commitErr)
+		result.EndedAt = time.Now().UTC()
+		return result, commitErr
 	}
 	if runes := []rune(result.Output); len(runes) > 12000 {
 		result.Output = string(runes[:12000])
@@ -831,6 +852,11 @@ func cloneMap(src map[string]any) map[string]any {
 	return out
 }
 
+func isInvalidModelOutput(err error) bool {
+	var pe *providers.ProviderError
+	return errors.As(err, &pe) && pe.Kind == providers.ErrModelOutput
+}
+
 func classifyRunError(ctx context.Context, err error) *agentruntime.RunError {
 	class := "execution"
 	retryable := false
@@ -841,6 +867,10 @@ func classifyRunError(ctx context.Context, err error) *agentruntime.RunError {
 		class = "cancelled"
 	case errors.Is(err, ErrHumanHandoff) || strings.Contains(strings.ToLower(err.Error()), "handoff"):
 		class = "human_approval"
+	case providers.IsBudgetExhausted(err):
+		class = "budget_exhausted"
+	case isInvalidModelOutput(err):
+		class = "validation"
 	case errors.Is(err, ErrModelCallLimit) || errors.Is(err, ErrToolCallLimit) || errors.Is(err, agentcontext.ErrContextOverflow) ||
 		errors.Is(err, tokenizer.ErrRequestTooLarge) || strings.Contains(strings.ToLower(err.Error()), "budget") || strings.Contains(strings.ToLower(err.Error()), "limit"):
 		class = "limit"

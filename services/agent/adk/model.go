@@ -345,10 +345,23 @@ func (m *ModelAdapter) complete(ctx context.Context, preq providers.Request) (pr
 }
 
 func (m *ModelAdapter) responseToADK(resp providers.Response) (*adkmodel.LLMResponse, error) {
+	finishReason := strings.ToLower(strings.TrimSpace(resp.FinishReason))
+	if finishReason == "length" || finishReason == "max_tokens" {
+		return nil, &providers.ProviderError{
+			Kind: providers.ErrModelOutput, Provider: resp.Provider, Model: resp.Model,
+			Message: "provider response was truncated by the output token limit",
+		}
+	}
 	if resp.Content == "" && len(resp.ToolCalls) == 0 {
 		return nil, &providers.ProviderError{
 			Kind: providers.ErrModelOutput, Provider: resp.Provider, Model: resp.Model,
 			Message: "provider returned an empty response",
+		}
+	}
+	if len(resp.ToolCalls) > 1 {
+		return nil, &providers.ProviderError{
+			Kind: providers.ErrModelOutput, Provider: resp.Provider, Model: resp.Model,
+			Message: "provider returned multiple tool calls",
 		}
 	}
 	parts := make([]*genai.Part, 0, len(resp.ToolCalls)+1)

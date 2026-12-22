@@ -87,7 +87,7 @@ func TestAdvancedKnowledgeHybridACLAndReplacement(t *testing.T) {
 	reranked, err := knowledge.Search(ctx, knowledge.SearchRequest{
 		Workspace: "default", Query: "refund policy", Mode: rag.ModeLexical, Rerank: true,
 		RerankPolicy: rag.RerankPolicy{Always: true},
-		Filter: rag.MetadataFilter{Workspace: "default", ACL: []string{"role:support"}},
+		Filter:       rag.MetadataFilter{Workspace: "default", ACL: []string{"role:support"}},
 	})
 	if err != nil || !reranked.Response.Reranked {
 		t.Fatalf("optional rerank not applied: %v %#v", err, reranked.Response)
@@ -126,7 +126,7 @@ func (f *fakeWebsiteCrawler) Crawl(context.Context, string, map[string]string) (
 
 func TestWebsiteKnowledgeIncrementalSyncAndRemoval(t *testing.T) {
 	client := tests.New(t, laraveltest.Env(map[string]string{
-		"CHICHI_ADVANCED_RAG_ENABLED":   "true",
+		"CHICHI_ADVANCED_RAG_ENABLED":      "true",
 		"CHICHI_WEBSITE_KNOWLEDGE_ENABLED": "true",
 	}))
 	ctx := client.Context()
@@ -226,7 +226,7 @@ func sequenceToolServer(t *testing.T, calls *atomic.Int64, replies []string) *ht
 			"choices": []any{map[string]any{
 				"finish_reason": "tool_calls",
 				"message": map[string]any{"role": "assistant", "content": nil, "tool_calls": []any{map[string]any{
-				"id": "call_" + strconv.Itoa(index+1), "type": "function",
+					"id": "call_" + strconv.Itoa(index+1), "type": "function",
 					"function": map[string]any{"name": toolName, "arguments": string(encodedArgs)},
 				}}},
 			}},

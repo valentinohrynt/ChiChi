@@ -517,7 +517,7 @@ func UsageByModel(ctx context.Context, workspace string, from, to time.Time) (Us
 		coalesce(sum(case when cost_reported then 0 else cost_microusd end),0) as estimated_cost_microusd,
 		coalesce(sum(case when status='failed' then 1 else 0 end),0) as errors,
 		coalesce(avg(duration_ms),0) as average_latency_ms
-		from chichi_execution_traces where workspace=? and started_at>=? and started_at<? group by provider,model order by calls desc,provider,model limit 200`, workspace, from, to)
+		from chichi_execution_traces where workspace=? and started_at>=? and started_at<? and kind='model_call' group by provider,model order by calls desc,provider,model limit 200`, workspace, from, to)
 	if err != nil {
 		return summary, err
 	}
@@ -560,7 +560,13 @@ func Breakdown(ctx context.Context, workspace string, dimension string, from, to
 	default:
 		return nil, errors.New("unsupported breakdown dimension")
 	}
-	query := "select coalesce(" + column + ",'') as bucket_key,count(*) as calls,coalesce(sum(case when status='failed' then 1 else 0 end),0) as errors,coalesce(sum(cost_microusd),0) as cost_microusd,coalesce(avg(duration_ms),0) as average_latency_ms from chichi_execution_traces where workspace=? and started_at>=? and started_at<? group by " + column + " order by calls desc limit 100"
+	filter := ""
+	if dimension == "agent" {
+		// Agent breakdown represents completed/attempted agent runs, not the
+		// nested model/tool spans that repeat the same usage and cost.
+		filter = " and kind='agent'"
+	}
+	query := "select coalesce(" + column + ",'') as bucket_key,count(*) as calls,coalesce(sum(case when status='failed' then 1 else 0 end),0) as errors,coalesce(sum(cost_microusd),0) as cost_microusd,coalesce(avg(duration_ms),0) as average_latency_ms from chichi_execution_traces where workspace=? and started_at>=? and started_at<?" + filter + " group by " + column + " order by calls desc limit 100"
 	rows, err := db.Select[BreakdownRow](ctx, query, workspace, from, to)
 	if err != nil {
 		return nil, err
@@ -569,7 +575,7 @@ func Breakdown(ctx context.Context, workspace string, dimension string, from, to
 	for i := range rows {
 		samples, err := db.Select[struct {
 			DurationMS int64 `db:"duration_ms"`
-		}](ctx, "select duration_ms from chichi_execution_traces where workspace=? and started_at>=? and started_at<? and coalesce("+column+",'')=? order by duration_ms asc limit 2000", workspace, from, to, rows[i].Key)
+		}](ctx, "select duration_ms from chichi_execution_traces where workspace=? and started_at>=? and started_at<? and coalesce("+column+",'')=?"+filter+" order by duration_ms asc limit 2000", workspace, from, to, rows[i].Key)
 		if err == nil {
 			durations := make([]float64, len(samples))
 			for j, sample := range samples {

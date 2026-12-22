@@ -135,6 +135,7 @@ func TestMigrationsFreshAndUpgradePreserveLegacyData(t *testing.T) {
 		"chichi_payment_links", "chichi_payment_events", "chichi_refund_records",
 		"chichi_rag_documents", "chichi_rag_chunks", "chichi_website_sources", "chichi_website_pages",
 		"chichi_crm_summaries", "chichi_crm_preferences", "chichi_booking_providers", "chichi_bookings", "chichi_plugin_installations",
+		"chichi_acceptance_model_budgets", "chichi_acceptance_model_requests",
 	} {
 		exists, err := schema.HasTable(ctx, table)
 		if err != nil || !exists {

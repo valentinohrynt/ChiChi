@@ -4,6 +4,7 @@ func(c Connection) CanAutoRead()bool{return c.Enabled&&c.Type=="gowa"&&c.AutoRea
 func(c Connection) CanAutoTyping()bool{return c.Enabled&&c.Type=="gowa"&&c.AutoTyping}
 func(c Connection) CanActivePresence()bool{return c.Enabled&&c.Type=="gowa"&&c.ActivePresence&&c.Device!=""}
 func(c Connection) Activity(ctx context.Context,m Message,action string)bool{
+ if !OutboundAuthorized(ctx){blockedOutbound(ctx,"Activity");return false}
  if !c.AllowsMessage(m){return false}
  endpoint:="";payload:=map[string]string{"phone":m.Chat}
  switch action{

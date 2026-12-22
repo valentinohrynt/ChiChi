@@ -230,18 +230,14 @@ func ValidateStudioIntegrations(ctx context.Context, s StudioConfig, workspace s
 	if workspace == "" {
 		workspace = "default"
 	}
-	needsADK := s.DefaultRuntime == "adk"
+	if err := normalizeStudioConfig(&s); err != nil {
+		return err
+	}
 	needsProviders := false
 	for _, p := range s.Agents {
-		if p.Runtime == "adk" {
-			needsADK = true
-		}
 		if p.ProviderID != "" || p.RouteID != "" {
 			needsProviders = true
 		}
-	}
-	if needsADK && !featureEnabled("CHICHI_ADK_ENABLED") {
-		return errors.New("ADK runtime is disabled; enable CHICHI_ADK_ENABLED before selecting it")
 	}
 	if !needsProviders {
 		return nil

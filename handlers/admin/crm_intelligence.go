@@ -77,27 +77,27 @@ func CRMAdvancedIndex(r *web.Request) *web.Response {
 }
 
 type crmAdvancedRequest struct {
-	Action           string `json:"action"`
-	Scope            string `json:"scope"`
-	ID               string `json:"id"`
-	Revision         string `json:"revision"`
-	Name             string `json:"name"`
-	FieldType        string `json:"field_type"`
-	Options          string `json:"options"`
-	Required         bool   `json:"required"`
-	FieldID          string `json:"field_id"`
-	Value            any    `json:"value"`
-	Snapshot         string `json:"snapshot"`
-	PipelineID       string `json:"pipeline_id"`
-	TargetStage      string `json:"target_stage"`
-	Score            *int   `json:"score"`
-	Reason           string `json:"reason"`
-	PreferenceID     string `json:"preference_id"`
-	PreferenceName   string `json:"preference_name"`
-	PreferenceValue  string `json:"preference_value"`
-	Consent          bool   `json:"consent"`
-	SourceMessageID  *int64 `json:"source_message_id"`
-	Confirmation     string `json:"confirmation"`
+	Action          string `json:"action"`
+	Scope           string `json:"scope"`
+	ID              string `json:"id"`
+	Revision        string `json:"revision"`
+	Name            string `json:"name"`
+	FieldType       string `json:"field_type"`
+	Options         string `json:"options"`
+	Required        bool   `json:"required"`
+	FieldID         string `json:"field_id"`
+	Value           any    `json:"value"`
+	Snapshot        string `json:"snapshot"`
+	PipelineID      string `json:"pipeline_id"`
+	TargetStage     string `json:"target_stage"`
+	Score           *int   `json:"score"`
+	Reason          string `json:"reason"`
+	PreferenceID    string `json:"preference_id"`
+	PreferenceName  string `json:"preference_name"`
+	PreferenceValue string `json:"preference_value"`
+	Consent         bool   `json:"consent"`
+	SourceMessageID *int64 `json:"source_message_id"`
+	Confirmation    string `json:"confirmation"`
 }
 
 func CRMAdvancedAction(r *web.Request) *web.Response {

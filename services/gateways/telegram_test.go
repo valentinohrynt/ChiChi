@@ -83,12 +83,12 @@ func TestTelegramSendAndDownloadContract(t *testing.T) {
 		_ = json.NewDecoder(r.Body).Decode(&sentBody)
 		return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"ok":true,"result":{"message_id":99}}`))}, nil
 	})
-	result := c.SendText(context.Background(), m, "Hello from ChiChi")
+	result := c.SendText(outboundTestContext(), m, "Hello from ChiChi")
 	if result.State != "sent" || result.RemoteID != "99" || sentBody["text"] != "Hello from ChiChi" {
 		t.Fatalf("send result: %#v body=%#v", result, sentBody)
 	}
 	// Oversized messages are rejected without sending.
-	if c.SendText(context.Background(), m, strings.Repeat("x", 4097)).State != "delivery_rejected" {
+	if c.SendText(outboundTestContext(), m, strings.Repeat("x", 4097)).State != "delivery_rejected" {
 		t.Fatal("oversized Telegram message was not rejected")
 	}
 	// Rate limit and validation errors are classified.
@@ -96,7 +96,7 @@ func TestTelegramSendAndDownloadContract(t *testing.T) {
 		telegramTransport = telegramMockTransport(func(*http.Request) (*http.Response, error) {
 			return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"ok":false,"description":"error"}`))}, nil
 		})
-		if got := c.SendText(context.Background(), m, "hello").State; got != want {
+		if got := c.SendText(outboundTestContext(), m, "hello").State; got != want {
 			t.Fatalf("status %d: got %s want %s", status, got, want)
 		}
 	}

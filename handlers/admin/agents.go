@@ -66,7 +66,7 @@ func renderAgentStudio(r *web.Request, play any) *web.Response {
 			}
 		}
 	}
-	return inertia.Render("Agents", inertia.Props{"agent_templates": agent.BuiltinAgentTemplates(), "custom_tools": choices, "role": "admin", "playground": play, "revisions": revisions, "embedding_ready": embedding.Ready(), "index_progress": progress, "studio": s.Public(), "revision": revision, "documents": docs, "gateways": gatewayIDs, "result": r.URL.Query().Get("result"), "features": map[string]bool{"adk_enabled": flags.ADKEnabled, "unified_provider_enabled": flags.UnifiedProviderEnabled, "model_fallback_enabled": flags.ModelFallbackEnabled}, "provider_configs": providerConfigs, "model_routes": modelRoutes})
+	return inertia.Render("Agents", inertia.Props{"business": workspaceBusinessName(r), "agent_templates": agent.BuiltinAgentTemplates(), "custom_tools": choices, "role": "admin", "playground": play, "revisions": revisions, "embedding_ready": embedding.Ready(), "index_progress": progress, "studio": s.Public(), "revision": revision, "documents": docs, "gateways": gatewayIDs, "result": r.URL.Query().Get("result"), "error": r.URL.Query().Get("error"), "features": map[string]bool{"unified_provider_enabled": flags.UnifiedProviderEnabled, "model_fallback_enabled": flags.ModelFallbackEnabled}, "provider_configs": providerConfigs, "model_routes": modelRoutes})
 }
 func SaveAgentStudio(r *web.Request) *web.Response {
 	if operators.Role(r) != "admin" {
@@ -96,24 +96,30 @@ func SaveAgentStudio(r *web.Request) *web.Response {
 	if rev != f.Revision {
 		return web.Abort(409)
 	}
+	fail := func(message string) *web.Response {
+		if isInertiaRequest(r) {
+			return redirectWithMessage("/admin/agents?result=failed", "error", message)
+		}
+		return web.Text(message).WithStatus(422)
+	}
 	s.MergeKeys(old)
 	for _, p := range s.Agents {
 		if p.ProviderID == "" && p.RouteID == "" && (p.Provider != "" || p.Model != "" || p.Key != "") {
 			if _, e := p.ModelConfig(base); e != nil {
-				return web.Text("Invalid agent provider/model/key configuration.").WithStatus(422)
+				return fail("Invalid agent provider/model/key configuration.")
 			}
 		}
 	}
 	if e := agent.ValidateStudioIntegrations(r, s, "default"); e != nil {
-		return web.Text(e.Error()).WithStatus(422)
+		return fail(e.Error())
 	}
 	for id := range s.Gateways {
 		if _, ok := services.From(r).Gateways[id]; !ok {
-			return web.Text("Unknown gateway assignment.").WithStatus(422)
+			return fail("Unknown gateway assignment.")
 		}
 	}
 	if e = agent.SaveStudio(r, s, f.Revision); e != nil {
-		return web.Text(e.Error()).WithStatus(422)
+		return fail(e.Error())
 	}
 	if e = recordAudit(r, "agent_studio.publish", "agent_studio", "default", "success", map[string]any{"agents": len(s.Agents), "default": s.Default, "revision": f.Revision}); e != nil {
 		return web.Text("Studio saved but audit logging failed.").WithStatus(503)
@@ -131,22 +137,41 @@ func AgentDocument(r *web.Request) *web.Response {
 		Text     string `json:"text"`
 		Filename string `json:"filename"`
 		Data     string `json:"data"`
+		Return   string `json:"return"`
 	}
 	if r.BindInto(&f) != nil {
 		return web.Abort(422)
 	}
+	resultTarget := func(result string, errText string) *web.Response {
+		base := "/admin/agents?result=" + result
+		if f.Return == "onboarding" {
+			base = "/admin/onboarding?step=5&result=" + result
+		} else if f.Return == "knowledge" {
+			base = "/admin?section=knowledge&operation=" + map[bool]string{true: "saved", false: "failed"}[result != "failed"]
+		}
+		if errText != "" {
+			return redirectWithMessage(base, "error", errText)
+		}
+		return web.Redirect(base)
+	}
+	failDocument := func(message string) *web.Response {
+		if isInertiaRequest(r) {
+			return resultTarget("failed", message)
+		}
+		return web.Text(message).WithStatus(422)
+	}
 	if f.Action == "delete" {
 		if e := agent.DeleteDocument(r, f.ID); e != nil {
-			return web.Text(e.Error()).WithStatus(422)
+			return failDocument(e.Error())
 		}
-		return web.Redirect("/admin/agents?result=deleted")
+		return resultTarget("deleted", "")
 	}
 	if f.Action == "index" {
 		v := services.From(r).Vector
 		if _, e := agent.IndexDocument(r, f.ID, agent.DocumentEmbedding{Key: v.VoyageKey, Model: v.Model}); e != nil {
-			return web.Text(e.Error()).WithStatus(422)
+			return failDocument(e.Error())
 		}
-		return web.Redirect("/admin/agents?result=indexed")
+		return resultTarget("indexed", "")
 	}
 	if f.Action != "upload" {
 		return web.Abort(422)
@@ -156,13 +181,13 @@ func AgentDocument(r *web.Request) *web.Response {
 		var e error
 		body, e = agent.ExtractDocument(r, f.Filename, f.Data)
 		if e != nil {
-			return web.Text(e.Error()).WithStatus(422)
+			return failDocument(e.Error())
 		}
 	}
 	if _, e := agent.SaveDocument(r, f.Title, body); e != nil {
-		return web.Text(e.Error()).WithStatus(422)
+		return failDocument(e.Error())
 	}
-	return web.Redirect("/admin/agents?result=uploaded")
+	return resultTarget("uploaded", "")
 }
 
 func AgentRollback(r *web.Request) *web.Response {
@@ -170,8 +195,8 @@ func AgentRollback(r *web.Request) *web.Response {
 		return web.Abort(403)
 	}
 	var f struct {
-		Revision string
-		Target   string
+		Revision string `json:"revision"`
+		Target   string `json:"target"`
 	}
 	if r.BindInto(&f) != nil {
 		return web.Abort(422)

@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 	"testing"
 
@@ -52,19 +51,14 @@ func TestReviewDecisionUsesUnifiedProviderContext(t *testing.T) {
 		routes: map[string]providers.Route{"review-route": route},
 	}
 	um := &unifiedModel{router: unified.router, route: route}
-	legacyCalled := false
 	options := RunOptions{
 		unified: unified, resolvedUnified: um,
 		tokenProvider: string(cfg.Type), tokenModel: cfg.Model,
-		nextCall: func(context.Context, Config, *dialogue, []definition) (Call, error) {
-			legacyCalled = true
-			return Call{}, errors.New("legacy review provider called")
-		},
 	}
 	budget := 2
 	decision := reviewDecision(context.Background(), Config{}, options, Profile{}, &budget, "response", "What is the policy?", []Turn{{Customer: "hello", Assistant: "hi"}}, nil, "The policy is in the attached document.", nil)
-	if !decision || legacyCalled || len(fake.requests) != 1 {
-		t.Fatalf("unified review failed: decision=%v legacy=%v requests=%d", decision, legacyCalled, len(fake.requests))
+	if !decision || len(fake.requests) != 1 {
+		t.Fatalf("unified review failed: decision=%v requests=%d", decision, len(fake.requests))
 	}
 	req := fake.requests[0]
 	if len(req.Messages) < 2 || req.Messages[0].Role != "system" || req.Messages[1].Role != "user" ||

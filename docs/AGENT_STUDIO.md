@@ -1,13 +1,13 @@
 # Agent Studio (Laravel Go)
 
-Open /admin/agents as root administrator after migrating. The legacy commerce assistant remains the default when no agent is assigned.
+Open /admin/agents as root administrator after migrating. The legacy commerce assistant remains the default when no agent is assigned. All agents execute through Google ADK for Go; runtime selection is not configurable.
 
 ## Agent configuration
 
 - Up to 32 profiles (aggregate encrypted configuration limited to 28 KB), with instructions, specialization, provider/model/key overrides, optional commerce tools and per-tool restrictions, document assignment, human escalation, and permitted agent handoffs.
 - OpenAI, Gemini and OpenRouter. Keys remain encrypted and never appear in the rendered configuration; another provider cannot inherit the global provider key. Clear or rotate per-agent keys in the Studio.
 - Select a default agent or per-gateway override. Save activates the revision. Restore up to ten historical configurations without restoring retired keys. A restore can be rejected if assigned documents or required provider credentials are missing.
-- Native semantic handoffs occur before other tools, no repeated agent per turn, shared budget (default 5, configurable 2–8) and handoff depth (default 2, configurable 1–3). Existing deadline remains. Escalation holds the incoming row for operator handling. Optional sticky routing retains the final specialist from a successfully delivered AI response for 30 minutes within the same conversation and configuration revision. No parallel swarm. Live execution traces (agent/model/tool/timing, no arguments or prompt text) are encrypted and displayed in the conversation view; erasure clears them.
+- ADK-managed semantic handoffs occur before other tools, no repeated agent per turn, shared budget (default 5, configurable 2-8) and handoff depth (default 2, configurable 1-3). Existing deadline remains. Escalation holds the incoming row for operator handling. Optional sticky routing retains the final specialist from a successfully delivered AI response for 30 minutes within the same conversation and configuration revision. No parallel swarm. Legacy `runtime`/`default_runtime` values in saved or rollback configurations normalize to Google ADK; unknown values fail validation. Live execution traces (agent/model/tool/timing, no arguments or prompt text) are encrypted and displayed in the conversation view; erasure clears them.
 - Playground runs saved configurations and keeps up to six synthetic turns in browser state, with agent/provider/model/tool timing trace. No outbound messaging, private lookup or transaction preparation. It invokes real providers and incurs usage.
 
 ## Built-in agent templates

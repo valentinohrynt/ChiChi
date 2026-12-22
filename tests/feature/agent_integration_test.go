@@ -93,11 +93,11 @@ func TestAgentUnifiedProviderIntegration(t *testing.T) {
 	}
 	var traces []agent.TraceStep
 	outcome, err := agent.RunDetailed(ctx, agent.Config{}, "hello", nil, "", agent.RunOptions{
-		Studio:  &agent.StudioRuntime{Config: studio, Current: studio.Agents[0]},
-		Trace:   func(step agent.TraceStep) { traces = append(traces, step) },
+		Studio:    &agent.StudioRuntime{Config: studio, Current: studio.Agents[0]},
+		Trace:     func(step agent.TraceStep) { traces = append(traces, step) },
 		Workspace: "default",
 	})
-	if err != nil || outcome.Output != "provider hello" || outcome.Runtime != "native" || outcome.ProviderID != "primary" {
+	if err != nil || outcome.Output != "provider hello" || outcome.Runtime != "google_adk" || outcome.ProviderID != "primary" {
 		t.Fatalf("unified provider run: %v %#v", err, outcome)
 	}
 	if hits.Load() != 1 {
@@ -108,13 +108,13 @@ func TestAgentUnifiedProviderIntegration(t *testing.T) {
 	}
 	foundModelCall, foundTool, foundRuntime := false, false, false
 	for _, step := range traces {
-		if step.Tool == "model_call" && step.ProviderID == "primary" && step.Runtime == "native" {
+		if step.Tool == "model_call" && step.ProviderID == "primary" && step.Runtime == "google_adk" {
 			foundModelCall = true
 		}
 		if step.Tool == "respond" && step.Provider == "openai_compatible" && step.Model == "test-model" {
 			foundTool = true
 		}
-		if step.Runtime == "native" {
+		if step.Runtime == "google_adk" {
 			foundRuntime = true
 		}
 	}
@@ -208,7 +208,6 @@ func TestAgentProviderFallbackDisabledAndNonRetryable(t *testing.T) {
 
 func TestAgentADKRuntimeSessionAndRestart(t *testing.T) {
 	client := tests.New(t, laraveltest.Env(map[string]string{
-		"CHICHI_ADK_ENABLED":              "true",
 		"CHICHI_UNIFIED_PROVIDER_ENABLED": "true",
 	}))
 	ctx := client.Context()
@@ -218,7 +217,7 @@ func TestAgentADKRuntimeSessionAndRestart(t *testing.T) {
 	saveProviderFixture(t, ctx, "adk-provider", server.URL, "secret-adk", "test-model")
 	studio := agent.StudioConfig{
 		Default: "support",
-		Agents:  []agent.Profile{{ID: "support", Name: "Support", ProviderID: "adk-provider", Runtime: "adk"}},
+		Agents:  []agent.Profile{{ID: "support", Name: "Support", ProviderID: "adk-provider", Runtime: "google_adk"}},
 	}
 	if err := agent.ValidateStudioIntegrations(ctx, studio, "default"); err != nil {
 		t.Fatal(err)
@@ -228,10 +227,10 @@ func TestAgentADKRuntimeSessionAndRestart(t *testing.T) {
 	}
 	run := func() agent.Outcome {
 		outcome, err := agent.RunDetailed(ctx, agent.Config{}, "hello", nil, "", agent.RunOptions{
-			Studio: &agent.StudioRuntime{Config: studio, Current: studio.Agents[0]},
+			Studio:    &agent.StudioRuntime{Config: studio, Current: studio.Agents[0]},
 			SessionID: "phone:+628123456789", Workspace: "default",
 		})
-		if err != nil || outcome.Output != "adk hello" || outcome.Runtime != "adk" {
+		if err != nil || outcome.Output != "adk hello" || outcome.Runtime != "google_adk" {
 			t.Fatalf("adk run: %v %#v", err, outcome)
 		}
 		return outcome
@@ -257,7 +256,7 @@ func TestAgentADKRuntimeSessionAndRestart(t *testing.T) {
 		t.Fatalf("persisted events after two turns: %v %d", err, got.Session.Events().Len())
 	}
 	resumed, err := agent.RunDetailed(ctx, agent.Config{}, "again", nil, "", agent.RunOptions{
-		Studio: &agent.StudioRuntime{Config: studio, Current: studio.Agents[0]},
+		Studio:    &agent.StudioRuntime{Config: studio, Current: studio.Agents[0]},
 		SessionID: "phone:+628123456789", Workspace: "default",
 	})
 	if err != nil || resumed.Output != "adk hello" {
@@ -269,15 +268,48 @@ func TestAgentADKRuntimeSessionAndRestart(t *testing.T) {
 	}
 }
 
-func TestAgentADKRequiresFeatureFlag(t *testing.T) {
-	client := tests.New(t)
+func TestAgentADKIgnoresObsoleteFlagsAndNormalizesLegacyRuntime(t *testing.T) {
+	client := tests.New(t, laraveltest.Env(map[string]string{
+		"CHICHI_ADK_ENABLED":              "false",
+		"CHICHI_ADK_DEFAULT_RUNTIME":      "false",
+		"CHICHI_UNIFIED_PROVIDER_ENABLED": "true",
+	}))
 	ctx := client.Context()
-	studio := agent.StudioConfig{Agents: []agent.Profile{{ID: "support", Name: "Support", Runtime: "adk"}}}
-	if err := agent.ValidateStudioIntegrations(ctx, studio, "default"); err == nil {
-		t.Fatal("ADK selection accepted while disabled")
+	var hits atomic.Int64
+	server := toolReplyServer(t, "adk always on", &hits, "secret-adk")
+	defer server.Close()
+	saveProviderFixture(t, ctx, "adk-always-provider", server.URL, "secret-adk", "test-model")
+	studio := agent.StudioConfig{
+		Default:        "support",
+		DefaultRuntime: "native",
+		Agents: []agent.Profile{{
+			ID: "support", Name: "Support", ProviderID: "adk-always-provider", Runtime: "native",
+		}},
 	}
-	studio.Agents[0].Runtime = "native"
-	if _, err := agent.Run(ctx, agent.Config{}, "hello", nil, "", agent.RunOptions{Studio: &agent.StudioRuntime{Config: studio, Current: studio.Agents[0]}}); err == nil {
-		t.Fatal("invalid legacy config unexpectedly succeeded")
+	if err := agent.ValidateStudioIntegrations(ctx, studio, "default"); err != nil {
+		t.Fatalf("obsolete ADK flags or legacy runtime blocked validation: %v", err)
+	}
+	if err := agent.SaveStudio(ctx, studio, "env"); err != nil {
+		t.Fatal(err)
+	}
+	loaded, _, err := agent.LoadStudio(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.DefaultRuntime != "" || loaded.Agents[0].Runtime != "" {
+		t.Fatalf("legacy runtime selection was not normalized on load: %#v", loaded)
+	}
+	outcome, err := agent.Run(ctx, agent.Config{}, "hello", nil, "", agent.RunOptions{
+		Studio: &agent.StudioRuntime{Config: studio, Current: studio.Agents[0]},
+	})
+	if err != nil || outcome != "adk always on" || hits.Load() == 0 {
+		t.Fatalf("ADK did not run with obsolete flags false: err=%v outcome=%q hits=%d", err, outcome, hits.Load())
+	}
+	if sessions, err := db.SelectOne[int64](ctx, "select count(*) from chichi_adk_sessions where user_id=?", "default"); err != nil || sessions != 1 {
+		t.Fatalf("ADK session missing after legacy normalization: %v count=%d", err, sessions)
+	}
+	unknown := agent.StudioConfig{Agents: []agent.Profile{{ID: "support", Name: "Support", Runtime: "unknown-engine"}}}
+	if err := unknown.Validate(); err == nil {
+		t.Fatal("unknown runtime value was accepted")
 	}
 }

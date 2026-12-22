@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"app/services/acceptancebudget"
 )
 
 var ErrBudgetExceeded = errors.New("model routing cost budget exceeded")
@@ -188,7 +190,10 @@ func (r *Router) Complete(ctx context.Context, route Route, req Request) (RouteR
 				break
 			}
 			started := time.Now()
-			response, callErr := provider.Complete(runCtx, req)
+			callCtx := acceptancebudget.WithRequestMeta(runCtx, acceptancebudget.RequestMeta{
+				Retry: retry > 0, Fallback: providerIndex > 0, RouteID: route.ID,
+			})
+			response, callErr := provider.Complete(callCtx, req)
 			attempt := Attempt{
 				ProviderID: id, Provider: string(cfg.Type), Model: cfg.Model,
 				DurationMS: time.Since(started).Milliseconds(),

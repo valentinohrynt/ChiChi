@@ -1,254 +1,134 @@
-# AI runtime, native Google ADK, providers and context
+# AI runtime, Google ADK, providers and context
 
-All evolution features in this layer are opt-in. The existing native ChiChi
-runtime and Agent Studio remain the default. No live provider calls are made
-by tests; provider acceptance requires authorized sandbox credentials.
+ChiChi has exactly one agent orchestration runtime: **Google ADK for Go** (`google.golang.org/adk`, currently `v1.11.0`). There is no legacy native agent executor, no per-agent runtime selector, no runtime fallback, and no feature flag that enables or disables ADK.
 
-## Runtime contract and selection
+Model providers remain independent of the runtime. ADK orchestrates reasoning, tool calls, delegation and sessions; ChiChi's provider adapters communicate with the configured model API.
 
-`services/agent/runtime` defines the shared contract:
+## Execution architecture
 
-- `Runtime.Run(ctx, RunInput) (RunResult, error)`
-- statuses: `pending`, `running`, `waiting_approval`, `paused`, `completed`,
-  `failed`, `cancelled`, `expired`
-- run/trace IDs, limits (timeout, tool calls, delegations, token budget, cost
-  budget), `ReadOnly`, step summaries, usage and structured `RunError` classes.
+```text
+Customer message / Playground / Workflow agent / Evaluation / Inbox / Webchat
+  -> ChiChi application services
+  -> agent.RunDetailed (single central entry point)
+  -> adkTurnBuilder (profile, provider route, context budget, authorized tools)
+  -> Google ADK llmagent.New + runner.New(...).Run(...)
+  -> ADK ModelAdapter -> configured provider / model route
+  -> ADK tool calls -> authorized ChiChi business services
+  -> normalized Outcome + encrypted ADK session + traces
+```
 
-`agent.RunDetailed` in `services/agent/runtime_exec.go` is the single
-application entry point used by inbox processing, webchat, workflow agent and
-supervisor nodes, Agent Studio playground, evaluations and parallel advisory
-calls. Legacy `agent.Run` delegates to it.
+Every agent execution path calls `agent.RunDetailed` (or `agent.Run`, which wraps it):
 
-- Native runtime is the default.
-- ADK is opt-in via `CHICHI_ADK_ENABLED=true` and an explicit agent/Studio
-  runtime selection (`runtime: "adk"` or `default_runtime`). The global
-  `CHICHI_ADK_DEFAULT_RUNTIME` is effective only when ADK is enabled.
-- Invalid runtime selections fail closed. Unknown or disabled runtimes never
-  silently fall back to native.
-- Agent Studio validates runtime, provider and route references before save
-  and again on execution.
+- Inbox / WhatsApp / Instagram / Telegram / Email / Website Chat processing
+- Agent Studio profiles and the default commerce assistant
+- Agent Playground (`/admin/agents/playground`)
+- Delegated specialist agents and parallel advisory agents
+- Workflow `agent`, `specialist_agent` and `supervisor` nodes
+- Evaluation subjects
+- CRM Copilot / workflow LLM nodes / knowledge query rewriting use the shared provider adapter for standalone, single-call, non-agent model operations (see below)
 
-## Native ChiChi runtime
+The runtime is always `google_adk`. Traces and metadata record `adk_orchestrator="google.golang.org/adk/runner"` and `runtime="google_adk"`.
 
-`services/agent/runtime/native` adapts the existing `runCore`/`runAgent` loop
-without changing legacy agent configuration. It:
+## Google ADK lifecycle
 
-- enforces one model/tool loop with bounded model calls and tool outputs;
-- uses the shared context builder and provider router when configured;
-- enforces Studio tool allowlists, document evidence rules, response/intent
-  review gates, human handoff, read-only mode and delegation depth;
-- refuses to delegate from native to an explicitly ADK agent (and vice versa)
-  rather than silently executing in the wrong orchestration engine.
+For each turn `adkTurnBuilder.buildPlan` constructs a native ADK plan:
 
-## Native Google ADK for Go runtime
+1. Resolve the workspace-scoped agent profile (or the default assistant when no Studio profile applies).
+2. Resolve the provider/model or unified provider route for the profile.
+3. Build bounded context through the shared tokenizer-aware context builder.
+4. Build authorized ADK tools and the dynamic toolset for the profile's permissions.
+5. Create an ADK `llmagent.New` agent with the trusted instruction, model adapter and tools.
+6. Open or resume the encrypted ADK session via `DBSessionService`.
+7. Execute `runner.New(...).Run(...)`; ADK owns the model/tool loop, tool calls, event stream and session updates.
+8. Process ADK events, token usage, tool results and terminal output.
+9. Persist the session and record normalized traces/usage.
+10. Return the normalized application `Outcome` to existing delivery/confirmation services.
 
-Dependency: `google.golang.org/adk v1.11.0` (Google ADK for Go). The runtime
-is implemented in `services/agent/adk` and composed by
-`services/agent/adk_runtime.go` / `services/agent/adk_tools.go`.
+`services/agent/adk/runtime.go` enforces bounded model calls, tool calls, tool timeout, request size, token/context budget, duplicate tool-call prevention and terminal output requirements. ADK's `BeforeModelCallbacks` revalidates every model request against the shared context budget.
 
-### Native lifecycle
+## Model providers and routing
 
-For an ADK-selected agent, one turn follows:
+`services/agent/adk/model.go` implements ADK's `model.LLM` interface. `ModelAdapter` converts:
 
-1. Load Studio/profile configuration and validate ownership/workspace.
-2. Resolve the provider or workspace model route through the existing unified
-   provider registry/router.
-3. Build the tokenizer-aware, trust-separated prompt context using the same
-   context builder as native.
-4. Create a native ADK `llmagent.New` agent with the ChiChi instruction, a
-   resolved ADK `model.LLM` adapter and authorized ADK tools/toolset.
-5. Open or resume the ADK session through `DBSessionService`.
-6. Execute `runner.New(...).Run(...)`; ADK owns request assembly, model
-   invocation, function-call dispatch, tool responses, transfer/delegation
-   flow and session event persistence.
-7. Apply ChiChi policy callbacks before each model call and around each tool;
-   collect usage, terminal output or classified error.
-8. Normalize the result into the shared `RunResult` and emit automatic
-   observability traces.
+- ADK system instructions and contents to provider messages
+- ADK tool declarations and tool choice
+- Provider text/tool calls/usage/finish reasons back to ADK responses
+- Provider errors, timeouts and unsupported capabilities explicitly
 
-The legacy shared executor is **not** used for an ADK-selected agent. A test
-asserts `adk_orchestrator="google.golang.org/adk/runner"` on real
-application execution and unit tests exercise the native ADK runner/tool loop.
+Supported provider adapters in `services/agent/providers`:
 
-### Model adapters
+- OpenAI
+- Google Gemini
+- OpenRouter
+- Ollama (OpenAI-compatible endpoint)
+- OpenAI-compatible/self-hosted gateways
 
-`adk.ModelAdapter` implements `google.golang.org/adk/model.LLM`:
+Legacy global AI settings support OpenRouter, OpenAI and Gemini. Workspace-scoped providers and model routes (Advanced Mode → Providers & routing) support all adapter types, encrypted credentials, capability checks and deterministic fallback routes. Provider fallback only changes the model adapter used by ADK; it never changes the agent runtime. Retryable provider failures may fall back according to the existing router policy; non-retryable business, authorization, invalid-tool and uncertain-side-effect failures do not.
 
-- direct provider mode wraps any existing `providers.Provider`;
-- route mode wraps the existing workspace `providers.Router` and
-  `providers.Route`, preserving ordered primary/fallback policy;
-- maps ADK system instructions, contents, tool declarations, tool choice,
-  response schemas, temperature and max output tokens to the provider request;
-- maps provider text/tool calls/usage/finish reasons to ADK `LLMResponse`;
-- enforces tokenizer-aware input and transport-size budgets before the
-  provider call;
-- rejects unsupported streaming requests explicitly;
-- reports every provider attempt (success/failure/fallback/usage/cost) through
-  the observer used for traces.
+### Selected model: OpenRouter Free Models Router
 
-### Native tools and permissions
+The selected deployment model is `openrouter/free` via provider `openrouter` and the workspace-scoped unified route `default` → provider `openrouter-free` (type `openrouter`). Because legacy validation rejects `openrouter/` model IDs, configure `CHICHI_UNIFIED_PROVIDER_ENABLED=true` and keep `CHICHI_MODEL_FALLBACK_ENABLED=false` with route fallback providers empty; the selected route is free-only and must not add paid fallback providers or model substitution. OpenRouter's endpoint is built in (`https://openrouter.ai/api/v1`); `AI_BASE_URL` is not supported. The router may select different free upstream models per request; usage and traces keep the requested model separate from each actual returned model. Provider-reported cost is recorded only when present, with estimated cost tracked separately. Upstream rate limits such as HTTP 429 are classified provider failures and must not be retried in uncontrolled loops. Fixed-model Gemma 26B/31B tests remain in historical reports only and are not part of the selected configuration.
 
-`nativeTool` implements ADK's function-tool contract (name, description,
-declaration, request processing and `Run`) using only public ADK interfaces.
-Per step, a dynamic ADK `tool.Toolset` returns only tools currently permitted:
+## Native ADK tools and business services
 
-- core catalog/knowledge/response/finish tools filtered by the Studio profile;
-- `search_documents` / `answer_documents` when configured;
-- assigned custom REST/MCP tools (mutation kinds only with approval-capable
-  live scope);
-- `lookup_customer_status` and `find_similar_offerings` when configured and
-  permitted;
-- `delegate_agent`, `consult_agents` and `escalate_human` when permitted.
+`services/agent/adk_tools.go` exposes ChiChi services as native ADK function tools and a dynamic ADK toolset:
 
-Every tool invocation validates arguments with the existing strict decoder,
-checks the profile allowlist/workspace/read-only policy, enforces timeout and
-tool-call limits, bounds output through the shared tool context budget, and
-records traces. Tool results are framed as untrusted data before returning to
-the model. Tool errors/policy denials terminate the invocation rather than
-looping or silently succeeding. A per-run idempotency cache prevents duplicate
-side-effecting calls with identical arguments in one invocation; existing
-persistent idempotency guards in integrations/requests remain authoritative.
+- Catalog: `catalog_overview`, `welcome_customer`, `search_offerings`, `get_knowledge`, `get_offering_details`, `filter_offerings`, `count_offerings`, `find_similar_offerings`
+- Commerce: `prepare_business_request` (review-only; never submits)
+- CRM/private lookup: `lookup_customer_status`
+- Documents: `search_documents`, `answer_documents`
+- Custom approved integrations: `custom_<id>` through `integrations.Execute`
+- Multi-agent: `delegate_agent`, `consult_agents`, `escalate_human`
+- Terminal tools: `respond`, `finish`, `answer_documents`, `prepare_business_request`
 
-### Delegation and parallel advisors
+Tool schemas are validated; arguments are bounded; outputs are framed as untrusted data and budgeted; workspace, read-only, profile tool permission and external-approval checks remain enforced immediately before execution. Side-effecting tools use idempotency keys and duplicate call detection. ADK never receives arbitrary SQL, filesystem or code execution access.
 
-- ADK delegation creates a bounded child ADK agent/plan and executes it via a
-  nested native ADK runner; the child output is returned as a terminal result.
-  Parent/child identities, delegate allowlists, cycle prevention via visited
-  agents, depth limits, shared model-call budget and workspace are enforced.
-- Parallel advisory consultation runs two non-commerce advisor profiles as
-  independent native ADK runs, bounded to two model calls each; only their
-  bounded advisory answers are stored as untrusted evidence.
-- Explicit mixed-runtime delegation is rejected in both directions. Child
-  agents without an explicit runtime inherit the calling runtime unless an
-  explicit Studio default selects a different runtime.
+## Multi-agent orchestration
 
-### Sessions, recovery and side effects
+All agents use ADK. Studio configuration supports:
 
-`services/agent/adk/session_store.go` implements `session.Service` on
-`chichi_adk_sessions` using the application DB abstraction and encrypted
-snapshots:
+- Multiple profiles and per-agent provider/model/route settings
+- Per-agent instructions, tools, documents and custom tools
+- Channel routing (`gateways`) and default agent
+- Delegation (`delegate_agent`) with configured max depth and call budget
+- Bounded parallel advisory agents (`consult_agents`) through independent ADK child runs
+- Sticky routing, per-agent permissions, traces and human handoff
 
-- keys are scoped by app name, workspace (`user_id`) and hashed conversation
-  session identifier; raw customer identifiers are not stored in session keys;
-- persisted events are bounded to 40; `temp:` state is stripped;
-- session revisions prevent lost concurrent updates;
-- a restart resumes the persisted ADK session; ADK drops orphaned function
-  calls with no response and does not replay them.
+Legacy `runtime` / `default_runtime` values (`native`, `adk`, `google_adk`) are accepted only for configuration compatibility and normalize to Google ADK at load/read/save time. Unknown runtime values fail validation. Runtime selection is not exposed in Simple Mode or Advanced Mode. Rollback snapshots are normalized and can never restore a native executor.
 
-ADK session persistence is not a replacement for workflow durable checkpoints.
-An uncertain external side effect is never automatically replayed because a
-session resumes or an ADK callback runs again; operators reconcile ambiguous
-operations through existing business services.
+## Sessions and durability
 
-## Unified providers and routing
+`services/agent/adk/session_store.go` implements ADK's `session.Service` on `chichi_adk_sessions` using encrypted snapshots, optimistic revision checks, session locks, bounded event history and workspace/user scoping. Sessions survive process restarts and resume through the same ADK runner. Conversation identifiers are hashed before use as ADK session IDs. Existing ChiChi conversation history remains readable and is supplied as bounded context to new ADK sessions; legacy session state is never treated as valid ADK state and historical tool executions are never replayed.
 
-`services/agent/providers` supports OpenAI, Gemini, OpenRouter, Ollama and
-custom OpenAI-compatible endpoints:
+## Failure and recovery behavior
 
-- provider configs and routes are encrypted at rest and redacted in responses;
-- persistence is workspace-owned and rejects cross-workspace overwrite,
-  deletion or route references;
-- provider capabilities explicitly declare what the adapter actually
-  implements. Streaming and audio input are advertised as unsupported; API
-  modes are validated per provider type rather than silently ignored
-  (`generate_content` for Gemini; `chat_completions`/`ollama_chat` for Ollama;
-  `chat_completions` for OpenAI/OpenRouter/compatible adapters);
-- `Router.Complete` applies deterministic primary/fallback order with bounded
-  attempts/timeouts/cost budget;
-- fallback occurs only for retryable provider failures (timeout, unavailable,
-  429, 5xx). Invalid credentials/request, permission errors, cancellation,
-  model refusals, invalid model output/tool arguments, validation/business
-  failures and unsupported capabilities do not trigger fallback;
-- attempts record provider/model/status/usage/cost so traces distinguish
-  reported and estimated cost.
+If ADK initialization, plan construction, session access, model execution or a tool fails, execution returns an explicit failure with a classified, redacted error (`configuration`, `timeout`, `permission`, `limit`, `validation`, `human_approval`, etc.). There is no native fallback. Conversation state is preserved and existing delivery/confirmation services avoid duplicate delivery and blind replay of uncertain external actions.
 
-## Tokenizer-aware context management
+Application health (`/up`) is separate from agent readiness: it does not prove provider reachability, model availability or channel connectivity.
 
-`services/agent/tokenizer` is the shared registry. It resolves by provider and
-model identity (including OpenRouter-style routed model names):
+## Standalone non-agent model operations
 
-- built-in profiles are explicitly labelled `heuristic` or `conservative`;
-- exact tokenizers can be registered with verified context-window/output
-  limits when an operator supplies them;
-- no model context window is guessed;
-- unknown models use a conservative Unicode/punctuation/JSON-aware estimator
-  with a 20% margin and a 32,000-token effective cap;
-- known family heuristics use 10–18% safety margins.
+The following are single-shot model calls without an agent/tool loop and use the shared provider adapter/router directly rather than entering an agent runtime:
 
-`agentcontext.ForModel` allocates:
+- CRM Copilot structured draft (`services/crm/copilot.go`)
+- Workflow `llm`, `structured_output`, `classification` and `summarization` nodes (`services/workflowapp/handlers.go`)
+- Knowledge query rewriting (`services/knowledge/rewriter.go`)
+- Intent/response review and connectivity probes inside agent execution (`services/agent/review.go`, `services/agent/probe.go`)
 
-- total effective context budget;
-- reserved response tokens;
-- reserved tool-call tokens;
-- estimator safety margin;
-- per-item token cap (at most half the remaining available input budget);
-- bounded item count.
+They use the same provider configuration, credential encryption, routing, capability checks, budgets and secret redaction. They do not orchestrate agents or tools and do not create a second agent execution runtime.
 
-`services/agent/context.Build` prioritizes trusted system/agent/channel
-instructions and pinned current customer input, bounds history, summaries,
-retrieved documents, attachments and tool/MCP/REST/database/delegation results,
-deduplicates content and escapes trust delimiters. Untrusted data is emitted
-inside `<<<UNTRUSTED_DATA ...>>>` blocks and can never enter the system
-instruction channel. Oversized optional items are truncated or dropped with
-accounting; mandatory overflow returns `ErrContextOverflow`.
+## Configuration compatibility
 
-Native agent prompts, ADK prompts/requests, independent review payloads,
-workflow LLM/classification/structured/summarization prompts and CRM Copilot
-use the shared context builder. ADK's before-model callback revalidates the
-actual request and drops complete older conversation groups when necessary.
-`agentcontext.BudgetJSON` replaces base64 attachment fields with a bounded
-placeholder and separate attachment allowance before applying token and
-transport ceilings (10 MiB maximum serialized request).
+- `CHICHI_ADK_ENABLED` and `CHICHI_ADK_DEFAULT_RUNTIME` are obsolete. Old `.env` values and stored feature overrides are ignored safely and never re-enable a native runtime.
+- Feature flag UI/registry no longer exposes ADK runtime toggles.
+- Existing agent profiles, instructions, credentials, model selections, tools, documents, channel routing and encrypted settings are preserved.
+- Runtime fields in historical Studio JSON and rollback snapshots are normalized to Google ADK; unrelated settings are preserved.
 
-When exact token counting is unavailable, built-in profiles use conservative
-estimates; exact tokenizers require explicit registration. For a
-multi-provider route, the policy is resolved from the primary provider/model;
-fallback providers share that effective request budget and must be verified as
-compatible during staging activation.
+## Tests
 
-## Structured output
-
-`services/agent/structured` remains the bounded JSON Schema validator used by
-workflow structured/classification nodes, provider adapters and CRM Copilot.
-Provider adapters reject syntactically invalid structured output as
-`invalid_model_output` rather than passing it to business services.
-
-## Observability
-
-Automatic traces cover inbox/webchat gateways, agent/runtime execution, ADK
-and native model calls, tool calls, delegation, retrieval, workflow
-node/checkpoint/retry/resume/approval, booking and audio delivery. Traces carry
-runtime/provider/model/session identifiers, durations, statuses, error
-classifications, token usage, reported-vs-estimated cost and, when configured,
-`deployment_id`. Central redaction removes secret-shaped values from errors,
-attributes and audit details. Prompts, raw customer messages, audio contents
-and credentials are not stored in trace attributes.
-
-## Tests and verification boundary
-
-Local automated coverage includes:
-
-- `services/agent/adk`: native ADK `llmagent`/`runner` execution, session
-  persistence/resume, native tool invocation, authorization/limit failures,
-  tokenizer/request budget, binary attachment budgeting, model adapter
-  conversion/cancellation/streaming rejection, handoff, duplicate side-effect
-  suppression, interrupted call non-replay and error redaction;
-- `services/agent/tokenizer`: provider/model resolution, exact registration,
-  verified limit clamping, unknown-model conservative fallback, Unicode/
-  Indonesian/JSON/code determinism;
-- `services/agent/context`: trust separation, model-aware budgets, safety/tool/
-  response reserves, bounded untrusted blocks, deterministic allocation and
-  binary payload sanitization;
-- `services/agent`: shared context integration, native/ADK plan budget parity,
-  tool permission filtering, unified provider review calls, mixed-runtime
-  delegation rejection and downstream feature integration;
-- `tests/feature`: real inbox/webchat/workflow/playground/evaluation runtime
-  selection (`runtime_selection_paths_test.go`), ADK native tool/finish
-  execution against a local HTTP provider, ADK delegation, parallel advisors,
-  fallback/non-retryable policy, session persistence/restart, automatic
-  observability and deployment identity.
-
-Live OpenAI/Gemini/OpenRouter/Ollama/custom endpoints, real gateways, booking/
-payment providers, speech providers, Voyage/Qdrant and OCR tooling are
-**NOT VERIFIED** without authorized sandbox infrastructure. Race detection
-could not run in this Windows environment because CGO/gcc is unavailable.
+- `services/agent/adk/*_test.go`: native ADK runner, session service, model adapter, tool authorization/limits/budget/handoff/idempotency
+- `tests/feature/agent_adk_native_test.go`: actual ADK runner execution, tools/context/observability, delegation, parallel advice, provider fallback
+- `tests/feature/runtime_selection_paths_test.go`: webchat, playground, workflow agent node and evaluation through ADK
+- `tests/feature/agent_integration_test.go`: unified provider integration, session persistence/resume, obsolete flag and legacy runtime normalization
+- `tests/feature/adk_only_architecture_test.go`: runtime exclusivity, feature flag removal, legacy snapshot/rollback normalization and default commerce assistant execution
+- `tests/feature/automatic_observability_test.go`: inbox/webchat automatic ADK tracing

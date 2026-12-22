@@ -17,8 +17,9 @@ func TestObservabilityTracesAuditCostsAndPerformance(t *testing.T) {
 	now := time.Now().UTC()
 	traces := []observability.Trace{
 		{TraceID: "trace-1", SpanID: "span-1", RunID: "run-1", Workspace: "default", WorkflowID: "flow", WorkflowVersion: 1, AgentID: "agent-a", Kind: "model_call", Name: "primary", Status: "completed", Provider: "openai", Model: "gpt-5", StartedAt: now.Add(-3 * time.Second), EndedAt: now.Add(-2 * time.Second), DurationMS: 1000, InputTokens: 100, OutputTokens: 20, CostMicroUSD: 500, CostReported: true, Attributes: map[string]any{"api_key": "must-not-leak"}},
-		{TraceID: "trace-1", SpanID: "span-2", ParentSpanID: "span-1", RunID: "run-1", Workspace: "default", WorkflowID: "flow", WorkflowVersion: 1, AgentID: "agent-a", Kind: "tool_call", Name: "lookup", Status: "failed", StartedAt: now.Add(-2 * time.Second), EndedAt: now.Add(-1 * time.Second), DurationMS: 3000, InputTokens: 10, OutputTokens: 5, CostMicroUSD: 200, Attributes: map[string]any{"reference": "private"}, Error: "provider failed"},
-		{TraceID: "trace-2", SpanID: "span-3", RunID: "run-2", Workspace: "other", Kind: "agent", Status: "completed", StartedAt: now.Add(-time.Second), EndedAt: now, DurationMS: 2000, InputTokens: 999},
+		{TraceID: "trace-1", SpanID: "span-2", ParentSpanID: "span-1", RunID: "run-1", Workspace: "default", WorkflowID: "flow", WorkflowVersion: 1, AgentID: "agent-a", Kind: "model_call", Name: "fallback", Status: "failed", Provider: "openai", Model: "gpt-5", StartedAt: now.Add(-2 * time.Second), EndedAt: now.Add(-1 * time.Second), DurationMS: 3000, InputTokens: 10, OutputTokens: 5, CostMicroUSD: 200, Attributes: map[string]any{"reference": "private"}, Error: "provider failed"},
+		{TraceID: "trace-1", SpanID: "span-3", RunID: "run-1", Workspace: "default", WorkflowID: "flow", WorkflowVersion: 1, AgentID: "agent-a", Kind: "agent", Name: "agent_run", Status: "completed", StartedAt: now.Add(-2500 * time.Millisecond), EndedAt: now.Add(-500 * time.Millisecond), DurationMS: 2000, InputTokens: 110, OutputTokens: 25, CostMicroUSD: 700, Attributes: map[string]any{"runtime": "google_adk"}},
+		{TraceID: "trace-2", SpanID: "span-4", RunID: "run-2", Workspace: "other", Kind: "agent", Status: "completed", StartedAt: now.Add(-time.Second), EndedAt: now, DurationMS: 2000, InputTokens: 999},
 	}
 	for _, trace := range traces {
 		if err := observability.RecordTrace(ctx, trace); err != nil {
@@ -26,7 +27,7 @@ func TestObservabilityTracesAuditCostsAndPerformance(t *testing.T) {
 		}
 	}
 	listed, err := observability.ListRunTrace(ctx, "default", "run-1")
-	if err != nil || len(listed) != 2 || listed[0].SpanID != "span-1" || listed[1].ParentSpanID != "span-1" {
+	if err != nil || len(listed) != 3 || listed[0].SpanID != "span-1" || listed[2].SpanID != "span-2" || listed[2].ParentSpanID != "span-1" {
 		t.Fatalf("trace list: %v %#v", err, listed)
 	}
 	if listed[0].Attributes["api_key"] != "[redacted]" {
@@ -45,11 +46,11 @@ func TestObservabilityTracesAuditCostsAndPerformance(t *testing.T) {
 		t.Fatalf("usage: %v %#v", err, usage)
 	}
 	perf, err := observability.Performance(ctx, "default", now.Add(-time.Minute), now.Add(time.Minute))
-	if err != nil || perf.Calls != 2 || perf.Errors != 1 || perf.ErrorRate != 0.5 || perf.P99LatencyMS != 3000 {
+	if err != nil || perf.Calls != 3 || perf.Errors != 1 || perf.P99LatencyMS != 3000 || perf.ErrorRate < 0.33 || perf.ErrorRate > 0.34 {
 		t.Fatalf("performance: %v %#v", err, perf)
 	}
 	breakdown, err := observability.Breakdown(ctx, "default", "agent", now.Add(-time.Minute), now.Add(time.Minute))
-	if err != nil || len(breakdown) != 1 || breakdown[0].Key != "agent-a" || breakdown[0].Calls != 2 {
+	if err != nil || len(breakdown) != 1 || breakdown[0].Key != "agent-a" || breakdown[0].Calls != 1 || breakdown[0].CostMicroUSD != 700 {
 		t.Fatalf("breakdown: %v %#v", err, breakdown)
 	}
 	if _, err := observability.Breakdown(ctx, "default", "agent; drop table", now.Add(-time.Minute), now.Add(time.Minute)); err == nil {

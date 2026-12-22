@@ -1,5 +1,9 @@
 # Phase 4 verification - native ADK, isolated deployment and tokenizer-aware context
 
+> **Historical record — superseded by the ADK-only migration.** The dual-runtime
+> selection and ADK opt-in flags described below no longer exist. Google ADK
+> for Go is the sole agent runtime; see [AI_RUNTIME.md](AI_RUNTIME.md).
+
 This document records the Phase 4 audit and verification of the working tree
 on branch `main`, commit `52db24a`. All Phase 1, 2, 3 and 4 changes were
 intentionally left uncommitted. No commit, branch, push, merge, deployment,
@@ -37,11 +41,11 @@ from authorized live external acceptance.
 | Decision | Implementation evidence | Verification boundary |
 |---|---|---|
 | Native Google ADK Go orchestration | `services/agent/adk/runtime.go` builds a real `llmagent.Agent` and executes through `runner.Run`; `services/agent/adk/model.go` implements ADK `model.LLM`; `services/agent/adk_tools.go` and `services/agent/adk_runtime.go` provide native ADK tools backed by existing ChiChi services; `services/agent/adk/session_store.go` provides encrypted DB-backed ADK sessions | Verified with deterministic fake models and local HTTP provider servers. Real provider sandbox acceptance is NOT VERIFIED. ADK streaming is unsupported and rejected. |
-| Native runtime remains default and compatible | `services/agent/runtime_exec.go` selects `native` unless an explicit agent/Studio runtime or explicit ADK default opts in; `services/agent/runtime/native` and the legacy executor remain intact | Native tests, inbox/webchat/workflow/playground/evaluation paths and flag-off behavior are regression-tested. |
+| Google ADK-only runtime (supersedes original native default) | `services/agent/runtime_exec.go` always executes through `services/agent/adk`; `services/agent/runtime/native`, legacy `runCore`/`runAgent`, runtime selector and `CHICHI_ADK_*` flags are removed; legacy runtime values normalize to ADK | ADK tests, inbox/webchat/workflow/playground/evaluation paths, obsolete-flag/legacy-snapshot normalization tests and unknown-runtime rejection pass. |
 | Isolated deployment per customer/workspace | `workspaces.go` generates unique deployment IDs, `APP_KEY` (via `key:generate`), admin credentials, cache prefixes, session cookies and Qdrant collections; rejects workspace roots beneath a Go module; runs child processes with filtered environment; `services/services.go` and observability attach deployment identity | Verified by configuration tests and a two-process local provisioning exercise. Production provisioning/backup/restore remains an operator procedure. |
 | Tokenizer-aware context management | `services/agent/tokenizer` resolves provider/model profiles, supports registered exact counters, and otherwise uses labelled heuristic/conservative estimation with safety margins and a 32,000-token unknown-model cap; `agentcontext.ForModel` and `Build` enforce shared response/tool reserves, bounded items and untrusted-data boundaries | Verified with unit tests and native/ADK path tests. No exact third-party tokenizer vocabulary is bundled; default provider profiles are heuristic/conservative. |
 | Conservative fallback and payload limits | `BudgetJSON` separates binary/base64 attachment allowance; runtime and ADK enforce token and 10 MiB serialized-request ceilings; ADK `BeforeModelCallback` trims complete older conversation groups or fails closed | Verified by tokenizer, context, provider request and ADK attachment/budget tests. |
-| Opt-in feature flags and production authorization | `.env.example` and `services/services.go` keep all 22 flags false by default; no production environment or CI/CD workflow was changed | Verified by flag tests and workspace configuration generation. Owner authorization is still required before production activation. |
+| Opt-in feature flags and production authorization | `.env.example` and `services/services.go` keep all 20 optional flags false by default; Google ADK is mandatory core capability, not a flag; no production environment or CI/CD workflow was changed | Verified by flag tests and workspace configuration generation. Owner authorization is still required before production activation. |
 
 ## 3. Integration verification matrix
 
@@ -431,7 +435,7 @@ invented in this phase.
    cache/session namespace, vector collection and worker group.
 2. Back up the database, `APP_KEY`/`.env`, gateway configuration and storage;
    verify restore on a disposable copy.
-3. Keep all 22 feature flags false and `CHICHI_GO_LIVE=false`; migrate and
+3. Keep all 20 optional feature flags false and `CHICHI_GO_LIVE=false`; migrate and
    verify native inbox, Agent Studio, CRM, legacy RAG, Voyage/Qdrant and
    workflows remain compatible.
 4. In staging, enable prerequisites and flags in dependency order: unified

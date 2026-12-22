@@ -262,8 +262,8 @@ func (s *Server) registerBuiltins() {
 				PriceMinor  *int64 `db:"price_minor" json:"price_minor"`
 				Currency    string `db:"currency" json:"currency"`
 				Stock       *int64 `db:"stock" json:"stock"`
-			}](ctx, "select sku,kind,name,category,description,price_minor,currency,stock from chichi_offerings where published=? and (name like ? or category like ? or sku like ? or description like ?) and (?='' or category=?) order by name,sku limit ?", true,
-				"%"+input.Query+"%", "%"+input.Query+"%", "%"+input.Query+"%", "%"+input.Query+"%", input.Category, input.Category, input.Limit)
+			}](ctx, "select sku,kind,name,category,description,price_minor,currency,stock from chichi_offerings where published=? and (lower(name) like ? or lower(category) like ? or lower(sku) like ? or lower(description) like ?) and (?='' or category=?) order by name,sku limit ?", true,
+				"%"+strings.ToLower(strings.TrimSpace(input.Query))+"%", "%"+strings.ToLower(strings.TrimSpace(input.Query))+"%", "%"+strings.ToLower(strings.TrimSpace(input.Query))+"%", "%"+strings.ToLower(strings.TrimSpace(input.Query))+"%", input.Category, input.Category, input.Limit)
 			if err != nil {
 				return nil, errors.New("catalog unavailable")
 			}
@@ -288,7 +288,7 @@ func (s *Server) registerBuiltins() {
 				Slug  string `db:"slug" json:"slug"`
 				Title string `db:"title" json:"title"`
 				Body  string `db:"body" json:"body"`
-			}](ctx, "select slug,title,body from chichi_knowledge where published=? and (title like ? or body like ?) order by title limit ?", true, "%"+input.Query+"%", "%"+input.Query+"%", input.Limit)
+			}](ctx, "select slug,title,body from chichi_knowledge where published=? and (lower(title) like ? or lower(body) like ?) order by title limit ?", true, "%"+strings.ToLower(strings.TrimSpace(input.Query))+"%", "%"+strings.ToLower(strings.TrimSpace(input.Query))+"%", input.Limit)
 			if err != nil {
 				return nil, errors.New("knowledge unavailable")
 			}

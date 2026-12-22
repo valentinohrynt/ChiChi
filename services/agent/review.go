@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"sort"
 	"strings"
 	"time"
@@ -111,10 +112,7 @@ func reviewedResponse(ctx context.Context, c Config, options RunOptions, profile
 func reviewDialogue(system, text string, options RunOptions) dialogue {
 	budget, profile := contextBudgetForModel(options.tokenProvider, options.tokenModel)
 	return dialogue{
-		system:   system,
-		input:    []any{map[string]any{"role": "user", "content": []any{map[string]any{"type": "input_text", "text": text}}}},
-		messages: []any{map[string]any{"role": "system", "content": system}, map[string]any{"role": "user", "content": text}},
-		contents: []any{map[string]any{"role": "user", "parts": []any{map[string]any{"text": text}}}},
+		system: system,
 		neutral: []providers.Message{
 			{Role: "system", Content: system},
 			{Role: "user", Content: text},
@@ -124,6 +122,10 @@ func reviewDialogue(system, text string, options RunOptions) dialogue {
 	}
 }
 
+// reviewInvoke performs standalone, tool-isolated model classification or
+// rewrite through the shared provider adapter (unified router or legacy
+// provider adapter). It is a single non-agent model operation and never
+// enters an agent orchestration loop.
 func reviewInvoke(options RunOptions, profile Profile) func(context.Context, Config, *dialogue, []definition) (Call, error) {
 	if options.resolvedUnified != nil {
 		um := options.resolvedUnified
@@ -131,10 +133,109 @@ func reviewInvoke(options RunOptions, profile Profile) func(context.Context, Con
 			return completeViaProviders(ctx, d, defs, um, profile, options)
 		}
 	}
-	if options.nextCall != nil {
-		return options.nextCall
+	return func(ctx context.Context, c Config, d *dialogue, defs []definition) (Call, error) {
+		return completeViaProviderAdapter(ctx, c, d, defs, profile, options)
 	}
-	return next
+}
+
+func completeViaProviderAdapter(ctx context.Context, c Config, d *dialogue, defs []definition, profile Profile, options RunOptions) (Call, error) {
+	var call Call
+	workspace := options.Workspace
+	if workspace == "" {
+		workspace = "default"
+	}
+	provider, err := providers.NewProvider(providers.Config{
+		ID: "legacy-ai", Workspace: workspace, Type: providers.Type(c.Provider),
+		DisplayName: "Legacy AI", Model: c.Model, APIKey: c.Key, Enabled: true, TimeoutMS: 30000,
+	})
+	if err != nil {
+		return call, err
+	}
+	req := providers.Request{
+		Model:      c.Model,
+		Messages:   cloneNeutral(d.neutral),
+		ToolChoice: "required",
+		MaxTokens:  d.maxOutputTokens,
+	}
+	if req.MaxTokens <= 0 {
+		req.MaxTokens = 2000
+	}
+	if len(defs) > 0 {
+		req.Tools = make([]providers.ToolDefinition, 0, len(defs))
+		for _, def := range defs {
+			raw, err := json.Marshal(def.Parameters)
+			if err != nil {
+				return call, errors.New("invalid tool schema")
+			}
+			req.Tools = append(req.Tools, providers.ToolDefinition{Name: def.Name, Description: def.Description, Parameters: raw})
+		}
+	} else {
+		req.ToolChoice = ""
+	}
+	if err := d.requestBudget.checkPayload(req); err != nil {
+		return call, err
+	}
+	started := time.Now()
+	resp, err := provider.Complete(ctx, req)
+	attempt := providers.Attempt{
+		ProviderID: "legacy-ai", Provider: c.Provider, Model: c.Model,
+		DurationMS: time.Since(started).Milliseconds(),
+	}
+	if attempt.Model == "" {
+		attempt.Model = c.Model
+	}
+	result := providers.RouteResult{}
+	if err != nil {
+		pe := providers.ClassifyError(err)
+		attempt.ErrorKind = pe.Kind
+		attempt.Status = pe.Status
+		result.Attempts = []providers.Attempt{attempt}
+	} else {
+		attempt.Success = true
+		attempt.Usage = resp.Usage
+		result.Response = resp
+		result.UsedProviderID = "legacy-ai"
+		result.Attempts = []providers.Attempt{attempt}
+	}
+	agentID := profile.ID
+	if agentID == "" {
+		agentID = "default"
+	}
+	if options.Trace != nil {
+		for i, a := range result.Attempts {
+			status := "failed"
+			if a.Success {
+				status = "completed"
+			}
+			options.Trace(TraceStep{
+				Agent: agentID, Provider: a.Provider, ProviderID: a.ProviderID, Model: a.Model,
+				Tool: "model_call", DurationMS: a.DurationMS, Runtime: options.runtimeName,
+				Status: status, Error: string(a.ErrorKind), Attempt: i + 1, Fallback: i > 0,
+				InputTokens: a.Usage.InputTokens, OutputTokens: a.Usage.OutputTokens,
+				CachedTokens: a.Usage.CachedTokens, CostMicroUSD: a.CostMicro,
+				CostReported: a.Success && !a.Estimated,
+			})
+		}
+	}
+	if options.metrics != nil {
+		options.metrics.addRouteResult(result)
+	}
+	if err != nil {
+		return call, err
+	}
+	if len(result.Response.ToolCalls) != 1 {
+		return call, errors.New("expected exactly one tool call from provider")
+	}
+	tc := result.Response.ToolCalls[0]
+	if strings.TrimSpace(tc.ID) == "" || strings.TrimSpace(tc.Name) == "" || len(tc.Arguments) == 0 || len(tc.Arguments) > 32000 || !json.Valid(tc.Arguments) {
+		return call, errors.New("invalid tool call from provider")
+	}
+	call = Call{ID: tc.ID, Name: tc.Name, Args: append(json.RawMessage(nil), tc.Arguments...)}
+	d.neutral = append(d.neutral, providers.Message{
+		Role: "assistant", Content: result.Response.Content,
+		ToolCalls: []providers.ToolCall{{ID: tc.ID, Name: tc.Name, Arguments: append(json.RawMessage(nil), tc.Arguments...)}},
+	})
+	return call, nil
 }
 
 func reviewItems(candidate any, evidence map[string]string) []agentcontext.Item {

@@ -9,6 +9,7 @@ func(c Connection) NormalizeComment(e Envelope)(Comment,error){
 func(c Connection) SocialPath(kind string)string{if !c.Enabled||c.Type!="generic"||c.Social==nil{return ""};if kind=="publish"{return c.Social.PublishPath};if kind=="reply"{return c.Social.ReplyPath};return ""}
 func(c Connection) SendSocial(ctx context.Context,kind,id,text,comment,post string)Delivery{
  endpoint:=c.SocialPath(kind);reject:=Delivery{State:"rejected"};unknown:=Delivery{State:"unknown"}
+ if !OutboundAuthorized(ctx){blockedOutbound(ctx,"SendSocial");return reject}
  if !pathPattern.MatchString(endpoint)||strings.TrimSpace(text)==""||len([]rune(text))>4000{return reject}
  payload:=map[string]string{"account_id":c.Account,"text":text}
  if kind=="reply"{if !ValidRemoteID(comment)||!ValidRemoteID(post){return reject};payload["comment_id"]=comment;payload["post_id"]=post}

@@ -31,7 +31,7 @@ func(j Execute)Handle(ctx context.Context)error{
  var comment,post string
  if r.Kind=="reply"{if r.CommentID==nil{return finish("rejected",nil)};list,e:=db.Select[CommentRow](ctx,"select * from chichi_social_comments where id=? and gateway_id=? and route_hash=?",*r.CommentID,r.GatewayID,r.RouteHash);if e!=nil{return e};if len(list)!=1{return finish("rejected",nil)};raw,e:=crypt.DecryptString(ctx,list[0].Ciphertext);if e!=nil{return e};var p gateways.Comment;if json.Unmarshal([]byte(raw),&p)!=nil{return finish("rejected",nil)};comment=p.ID;post=p.PostID}
  res,e:=db.Exec(ctx,"update chichi_social_actions set status='sending',updated_at=? where id=? and status='queued'",time.Now().UTC(),r.ID);if e!=nil{return e};n,e:=res.RowsAffected();if e!=nil||n!=1{return e}
- d:=c.SendSocial(ctx,r.Kind,r.ID,text,comment,post);var remote *string;if d.RemoteID!=""{remote=&d.RemoteID};return finish(d.State,remote)
+ d:=c.SendSocial(s.OutboundAuthorizedContext(ctx),r.Kind,r.ID,text,comment,post);var remote *string;if d.RemoteID!=""{remote=&d.RemoteID};return finish(d.State,remote)
 }
 func Recover(ctx context.Context)error{
  cutoff:=time.Now().UTC().Add(-5*time.Minute)

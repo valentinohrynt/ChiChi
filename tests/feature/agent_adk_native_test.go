@@ -74,7 +74,6 @@ func (s providerRequestSnapshot) toolNames() map[string]bool {
 
 func TestAgentADKNativeOrchestratorToolsContextAndObservability(t *testing.T) {
 	client := tests.New(t, laraveltest.Env(map[string]string{
-		"CHICHI_ADK_ENABLED":              "true",
 		"CHICHI_UNIFIED_PROVIDER_ENABLED": "true",
 		"CHICHI_OPENTELEMETRY_ENABLED":    "true",
 		"CHICHI_DEPLOYMENT_ID":            "staging-deploy-a",
@@ -111,7 +110,7 @@ func TestAgentADKNativeOrchestratorToolsContextAndObservability(t *testing.T) {
 	studio := agent.StudioConfig{
 		Default: "support",
 		Agents: []agent.Profile{{
-			ID: "support", Name: "Support", ProviderID: "adk-native-provider", Runtime: "adk",
+			ID: "support", Name: "Support", ProviderID: "adk-native-provider", Runtime: "google_adk",
 			Commerce: true, RestrictTools: true, Tools: []string{"search_offerings"},
 		}},
 	}
@@ -130,7 +129,7 @@ func TestAgentADKNativeOrchestratorToolsContextAndObservability(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if outcome.Runtime != "adk" || outcome.ProviderID != "adk-native-provider" || outcome.Model != "test-model" ||
+	if outcome.Runtime != "google_adk" || outcome.ProviderID != "adk-native-provider" || outcome.Model != "test-model" ||
 		!strings.Contains(outcome.Output, "ADK Widget") || !strings.Contains(outcome.Output, "Verified ADK description") {
 		t.Fatalf("unexpected ADK outcome: %#v", outcome)
 	}
@@ -172,13 +171,13 @@ func TestAgentADKNativeOrchestratorToolsContextAndObservability(t *testing.T) {
 	}
 	foundModel, foundSearch, foundFinish := false, false, false
 	for _, step := range traceSteps {
-		if step.Runtime == "adk" && step.Tool == "model_call" && step.ProviderID == "adk-native-provider" {
+		if step.Runtime == "google_adk" && step.Tool == "model_call" && step.ProviderID == "adk-native-provider" {
 			foundModel = true
 		}
-		if step.Runtime == "adk" && step.Tool == "search_offerings" && step.Status == "completed" {
+		if step.Runtime == "google_adk" && step.Tool == "search_offerings" && step.Status == "completed" {
 			foundSearch = true
 		}
-		if step.Runtime == "adk" && step.Tool == "finish" && step.Status == "completed" {
+		if step.Runtime == "google_adk" && step.Tool == "finish" && step.Status == "completed" {
 			foundFinish = true
 		}
 	}
@@ -236,11 +235,9 @@ func newScriptedProviderServer(t *testing.T, handler func(requestIndex int, req 
 	return s
 }
 
-func TestAgentADKDelegationAndMixedRuntimeRejection(t *testing.T) {
+func TestAgentADKDelegationAndLegacyRuntimeNormalization(t *testing.T) {
 	t.Run("ADK parent delegates to ADK child", func(t *testing.T) {
-		client := tests.New(t, laraveltest.Env(map[string]string{
-			"CHICHI_ADK_ENABLED": "true", "CHICHI_UNIFIED_PROVIDER_ENABLED": "true",
-		}))
+		client := tests.New(t, laraveltest.Env(map[string]string{"CHICHI_UNIFIED_PROVIDER_ENABLED": "true"}))
 		ctx := client.Context()
 		var hits atomic.Int64
 		server := newScriptedProviderServer(t, func(index int, req providerRequestSnapshot, w http.ResponseWriter) {
@@ -260,8 +257,8 @@ func TestAgentADKDelegationAndMixedRuntimeRejection(t *testing.T) {
 		studio := agent.StudioConfig{
 			Default: "parent",
 			Agents: []agent.Profile{
-				{ID: "parent", Name: "Parent", ProviderID: "adk-delegate-provider", Runtime: "adk", Delegates: []string{"specialist"}},
-				{ID: "specialist", Name: "Specialist", ProviderID: "adk-delegate-provider", Runtime: "adk", Instructions: "specialist marker"},
+				{ID: "parent", Name: "Parent", ProviderID: "adk-delegate-provider", Runtime: "google_adk", Delegates: []string{"specialist"}},
+				{ID: "specialist", Name: "Specialist", ProviderID: "adk-delegate-provider", Runtime: "google_adk", Instructions: "specialist marker"},
 			},
 		}
 		if err := agent.ValidateStudioIntegrations(ctx, studio, "default"); err != nil {
@@ -274,7 +271,7 @@ func TestAgentADKDelegationAndMixedRuntimeRejection(t *testing.T) {
 			Studio:    &agent.StudioRuntime{Config: studio, Current: studio.Agents[0]},
 			Workspace: "default", SessionID: "delegate-adk-1", RunID: "delegate-adk-run-1",
 		})
-		if err != nil || outcome.Output != "specialist answer" || outcome.Runtime != "adk" || hits.Load() != 2 {
+		if err != nil || outcome.Output != "specialist answer" || outcome.Runtime != "google_adk" || hits.Load() != 2 {
 			t.Fatalf("ADK delegation failed: err=%v outcome=%#v hits=%d", err, outcome, hits.Load())
 		}
 		sessions, err := db.SelectOne[int64](ctx, "select count(*) from chichi_adk_sessions where user_id=?", "default")
@@ -282,19 +279,22 @@ func TestAgentADKDelegationAndMixedRuntimeRejection(t *testing.T) {
 			t.Fatalf("delegated child should not create an extra persistent ADK session: %v count=%d", err, sessions)
 		}
 	})
-	t.Run("explicit mixed runtime delegation is rejected", func(t *testing.T) {
-		client := tests.New(t, laraveltest.Env(map[string]string{
-			"CHICHI_ADK_ENABLED": "true", "CHICHI_UNIFIED_PROVIDER_ENABLED": "true",
-		}))
+	t.Run("legacy native child normalizes to ADK", func(t *testing.T) {
+		client := tests.New(t, laraveltest.Env(map[string]string{"CHICHI_UNIFIED_PROVIDER_ENABLED": "true"}))
 		ctx := client.Context()
 		var hits atomic.Int64
 		server := newScriptedProviderServer(t, func(index int, _ providerRequestSnapshot, w http.ResponseWriter) {
 			hits.Add(1)
-			adkToolCallReply(w, "parent-delegate", "delegate_agent", map[string]any{"agent_id": "native-child"}, 6, 2)
+			if index == 0 {
+				adkToolCallReply(w, "parent-delegate", "delegate_agent", map[string]any{"agent_id": "native-child"}, 6, 2)
+				return
+			}
+			adkToolCallReply(w, "child-respond", "respond", map[string]any{"reply": "normalized child answer"}, 5, 2)
 		})
 		saveProviderFixture(t, ctx, "adk-mixed-provider", server.server.URL, "secret", "test-model")
 		studio := agent.StudioConfig{
-			Default: "parent",
+			Default:        "parent",
+			DefaultRuntime: "native",
 			Agents: []agent.Profile{
 				{ID: "parent", Name: "Parent", ProviderID: "adk-mixed-provider", Runtime: "adk", Delegates: []string{"native-child"}},
 				{ID: "native-child", Name: "Native Child", ProviderID: "adk-mixed-provider", Runtime: "native"},
@@ -303,47 +303,54 @@ func TestAgentADKDelegationAndMixedRuntimeRejection(t *testing.T) {
 		if err := agent.SaveStudio(ctx, studio, "env"); err != nil {
 			t.Fatal(err)
 		}
-		_, err := agent.RunDetailed(ctx, agent.Config{}, "help me", nil, "", agent.RunOptions{
+		loaded, _, err := agent.LoadStudio(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if loaded.DefaultRuntime != "" || loaded.Agents[0].Runtime != "" || loaded.Agents[1].Runtime != "" {
+			t.Fatalf("legacy runtime selections were not normalized: %#v", loaded)
+		}
+		outcome, err := agent.RunDetailed(ctx, agent.Config{}, "help me", nil, "", agent.RunOptions{
 			Studio: &agent.StudioRuntime{Config: studio, Current: studio.Agents[0]}, Workspace: "default",
 		})
-		if err == nil || !strings.Contains(err.Error(), "mixed-runtime delegation") || hits.Load() != 1 {
-			t.Fatalf("mixed-runtime delegation was not rejected before child execution: err=%v hits=%d", err, hits.Load())
+		if err != nil || outcome.Output != "normalized child answer" || outcome.Runtime != "google_adk" || hits.Load() != 2 {
+			t.Fatalf("legacy child did not execute through ADK: err=%v outcome=%#v hits=%d", err, outcome, hits.Load())
 		}
 	})
-	t.Run("native parent delegating to ADK child is rejected", func(t *testing.T) {
-		client := tests.New(t, laraveltest.Env(map[string]string{
-			"CHICHI_ADK_ENABLED": "true", "CHICHI_UNIFIED_PROVIDER_ENABLED": "true",
-		}))
+	t.Run("legacy native parent executes and delegates through ADK", func(t *testing.T) {
+		client := tests.New(t, laraveltest.Env(map[string]string{"CHICHI_UNIFIED_PROVIDER_ENABLED": "true"}))
 		ctx := client.Context()
 		var hits atomic.Int64
-		server := newScriptedProviderServer(t, func(_ int, _ providerRequestSnapshot, w http.ResponseWriter) {
+		server := newScriptedProviderServer(t, func(index int, _ providerRequestSnapshot, w http.ResponseWriter) {
 			hits.Add(1)
-			adkToolCallReply(w, "parent-delegate", "delegate_agent", map[string]any{"agent_id": "adk-child"}, 6, 2)
+			if index == 0 {
+				adkToolCallReply(w, "parent-delegate", "delegate_agent", map[string]any{"agent_id": "adk-child"}, 6, 2)
+				return
+			}
+			adkToolCallReply(w, "child-respond", "respond", map[string]any{"reply": "adk child answer"}, 5, 2)
 		})
 		saveProviderFixture(t, ctx, "native-mixed-provider", server.server.URL, "secret", "test-model")
 		studio := agent.StudioConfig{
 			Default: "parent",
 			Agents: []agent.Profile{
 				{ID: "parent", Name: "Parent", ProviderID: "native-mixed-provider", Runtime: "native", Delegates: []string{"adk-child"}},
-				{ID: "adk-child", Name: "ADK Child", ProviderID: "native-mixed-provider", Runtime: "adk"},
+				{ID: "adk-child", Name: "ADK Child", ProviderID: "native-mixed-provider", Runtime: "google_adk"},
 			},
 		}
 		if err := agent.SaveStudio(ctx, studio, "env"); err != nil {
 			t.Fatal(err)
 		}
-		_, err := agent.RunDetailed(ctx, agent.Config{}, "help me", nil, "", agent.RunOptions{
+		outcome, err := agent.RunDetailed(ctx, agent.Config{}, "help me", nil, "", agent.RunOptions{
 			Studio: &agent.StudioRuntime{Config: studio, Current: studio.Agents[0]}, Workspace: "default",
 		})
-		if err == nil || !strings.Contains(err.Error(), "mixed-runtime delegation") || hits.Load() != 1 {
-			t.Fatalf("native->ADK mixed delegation was not rejected: err=%v hits=%d", err, hits.Load())
+		if err != nil || outcome.Output != "adk child answer" || outcome.Runtime != "google_adk" || hits.Load() != 2 {
+			t.Fatalf("legacy parent did not execute through ADK: err=%v outcome=%#v hits=%d", err, outcome, hits.Load())
 		}
 	})
 }
 
 func TestAgentADKParallelAdvisoryExecution(t *testing.T) {
-	client := tests.New(t, laraveltest.Env(map[string]string{
-		"CHICHI_ADK_ENABLED": "true", "CHICHI_UNIFIED_PROVIDER_ENABLED": "true",
-	}))
+	client := tests.New(t, laraveltest.Env(map[string]string{"CHICHI_UNIFIED_PROVIDER_ENABLED": "true"}))
 	ctx := client.Context()
 	var parentCalls, advisorCalls atomic.Int64
 	var parentFirstTools, parentFinishTools sync.Map
@@ -386,11 +393,11 @@ func TestAgentADKParallelAdvisoryExecution(t *testing.T) {
 		Default: "parent", MaxCalls: 6,
 		Agents: []agent.Profile{
 			{
-				ID: "parent", Name: "Parent", ProviderID: "advisory-provider", Runtime: "adk",
+				ID: "parent", Name: "Parent", ProviderID: "advisory-provider", Runtime: "google_adk",
 				ParallelAdvice: true, Delegates: []string{"advisor-a", "advisor-b"}, Instructions: "parent marker",
 			},
-			{ID: "advisor-a", Name: "Advisor A", ProviderID: "advisory-provider", Runtime: "adk", Instructions: "advisor-a marker"},
-			{ID: "advisor-b", Name: "Advisor B", ProviderID: "advisory-provider", Runtime: "adk", Instructions: "advisor-b marker"},
+			{ID: "advisor-a", Name: "Advisor A", ProviderID: "advisory-provider", Runtime: "google_adk", Instructions: "advisor-a marker"},
+			{ID: "advisor-b", Name: "Advisor B", ProviderID: "advisory-provider", Runtime: "google_adk", Instructions: "advisor-b marker"},
 		},
 	}
 	if err := agent.ValidateStudioIntegrations(ctx, studio, "default"); err != nil {
@@ -420,8 +427,7 @@ func TestAgentADKParallelAdvisoryExecution(t *testing.T) {
 
 func TestAgentADKProviderFallbackAndNonRetryablePolicy(t *testing.T) {
 	t.Run("retryable primary falls back through ADK model adapter", func(t *testing.T) {
-		client := tests.New(t, laraveltest.Env(map[string]string{
-			"CHICHI_ADK_ENABLED": "true", "CHICHI_UNIFIED_PROVIDER_ENABLED": "true",
+		client := tests.New(t, laraveltest.Env(map[string]string{"CHICHI_UNIFIED_PROVIDER_ENABLED": "true",
 			"CHICHI_MODEL_FALLBACK_ENABLED": "true",
 		}))
 		ctx := client.Context()
@@ -443,7 +449,7 @@ func TestAgentADKProviderFallbackAndNonRetryablePolicy(t *testing.T) {
 		}
 		studio := agent.StudioConfig{
 			Default: "support",
-			Agents:  []agent.Profile{{ID: "support", Name: "Support", RouteID: "adk-route", Runtime: "adk"}},
+			Agents:  []agent.Profile{{ID: "support", Name: "Support", RouteID: "adk-route", Runtime: "google_adk"}},
 		}
 		if err := agent.SaveStudio(ctx, studio, "env"); err != nil {
 			t.Fatal(err)
@@ -459,8 +465,7 @@ func TestAgentADKProviderFallbackAndNonRetryablePolicy(t *testing.T) {
 		}
 	})
 	t.Run("invalid credentials do not fall back", func(t *testing.T) {
-		client := tests.New(t, laraveltest.Env(map[string]string{
-			"CHICHI_ADK_ENABLED": "true", "CHICHI_UNIFIED_PROVIDER_ENABLED": "true",
+		client := tests.New(t, laraveltest.Env(map[string]string{"CHICHI_UNIFIED_PROVIDER_ENABLED": "true",
 			"CHICHI_MODEL_FALLBACK_ENABLED": "true",
 		}))
 		ctx := client.Context()
@@ -481,7 +486,7 @@ func TestAgentADKProviderFallbackAndNonRetryablePolicy(t *testing.T) {
 		}
 		studio := agent.StudioConfig{
 			Default: "support",
-			Agents:  []agent.Profile{{ID: "support", Name: "Support", RouteID: "adk-route", Runtime: "adk"}},
+			Agents:  []agent.Profile{{ID: "support", Name: "Support", RouteID: "adk-route", Runtime: "google_adk"}},
 		}
 		if err := agent.SaveStudio(ctx, studio, "env"); err != nil {
 			t.Fatal(err)

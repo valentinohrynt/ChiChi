@@ -47,6 +47,7 @@ func TestWebChatAutomaticTracingAndUnifiedProvider(t *testing.T) {
 	const origin = "https://chat.example.com"
 	const identitySecret = "0123456789abcdef0123456789abcdef"
 	client := tests.New(t, laraveltest.Env(map[string]string{
+		"CHICHI_GO_LIVE":                  "true",
 		"CHICHI_WEB_CHAT_ENABLED":         "true",
 		"CHICHI_WEB_CHAT_ORIGINS":         origin,
 		"CHICHI_WEB_CHAT_IDENTITY_SECRET": identitySecret,
@@ -134,14 +135,14 @@ func TestInboxWorkerADKRuntimeSessionAndAutomaticTracing(t *testing.T) {
 	}
 	client := tests.New(t, laraveltest.Env(map[string]string{
 		"CHICHI_GO_LIVE": "true", "CHICHI_GATEWAYS_FILE": gatewayFile, "QUEUE_CONNECTION": "database",
-		"CHICHI_UNIFIED_PROVIDER_ENABLED": "true", "CHICHI_ADK_ENABLED": "true",
-		"CHICHI_OPENTELEMETRY_ENABLED": "true",
+		"CHICHI_UNIFIED_PROVIDER_ENABLED": "true",
+		"CHICHI_OPENTELEMETRY_ENABLED":    "true",
 	}))
 	ctx := client.Context()
 	saveProviderFixture(t, ctx, "inbox-provider", provider.URL, "inbox-secret", "test-model")
 	if err := agent.SaveStudio(ctx, agent.StudioConfig{
 		Default: "support",
-		Agents:  []agent.Profile{{ID: "support", Name: "Support", ProviderID: "inbox-provider", Runtime: "adk"}},
+		Agents:  []agent.Profile{{ID: "support", Name: "Support", ProviderID: "inbox-provider", Runtime: "google_adk"}},
 	}, "env"); err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +181,7 @@ func TestInboxWorkerADKRuntimeSessionAndAutomaticTracing(t *testing.T) {
 	selectedADK := false
 	for _, trace := range workspaceTraces(t, ctx) {
 		kinds[trace.Kind]++
-		if trace.Kind == "runtime" && trace.Name == "adk" {
+		if trace.Kind == "runtime" && trace.Name == "google_adk" {
 			selectedADK = true
 		}
 	}

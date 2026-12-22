@@ -45,7 +45,7 @@ func Schedule(ctx context.Context)error{
    // No repeated outreach within 24 hours, including uncertain attempts.
    n,e=db.SelectOne[int64](ctx,"select count(*) from chichi_campaign_targets where scope=? and id<>? and state in ('sent','sending','delivery_unknown','reviewed') and updated_at>=?",target.Scope,target.ID,now.Add(-24*time.Hour));if e!=nil{return e};if n>0{return finish("recent_campaign")}
    text,e:=crypt.DecryptString(ctx,c.Ciphertext);if e!=nil{return e};res,e:=db.Exec(ctx,"update chichi_campaign_targets set state='sending',updated_at=? where id=? and state='pending'",now,target.ID);if e!=nil{return e};changed,e:=res.RowsAffected();if e!=nil||changed!=1{return e}
-   delivery:=g.SendText(ctx,m,text);var remote *string;if delivery.RemoteID!=""{remote=&delivery.RemoteID};end,cancel:=context.WithTimeout(context.WithoutCancel(ctx),5*time.Second);defer cancel();_,e=db.Exec(end,"update chichi_campaign_targets set state=?,remote_id=?,updated_at=? where id=? and state='sending'",delivery.State,remote,time.Now().UTC(),target.ID);return e
+   delivery:=g.SendText(cfg.OutboundAuthorizedContext(ctx),m,text);var remote *string;if delivery.RemoteID!=""{remote=&delivery.RemoteID};end,cancel:=context.WithTimeout(context.WithoutCancel(ctx),5*time.Second);defer cancel();_,e=db.Exec(end,"update chichi_campaign_targets set state=?,remote_id=?,updated_at=? where id=? and state='sending'",delivery.State,remote,time.Now().UTC(),target.ID);return e
   });return e
  });if e!=nil{return e};_ =ok;return nil
 }
