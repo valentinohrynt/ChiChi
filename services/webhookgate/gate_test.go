@@ -27,12 +27,19 @@ func TestConfigValidation(t *testing.T) {
 	if err := valid.Validate(); err != nil {
 		t.Fatalf("valid config rejected: %v", err)
 	}
+	container := validConfig("http://127.0.0.2:8081")
+	container.AllowWildcard = true
+	container.Listen = "0.0.0.0:8082"
+	if err := container.Validate(); err != nil {
+		t.Fatalf("container wildcard listen rejected: %v", err)
+	}
 	cases := []struct {
 		name   string
 		mutate func(*Config)
 	}{
 		{"wildcard listen", func(c *Config) { c.Listen = "0.0.0.0:8082" }},
 		{"lan listen", func(c *Config) { c.Listen = "192.168.1.9:8082" }},
+		{"lan listen in container mode", func(c *Config) { c.AllowWildcard = true; c.Listen = "192.168.1.9:8082" }},
 		{"hostname listen", func(c *Config) { c.Listen = "localhost:8082" }},
 		{"zero listen port", func(c *Config) { c.Listen = "127.0.0.1:0" }},
 		{"lan upstream", func(c *Config) { c.Upstream = "http://192.168.1.9:8081" }},

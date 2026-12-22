@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"strings"
 	"time"
 )
 
@@ -65,7 +64,7 @@ func (c Connection) Probe(ctx context.Context) ProbeResult {
 		}
 		return ProbeResult{Supported: true, OK: true, Kind: "connected", Message: "Telegram bot token verified."}
 	case "gowa":
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(c.URL, "/")+"/devices", nil)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.RemoteURL()+"/devices", nil)
 		if err != nil {
 			return ProbeResult{Supported: true, Kind: "invalid", Message: "The GOWA address is invalid."}
 		}

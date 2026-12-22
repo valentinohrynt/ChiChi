@@ -42,9 +42,10 @@ func webhookGateConfigFromEnv(env *config.Env) (webhookgate.Config, bool, error)
 		upstream = "http://" + net.JoinHostPort(host, port)
 	}
 	cfg := webhookgate.Config{
-		Listen:   listen,
-		Upstream: upstream,
-		Host:     strings.TrimSpace(env.String("CHICHI_WEBHOOK_GATE_HOST", "host.docker.internal")),
+		Listen:        listen,
+		Upstream:      upstream,
+		Host:          strings.TrimSpace(env.String("CHICHI_WEBHOOK_GATE_HOST", "host.docker.internal")),
+		AllowWildcard: strings.EqualFold(strings.TrimSpace(env.String("CHICHI_CONTAINER_MODE", "false")), "true"),
 	}
 	if err := cfg.Validate(); err != nil {
 		return cfg, true, err

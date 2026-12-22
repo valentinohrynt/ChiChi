@@ -121,16 +121,16 @@ func AutoPairChannel(ctx context.Context, in AutoPairInput) (AutoPairResult, err
 		return AutoPairResult{}, errors.New("Add at least one allowed test customer before auto-pairing.")
 	}
 	webhookURL := strings.TrimSpace(in.WebhookURL)
-	if webhookURL == "" {
-		webhookURL = defaultAutoPairWebhookURL(channelType, gatewayID)
-	}
-	if webhookURL == "" {
-		return AutoPairResult{}, errors.New("Enter the ChiChi webhook URL that the gateway service can reach.")
-	}
-	if err := validateAutoPairWebhookURL(webhookURL, gatewayID); err != nil {
-		return AutoPairResult{}, err
-	}
 	if channelType == "gowa" {
+		if webhookURL == "" {
+			webhookURL = defaultAutoPairWebhookURL(channelType, gatewayID)
+		}
+		if webhookURL == "" {
+			return AutoPairResult{}, errors.New("Enter the ChiChi webhook URL that the gateway service can reach.")
+		}
+		if err := validateAutoPairWebhookURL(webhookURL, gatewayID); err != nil {
+			return AutoPairResult{}, err
+		}
 		serviceUser := strings.TrimSpace(in.Username)
 		if serviceUser == "" && hasExisting {
 			serviceUser = existing.Username
@@ -188,6 +188,19 @@ func AutoPairChannel(ctx context.Context, in AutoPairInput) (AutoPairResult, err
 	adminPassword := in.Password
 	if adminUser == "" || adminPassword == "" {
 		return AutoPairResult{}, errors.New("Enter the GramRift administrator username and password.")
+	}
+	if webhookURL == "" {
+		webhookHost := "127.0.0.1"
+		if remoteBrowser, e := gateways.GramRiftUsesRemoteBrowser(ctx, serviceURL, adminUser, adminPassword); e == nil && remoteBrowser {
+			webhookHost = "host.docker.internal"
+		}
+		webhookURL = defaultAutoPairWebhookURLWithHost(channelType, gatewayID, webhookHost)
+	}
+	if webhookURL == "" {
+		return AutoPairResult{}, errors.New("Enter the ChiChi webhook URL that the gateway service can reach.")
+	}
+	if err := validateAutoPairWebhookURL(webhookURL, gatewayID); err != nil {
+		return AutoPairResult{}, err
 	}
 	paired, err := gateways.PairGramRift(ctx, gateways.GramRiftPairingRequest{
 		URL: serviceURL, AdminUsername: adminUser, AdminPassword: adminPassword,
@@ -252,6 +265,23 @@ func defaultAutoPairWebhookURL(channelType, gatewayID string) string {
 			}
 			return "http://127.0.0.1:" + port + path
 		}
+	}
+	if base := strings.TrimRight(strings.TrimSpace(runtimeoptions.Get("APP_URL")), "/"); base != "" {
+		return base + path
+	}
+	return ""
+}
+
+func defaultAutoPairWebhookURLWithHost(channelType, gatewayID, host string) string {
+	path := "/api/webhooks/" + gatewayID
+	port := ""
+	if listen := strings.TrimSpace(runtimeoptions.Get("CHICHI_WEBHOOK_GATE_LISTEN")); listen != "" {
+		if _, parsed, err := net.SplitHostPort(listen); err == nil {
+			port = parsed
+		}
+	}
+	if port != "" {
+		return "http://" + host + ":" + port + path
 	}
 	if base := strings.TrimRight(strings.TrimSpace(runtimeoptions.Get("APP_URL")), "/"); base != "" {
 		return base + path

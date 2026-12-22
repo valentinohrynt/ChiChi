@@ -91,7 +91,7 @@ func NormalizeEmail(c Connection, body []byte) (Message, error) {
 		thread = "th-" + hexEmailDigest(strings.ToLower(strings.TrimSpace(envelope.References[0])))[:32]
 	}
 	if thread == "" {
-		thread = "th-" + hexEmailDigest(from+"|"+strings.ToLower(subject)+"|"+strings.ToLower(c.Account))[:32]
+		thread = "th-" + hexEmailDigest(from + "|" + strings.ToLower(subject) + "|" + strings.ToLower(c.Account))[:32]
 	}
 	if !idPattern.MatchString(thread) {
 		thread = "th-" + hexEmailDigest(thread)[:32]
@@ -123,7 +123,7 @@ func (c Connection) sendEmail(ctx context.Context, m Message, answer string) Del
 	if !c.AllowsMessage(m) || strings.TrimSpace(answer) == "" || !utf8.ValidString(answer) {
 		return rejected
 	}
-	endpoint := strings.TrimRight(c.URL, "/")
+	endpoint := c.RemoteURL()
 	if c.SendPath != "" {
 		endpoint += c.SendPath
 	} else {

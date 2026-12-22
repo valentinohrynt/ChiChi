@@ -2,15 +2,20 @@ services:
   chichi:
     build: .
     ports:
-      - "127.0.0.1:8081:8081"
+      - "127.0.0.1:${CHICHI_PORT:-8081}:8081"
+      - "127.0.0.1:${CHICHI_WEBHOOK_PORT:-8082}:8082"
     env_file:
       - .env
     environment:
       APP_BASE_PATH: /data
       SERVER_HOST: 0.0.0.0
       SERVER_PORT: 8081
+      CHICHI_CONTAINER_MODE: "true"
+      CHICHI_WEBHOOK_GATE_LISTEN: 0.0.0.0:8082
+      CHICHI_WEBHOOK_GATE_UPSTREAM: http://127.0.0.1:8081
+      CHICHI_WEBHOOK_GATE_HOST: ${CHICHI_WEBHOOK_GATE_HOST:-host.docker.internal}
     volumes:
-      - chichi-data:/data
+      # Shared application data keeps the native binary and the container
+      # interchangeable for local single-host deployments.
+      - ./storage:/data/storage
     restart: unless-stopped
-volumes:
-  chichi-data:

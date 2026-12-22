@@ -35,9 +35,10 @@ var allowedRoutes = map[string]struct{}{
 var hostnamePattern = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$`)
 
 type Config struct {
-	Listen   string
-	Upstream string
-	Host     string
+	Listen        string
+	Upstream      string
+	Host          string
+	AllowWildcard bool
 }
 
 func (c Config) Validate() error {
@@ -46,7 +47,19 @@ func (c Config) Validate() error {
 		return errors.New("listen address must be host:port")
 	}
 	ip := net.ParseIP(host)
-	if ip == nil || !ip.IsLoopback() {
+	security := func(ip net.IP) bool {
+		if ip == nil {
+			return false
+		}
+		if ip.IsLoopback() {
+			return true
+		}
+		return c.AllowWildcard && ip.IsUnspecified()
+	}
+	if !security(ip) {
+		if c.AllowWildcard {
+			return errors.New("listen address must be loopback or a wildcard in container mode")
+		}
 		return errors.New("listen address must be a loopback IP")
 	}
 	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {

@@ -37,7 +37,7 @@ On Linux/macOS:
 
 The default URL is `http://127.0.0.1:8081/admin`. Keep live flags off initially. For a disposable installation use SQLite; for production verify the selected database driver.
 
-Docker from root: `docker compose build`; prepare a private `.env` with a unique `APP_KEY` and admin credentials; `docker compose run --rm chichi migrate`; `docker compose up -d`. The container uses `/data` and its own volume. Mount gateway configuration privately if required. Never regenerate existing keys. See [isolated workspaces](GO_WORKSPACES.md) for multiple instances.
+Docker from root: `docker compose build`; prepare a private `.env` with a unique `APP_KEY` and admin credentials; `docker compose run --rm chichi migrate`; `docker compose up -d`. The container runs in container mode, publishes the app on `127.0.0.1:8081` and the webhook gate on `127.0.0.1:8082`, and mounts `./storage` so Docker and native runs can share the same data directory (stop one mode before starting the other). Never regenerate existing keys. See [isolated workspaces](GO_WORKSPACES.md) for multiple instances.
 
 ## Installation readiness checks
 

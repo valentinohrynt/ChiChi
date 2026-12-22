@@ -130,7 +130,7 @@ docker compose run --rm chichi migrate --force
 docker compose up -d
 ```
 
-The default Compose file binds only `127.0.0.1:8081` and stores data in a named volume. For a TLS reverse proxy in another container, put both on a private network and restrict published app ports; set `TRUSTED_PROXIES` to the proxy's container IP/CIDR.
+The default Compose file runs ChiChi in container mode (`CHICHI_CONTAINER_MODE=true`), publishes the app on `127.0.0.1:8081` and the signed webhook gate on `127.0.0.1:8082`, and mounts `./storage` at `/data/storage` so the same SQLite database and encrypted settings work for both the Docker and native binaries. Gateway URLs stored as loopback (`127.0.0.1`, `localhost`) are resolved through `host.docker.internal` only while container mode is enabled; native runs keep them unchanged. For a TLS reverse proxy in another container, put both on a private network and restrict published app ports; set `TRUSTED_PROXIES` to the proxy's container IP/CIDR.
 
 ## 6. Reverse proxy, TLS, and firewall
 

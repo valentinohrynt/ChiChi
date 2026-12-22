@@ -36,7 +36,7 @@ func pairingBaseURL(raw string) (string, error) {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return "", errors.New("invalid service address")
 	}
-	return trimmed, nil
+	return strings.TrimRight(rewriteLoopbackForContainer(trimmed), "/"), nil
 }
 
 func pairingWebhookURL(raw string) (string, error) {
@@ -360,6 +360,33 @@ type GramRiftPairingResult struct {
 	Token     string
 	Secret    string
 	OldKeyIDs []string
+}
+
+// GramRiftUsesRemoteBrowser reports whether the selected GramRift service is
+// running in the container browser deployment, where webhook destinations must
+// use host.docker.internal to reach ChiChi's published loopback gate.
+func GramRiftUsesRemoteBrowser(ctx context.Context, baseURL, adminUsername, adminPassword string) (bool, error) {
+	base, err := pairingBaseURL(baseURL)
+	if err != nil {
+		return false, err
+	}
+	status, raw, err := pairingDo(ctx, http.MethodGet, base+"/app/hosting", adminUsername, adminPassword, "", nil)
+	if err != nil {
+		return false, err
+	}
+	if status == http.StatusUnauthorized || status == http.StatusForbidden {
+		return false, errors.New("GramRift rejected the administrator username or password.")
+	}
+	if status < 200 || status >= 300 {
+		return false, fmt.Errorf("GramRift returned HTTP %d while checking hosting mode.", status)
+	}
+	var hosting struct {
+		RemoteBrowser bool `json:"remote_browser"`
+	}
+	if err := json.Unmarshal(raw, &hosting); err != nil {
+		return false, errors.New("GramRift returned an invalid hosting response.")
+	}
+	return hosting.RemoteBrowser, nil
 }
 
 func normalizeInstagramUsername(value string) (string, error) {

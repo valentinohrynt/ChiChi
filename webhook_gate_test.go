@@ -39,6 +39,17 @@ func TestWebhookGateConfigFromEnv(t *testing.T) {
 			t.Fatalf("enabled=%v err=%v", enabled, err)
 		}
 	})
+	t.Run("allows wildcard listen only in container mode", func(t *testing.T) {
+		env := config.NewEnv(map[string]string{
+			"CHICHI_CONTAINER_MODE":        "true",
+			"CHICHI_WEBHOOK_GATE_LISTEN":   "0.0.0.0:8082",
+			"CHICHI_WEBHOOK_GATE_UPSTREAM": "http://127.0.0.1:8081",
+		})
+		cfg, enabled, err := webhookGateConfigFromEnv(env)
+		if err != nil || !enabled || !cfg.AllowWildcard {
+			t.Fatalf("enabled=%v err=%v cfg=%#v", enabled, err, cfg)
+		}
+	})
 	t.Run("rejects non-loopback upstream", func(t *testing.T) {
 		env := config.NewEnv(map[string]string{
 			"CHICHI_WEBHOOK_GATE_LISTEN":   "127.0.0.1:8082",
