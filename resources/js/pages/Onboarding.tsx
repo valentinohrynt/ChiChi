@@ -175,7 +175,7 @@ export default function Onboarding(p: Props) {
 
     return (
         <Workspace role={p.role} section="overview" business={p.business}>
-            <Head title="ChiChi — Setup" />
+            <Head title="ChiChi · Setup" />
             <PageHead
                 title="Set up your business assistant"
                 description="A few simple steps to connect your AI service, channels and business knowledge. You can stop and continue later."

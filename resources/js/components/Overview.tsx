@@ -1,5 +1,6 @@
 import { Link, router } from '@inertiajs/react';
 import { useState, type CSSProperties } from 'react';
+import { BrandLogo } from './Brand';
 import { Glyph, allowsSection, titles, hrefFor } from './Workspace';
 type Row={id:number;gateway:string;scope:string;status:string;created_at:string};
 type Props={role:string;rows:Row[];gateways:{id:string;enabled:boolean}[];published:number;catalog:number;indexed:number;knowledge:number};
@@ -22,7 +23,7 @@ export default function Overview(p:Props){
  {!names.length&&<p className="cc-empty">No gateways yet. Add one to see message activity.</p>}</div></section>}
  {talk&&<section className="ov-panel"><div className="ov-head"><h2>Recent messages</h2>{all(hrefFor('conversations'))}</div><div className="ov-list">{p.rows.slice(0,6).map((r,i)=><Link key={r.id} href={'/admin/messages/'+r.id} className={'ov-event'+(i?'':' first')}><strong>•••• {r.scope}</strong><p>{r.gateway} · {r.status.replaceAll('_',' ')}</p><span>{new Date(r.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</span><span>{new Date(r.created_at).toLocaleDateString('en',{month:'short',day:'numeric'})}</span></Link>)}{!p.rows.length&&<p className="cc-empty">No messages yet.</p>}</div></section>}
  <section className="ov-panel"><div className="ov-head"><h2>Setup</h2>{can('catalog')&&all(hrefFor('catalog'))}</div><div className="ov-tiles">{([['catalog','box','Catalog',p.published+'/'+p.catalog+' published'],['indexing','layers','Indexing',p.indexed+' indexed'],['knowledge','book','Knowledge',p.knowledge+' entries'],['gateways','link','Gateways',p.gateways.filter(g=>g.enabled).length+'/'+p.gateways.length+' enabled']]).filter(t=>can(t[0])).map(([k,i,t,v])=><Link key={k} href={hrefFor(k)} className="ov-tile"><i><Glyph name={i}/></i><strong>{t}</strong><span>{v}</span></Link>)}</div></section>
- <section className="ov-panel ov-ask"><div className="ov-orb" aria-hidden="true"/><h2>Welcome back<br/>Where do you want to go?</h2><div className="ov-chips">{[['agents','Agents'],['analytics','Get reports'],['security','Manage users']].filter(c=>can(c[0])).map(([k,l])=><Link key={k} className="cc-chip" href={hrefFor(k)}>{l}</Link>)}</div>
+ <section className="ov-panel ov-ask"><BrandLogo variant="symbol" decorative className="ov-orb"/><h2>Welcome back<br/>Where do you want to go?</h2><div className="ov-chips">{[['agents','Agents'],['analytics','Get reports'],['security','Manage users']].filter(c=>can(c[0])).map(([k,l])=><Link key={k} className="cc-chip" href={hrefFor(k)}>{l}</Link>)}</div>
  <form className="ov-input" onSubmit={e=>{e.preventDefault();if(found[0])router.visit(hrefFor(found[0]))}}><input aria-label="Find a section" placeholder="Search sections" value={query} onChange={e=>setQuery(e.target.value)}/><button aria-label="Go"><Glyph name="send"/></button><div className="ov-chips">{found.slice(0,4).map(k=><Link key={k} className="cc-chip" href={hrefFor(k)}>{titles[k]}</Link>)}</div></form></section>
  </div>
 }

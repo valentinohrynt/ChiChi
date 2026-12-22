@@ -177,7 +177,7 @@ export default function Retrieval(p: Props) {
     }
     return (
         <Workspace role={p.role} section="retrieval">
-            <Head title="Retrieval & sources" />
+            <Head title="ChiChi · Retrieval & sources" />
             <PageHead
                 title="Retrieval & sources"
                 description="Rollout configuration for advanced RAG, allowlisted website knowledge and the visual product-search pipeline. Legacy retrieval remains available."

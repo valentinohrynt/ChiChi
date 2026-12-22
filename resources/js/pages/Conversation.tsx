@@ -96,7 +96,7 @@ export default function Conversation({
     if (simple) {
         return (
             <Workspace role={role} section="conversations" business={business}>
-                <Head title={'Conversation with ' + displayName} />
+                <Head title={'ChiChi · Conversation with ' + displayName} />
                 <div className="cc-conversation-top">
                     <a className="cc-btn secondary" href="/admin?section=conversations">
                         ← Back to inbox
@@ -336,7 +336,7 @@ export default function Conversation({
 
     return (
         <Workspace role={role} section="conversations" business={business}>
-            <Head title={'Conversation #' + id} />
+            <Head title={'ChiChi · Conversation #' + id} />
             <header className="flex justify-between gap-4">
                 <a className="text-sm underline" href="/admin?section=conversations">
                     Back to inbox

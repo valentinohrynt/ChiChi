@@ -1,3 +1,5 @@
+import { BrandLogo } from '../components/Brand';
+
 interface Props {
     error: {
         status: number;
@@ -6,16 +8,21 @@ interface Props {
 }
 
 export default function Error({ error }: Props) {
+    const title =
+        error.status === 404 ? 'Page not found' : error.status === 403 ? 'Access denied' : 'Something went wrong';
     return (
-        <>
-            <div className="flex min-h-screen items-center justify-center bg-white px-6 text-[#1b1b18]">
-                <main className="flex items-center gap-4 text-[#706f6c]">
-                    <span className="border-r border-[#1b1b18]/10 pr-4 text-lg font-medium text-[#1b1b18]">
-                        {error.status}
-                    </span>
-                    <p className="text-sm">{error.message}</p>
-                </main>
+        <main className="cc-error-page">
+            <div className="cc-error-card">
+                <div className="cc-error-brand">
+                    <BrandLogo variant="stacked" />
+                </div>
+                <p className="cc-error-code">{error.status}</p>
+                <h1>{title}</h1>
+                <p>{error.message}</p>
+                <a className="cc-btn secondary" href="/admin">
+                    Back to ChiChi
+                </a>
             </div>
-        </>
+        </main>
     );
 }

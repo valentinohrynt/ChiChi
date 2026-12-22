@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 164.73 120" width="164.73" height="120" role="img" aria-labelledby="cc-title cc-desc">
+<title id="cc-title">ChiChi</title>
+<desc id="cc-desc">ChiChi small-size symbol favicon.</desc>
+<style>@media (prefers-color-scheme: dark) { .cc-favicon-ink { fill: #FFFFFF; } }</style>
+<path d="M94.41 10.85A60 60 0 1 0 94.41 109.15L74.11 80.15A24.6 24.6 0 1 1 74.11 39.85Z" fill="#00A896"/>
+<path class="cc-favicon-ink" d="M94.41 10.85A60 60 0 1 0 94.41 109.15L74.11 80.15A24.6 24.6 0 1 1 74.11 39.85Z" transform="rotate(180 82.36 60)" fill="#0A1A2F"/>
+</svg>

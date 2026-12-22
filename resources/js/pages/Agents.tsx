@@ -279,7 +279,7 @@ export default function Agents(p: Props) {
     if (mode === 'simple') {
         return (
             <Workspace role={p.role} section="agents" business={p.business}>
-                <Head title="AI Assistant" />
+                <Head title="ChiChi · AI Assistant" />
                 <PageHead
                     title="AI Assistant"
                     description="Choose how your assistant talks to customers, what it can help with, and test it before going live."
@@ -328,7 +328,7 @@ export default function Agents(p: Props) {
     }
     return (
         <Workspace role={p.role} section="agents" business={p.business}>
-            <Head title="AI Agent Studio" />
+            <Head title="ChiChi · AI Agent Studio" />
             <PageHead
                 title="AI Agent Studio"
                 description="Build independent agents, route channels, and attach approved documents."

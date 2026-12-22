@@ -17,9 +17,9 @@ export default function Observability(p:Props){
  const enabled=p.enabled!==false;
  const [query,setQuery]=useState(p.trace_query??p.run_query??''),[mode,setMode]=useState(p.trace_query?'trace':'run');
  function search(){const q=mode==='trace'?'trace=':'run=';router.get('/admin/observability?'+q+encodeURIComponent(query.trim()),{},{preserveState:false})}
- if(!enabled)return <Workspace role={p.role} section="observability"><Head title="Observability & audit"/><PageHead title="Observability & audit" description="Workspace execution traces, cost analytics, performance percentiles and append-only audit logs."/><Panel title="Observability is disabled"><p>Set <code>CHICHI_OPENTELEMETRY_ENABLED=true</code> after sandbox acceptance. Existing usage and analytics dashboards remain available.</p></Panel></Workspace>;
+ if(!enabled)return <Workspace role={p.role} section="observability"><Head title="ChiChi · Observability & audit"/><PageHead title="Observability & audit" description="Workspace execution traces, cost analytics, performance percentiles and append-only audit logs."/><Panel title="Observability is disabled"><p>Set <code>CHICHI_OPENTELEMETRY_ENABLED=true</code> after sandbox acceptance. Existing usage and analytics dashboards remain available.</p></Panel></Workspace>;
  const u=p.usage, perf=p.performance, r=p.resources;
- return <Workspace role={p.role} section="observability"><Head title="Observability & audit"/>
+ return <Workspace role={p.role} section="observability"><Head title="ChiChi · Observability & audit"/>
  <PageHead title="Observability & audit" description="Workspace-scoped execution traces, provider-reported vs estimated costs, latency percentiles, resources and audit events."/>
  <div className="cc-grid-4">
   <Metric label="Traced calls · 7d" value={perf?.calls??0} note={`${((perf?.error_rate??0)*100).toFixed(1)}% error rate`}/>

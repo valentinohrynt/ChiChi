@@ -34,9 +34,9 @@ export default function Payments(p:Props){
   await post({action:'refund',provider_ref:payment.provider_ref,refund_amount_minor:amountMinor,reason,confirmation,idempotency_key:randomKey()});
   setVersion(v=>v+1);
  }
- if(!enabled)return <Workspace role={p.role} section="payments"><Head title="Payments"/><PageHead title="Payments" description="Provider-verified payment links, status synchronization and refunds."/><Panel title="Payments are disabled"><p>Set <code>CHICHI_PAYMENT_ENABLED=true</code>, configure Stripe API credentials and webhook secret, then perform sandbox acceptance before enabling live payments.</p></Panel></Workspace>;
+ if(!enabled)return <Workspace role={p.role} section="payments"><Head title="ChiChi · Payments"/><PageHead title="Payments" description="Provider-verified payment links, status synchronization and refunds."/><Panel title="Payments are disabled"><p>Set <code>CHICHI_PAYMENT_ENABLED=true</code>, configure Stripe API credentials and webhook secret, then perform sandbox acceptance before enabling live payments.</p></Panel></Workspace>;
  const payments=p.payments??[],refunds=p.refunds??[];
- return <Workspace role={p.role} section="payments"><Head title="Payments"/><PageHead title="Payments" description="Create provider checkout links, verify state via provider API/webhooks, and refund verified paid payments. Browser redirects are never treated as payment proof."/>
+ return <Workspace role={p.role} section="payments"><Head title="ChiChi · Payments"/><PageHead title="Payments" description="Create provider checkout links, verify state via provider API/webhooks, and refund verified paid payments. Browser redirects are never treated as payment proof."/>
   {error&&<p role="alert" className="cc-notice error">{error}</p>}{notice&&<p role="status" className="cc-notice">{notice}</p>}
   <Panel title="Provider configuration" description="Only provider-verified state is displayed. The Stripe webhook endpoint verifies signatures and tolerates bounded clock skew.">
    {!p.configured?<Empty>Stripe API credentials are not configured. {p.config_error??'Set CHICHI_STRIPE_API_KEY (and optional CHICHI_STRIPE_BASE_URL).'}</Empty>:<p role="status">Stripe provider is configured for server-side API calls.</p>}

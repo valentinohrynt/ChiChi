@@ -1,6 +1,12 @@
 # ChiChi
 
-Self-hosted, gateway-agnostic AI agent platform for messaging, automation and conversational commerce.
+<p align="center">
+  <img src="assets/branding/chichi-horizontal.svg" alt="ChiChi" width="300">
+</p>
+
+<p align="center"><strong>Connect conversations. Simplify workflows.</strong></p>
+
+ChiChi is a self-hosted messaging integration platform that connects conversations and simplifies workflows through secure APIs and webhooks.
 
 ChiChi uses Laravel for Go, React, TypeScript and Inertia. All AI agents execute through Google ADK for Go; model providers remain configurable through ADK model adapters. GOWA (WhatsApp), GramRift (Instagram) and generic gateway connections run separately. The repository root is the Go application; there is no PHP runtime or Composer requirement. SQLite is the default internal database; MySQL and PostgreSQL drivers are available, with live database compatibility subject to acceptance testing.
 
@@ -30,6 +36,7 @@ Keep CHICHI_GO_LIVE=false and CHICHI_CAMPAIGNS_ENABLED=false until sandbox accep
 
 ## Features and documentation
 
+- [Brand identity, palette and logo usage](assets/branding/README.md)
 - [AI runtime: Google ADK for Go](docs/AI_RUNTIME.md)
 - [Agent Studio and document RAG](docs/AGENT_STUDIO.md)
 - [Platform modules: tools, CRM, automation, analytics and campaigns](docs/PLATFORM.md)

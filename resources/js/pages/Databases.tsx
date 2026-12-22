@@ -165,7 +165,7 @@ export default function Databases(p: Props) {
     }
     return (
         <Workspace role={p.role} section="databases">
-            <Head title="ChiChi — Database connections" />
+            <Head title="ChiChi · Database connections" />
             <PageHead
                 title="Database connections"
                 description="Separate application storage from approved business data sources."

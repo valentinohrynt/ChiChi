@@ -1,8 +1,14 @@
 # ChiChi documentation
+
+**Connect conversations. Simplify workflows.**
+
+ChiChi is a self-hosted messaging integration platform that connects conversations and simplifies workflows through secure APIs and webhooks.
+
 All current installation and runtime instructions target the root Laravel Go application. Historical PHP behavior is in Git history, not an active runtime.
 
 | Guide | Topic |
 |---|---|
+| [Brand identity](../assets/branding/README.md) | Logo variants, palette tokens, typography and usage |
 | [Installation](INSTALLATION.md) | Build, Docker, upgrade |
 | [Configuration](CONFIGURATION.md) | Environment, provider, credentials |
 | [Architecture](ARCHITECTURE.md) | Go runtime and modules |

@@ -399,7 +399,7 @@ export default function Dashboard(p: Props) {
         >
             <Head
                 title={
-                    'ChiChi — ' +
+                    'ChiChi · ' +
                     (simple
                         ? section === 'monitoring'
                             ? 'System status'

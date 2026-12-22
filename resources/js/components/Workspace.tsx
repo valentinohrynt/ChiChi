@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { roleLabel } from '../lib/labels';
 import { setUiMode, useUiMode } from '../lib/uiMode';
+import { BrandLogo } from './Brand';
 
 const groups = [
     {
@@ -94,26 +95,32 @@ const simpleGroups = [
 ];
 export const titles = Object.fromEntries(groups.flatMap((g) => g.items.map((i) => [i[0], i[1]])));
 export const simpleTitles = Object.fromEntries(simpleGroups.flatMap((g) => g.items.map((i) => [i[0], i[1]])));
-const paths: Record<string, string> = {
-    grid: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
-    chat: 'M4 4h16v13H9l-5 4z M8 9h8 M8 13h5',
-    box: 'M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10',
-    layers: 'M3 7l9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4',
-    book: 'M4 4h12a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3z M7 4v16 M10 9h6 M10 13h6',
-    sliders: 'M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6',
-    link: 'M9 15l6-6 M8 12l-2 2a4 4 0 0 0 6 6l3-3 M9 7l3-3a4 4 0 0 1 6 6l-2 2',
-    send: 'M3 4l18 8-18 8 4-8z M7 12h14',
-    activity: 'M2 12h5l3-8 4 16 3-8h5',
-    chart: 'M4 4v16h16 M8 16v-4 M12 16V8 M16 16v-7',
-    building: 'M4 21V3h12v18 M16 9h4v12 M8 7h4 M8 11h4 M8 15h4 M2 21h20',
-    shield: 'M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6z M8 12l3 3 5-6',
-    settings: 'M4 7h16 M4 17h16 M9 4v6 M15 14v6',
-    search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M16 16l4 4',
-    plus: 'M12 5v14 M5 12h14',
-    bell: 'M6 17V10a6 6 0 0 1 12 0v7l2 1H4z M10 21h4',
-    panel: 'M3 4h18v16H3z M9 4v16',
-    sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M12 2v2 M12 20v2 M4.93 4.93l1.41 1.41 M17.66 17.66l1.41 1.41 M2 12h2 M20 12h2 M4.93 19.07l1.41-1.41 M17.66 6.34l1.41-1.41',
-    moon: 'M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z',
+const paths: Record<string, { base: string; accent?: string }> = {
+    grid: { base: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z', accent: 'M14 3h7v7h-7z' },
+    chat: { base: 'M4 4h16v13H9l-5 4z M8 9h8', accent: 'M8 13h5' },
+    box: { base: 'M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10', accent: 'M12 11v10' },
+    layers: { base: 'M3 7l9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4', accent: 'M3 7l9-4 9 4-9 4z' },
+    book: { base: 'M4 4h12a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3z M7 4v16 M10 9h6 M10 13h6', accent: 'M10 9h6' },
+    sliders: { base: 'M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6', accent: 'M8 3v6' },
+    link: {
+        base: 'M9 15l6-6 M8 12l-2 2a4 4 0 0 0 6 6l3-3 M9 7l3-3a4 4 0 0 1 6 6l-2 2',
+        accent: 'M9 15l6-6',
+    },
+    send: { base: 'M3 4l18 8-18 8 4-8z', accent: 'M7 12h14' },
+    activity: { base: 'M2 12h5l3-8 4 16 3-8h5', accent: 'M17 12h5' },
+    chart: { base: 'M4 4v16h16 M8 16v-4 M12 16V8 M16 16v-7', accent: 'M16 16v-7' },
+    building: { base: 'M4 21V3h12v18 M16 9h4v12 M8 7h4 M8 11h4 M8 15h4 M2 21h20', accent: 'M8 15h4' },
+    shield: { base: 'M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6z', accent: 'M8 12l3 3 5-6' },
+    settings: { base: 'M4 7h16 M4 17h16 M9 4v6 M15 14v6', accent: 'M9 4v6' },
+    search: { base: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M16 16l4 4', accent: 'M11 8a3 3 0 0 1 3 3' },
+    plus: { base: 'M12 5v14', accent: 'M5 12h14' },
+    bell: { base: 'M6 17V10a6 6 0 0 1 12 0v7l2 1H4z', accent: 'M10 21h4' },
+    panel: { base: 'M3 4h18v16H3z', accent: 'M9 4v16' },
+    sun: {
+        base: 'M12 2v2 M12 20v2 M4.93 4.93l1.41 1.41 M17.66 17.66l1.41 1.41 M2 12h2 M20 12h2 M4.93 19.07l1.41-1.41 M17.66 6.34l1.41-1.41',
+        accent: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
+    },
+    moon: { base: 'M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z', accent: 'M17.5 4v3 M16 5.5h3' },
 };
 type Theme = 'light' | 'dark';
 function initialTheme(): Theme {
@@ -121,18 +128,20 @@ function initialTheme(): Theme {
     return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
 }
 export function Glyph({ name }: { name: string }) {
+    const glyph = paths[name] ?? paths.grid;
     return (
         <svg
             className="cc-icon"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            strokeWidth="1.75"
+            strokeWidth="2"
             strokeLinecap="round"
             strokeLinejoin="round"
             aria-hidden="true"
         >
-            <path d={paths[name] ?? paths.grid} />
+            <path d={glyph.base} />
+            {glyph.accent && <path className="cc-icon-accent" d={glyph.accent} />}
         </svg>
     );
 }
@@ -268,11 +277,13 @@ export function Workspace({
             <aside className={'cc-sidebar' + (mobileOpen ? ' cc-open' : '')} id="cc-sidebar">
                 <div className="cc-sidebar-head">
                     <Link href="/admin" className="cc-brand" onClick={() => setMobileOpen(false)}>
-                        <img src="/brand/chichi-icon.svg" alt="" width="40" height="40" />
-                        <div className="cc-caption">
-                            <strong>ChiChi</strong>
-                            <small>{business || 'Workspace'}</small>
-                        </div>
+                        <span className="cc-brand-full" aria-hidden="true">
+                            <BrandLogo variant="horizontal" tone="on-dark" decorative />
+                        </span>
+                        <span className="cc-brand-compact" aria-hidden="true">
+                            <BrandLogo variant="symbol" tone="on-dark" small decorative />
+                        </span>
+                        {business && <small className="cc-brand-business">{business}</small>}
                     </Link>
                     <button
                         type="button"
@@ -356,9 +367,10 @@ export function Workspace({
                     <Link
                         href="/admin"
                         className="cc-mobile-brand"
-                        title={business || 'ChiChi'}
+                        aria-label={(business || 'ChiChi') + ' dashboard'}
                         onClick={() => setMobileOpen(false)}
                     >
+                        <BrandLogo variant="symbol" tone="auto" small decorative className="cc-mobile-brand-logo" />
                         <strong>ChiChi</strong>
                         <small>{business || 'Workspace'}</small>
                     </Link>

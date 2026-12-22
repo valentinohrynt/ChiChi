@@ -263,7 +263,7 @@ export default function Workflows(p: Props) {
     if (!enabled)
         return (
             <Workspace role={p.role} section="workflows">
-                <Head title="Workflow Studio" />
+                <Head title="ChiChi · Workflow Studio" />
                 <PageHead
                     title="Workflow Studio"
                     description="Versioned visual AI workflow orchestration. Feature-flagged for staged rollout."
@@ -280,7 +280,7 @@ export default function Workflows(p: Props) {
 
     return (
         <Workspace role={p.role} section="workflows">
-            <Head title="Workflow Studio" />
+            <Head title="ChiChi · Workflow Studio" />
             <PageHead
                 title="Workflow Studio"
                 description="Versioned, bounded AI workflows with validation, debugging, human approval and durable checkpoints."

@@ -1586,7 +1586,7 @@ export default function Platform(p: Props) {
     };
     return (
         <Workspace role={p.role} section={p.section} business={p.business}>
-            <Head title={'ChiChi — ' + (pageTitle[p.section] ?? p.section)} />
+            <Head title={'ChiChi · ' + (pageTitle[p.section] ?? p.section)} />
             {resultText && !simple && (
                 <p role="status" className="cc-notice">
                     {resultText}

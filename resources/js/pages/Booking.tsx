@@ -204,7 +204,7 @@ export default function Booking(p: Props) {
     if (!enabled)
         return (
             <Workspace role={p.role} section="booking">
-                <Head title="Booking & reservations" />
+                <Head title="ChiChi · Booking & reservations" />
                 <PageHead
                     title="Booking & reservations"
                     description="Provider-neutral availability, reservation, cancellation and rescheduling with external provider confirmation."
@@ -220,7 +220,7 @@ export default function Booking(p: Props) {
 
     return (
         <Workspace role={p.role} section="booking">
-            <Head title="Booking & reservations" />
+            <Head title="ChiChi · Booking & reservations" />
             <PageHead
                 title="Booking & reservations"
                 description="Call configured booking provider APIs for availability, reservations, cancellation and rescheduling. Provider responses are authoritative."

@@ -14,7 +14,35 @@
                 } catch (e) {}
             })();
         </script>
-        <link rel="icon" href="/brand/chichi-icon.svg" type="image/svg+xml">
+        <meta name="theme-color" content="#0A1A2F">
+        <meta name="color-scheme" content="light dark">
+        <meta name="application-name" content="ChiChi">
+        <meta
+            name="description"
+            content="ChiChi is a self-hosted messaging integration platform that connects conversations and simplifies workflows through secure APIs and webhooks."
+        >
+        <meta property="og:type" content="website">
+        <meta property="og:site_name" content="ChiChi">
+        <meta property="og:title" content="ChiChi — Connect conversations. Simplify workflows.">
+        <meta
+            property="og:description"
+            content="ChiChi is a self-hosted messaging integration platform that connects conversations and simplifies workflows through secure APIs and webhooks."
+        >
+        <meta property="og:image" content="/brand/chichi-social-preview.png">
+        <meta property="og:image:width" content="1280">
+        <meta property="og:image:height" content="640">
+        <meta property="og:image:alt" content="ChiChi — Connect conversations. Simplify workflows.">
+        <meta name="twitter:card" content="summary_large_image">
+        <meta name="twitter:title" content="ChiChi — Connect conversations. Simplify workflows.">
+        <meta
+            name="twitter:description"
+            content="ChiChi is a self-hosted messaging integration platform that connects conversations and simplifies workflows through secure APIs and webhooks."
+        >
+        <meta name="twitter:image" content="/brand/chichi-social-preview.png">
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+        <link rel="icon" href="/favicon.ico" sizes="any">
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+        <link rel="manifest" href="/manifest.json">
         {{viteReactRefresh}}
         {{vite "resources/js/app.tsx" (print "resources/js/pages/" .Component ".tsx")}}
         {{.Head}}
