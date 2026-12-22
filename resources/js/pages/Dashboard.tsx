@@ -34,6 +34,7 @@ type Gateway = {
     auto_typing: boolean;
     presence: boolean;
     media: boolean;
+    allow_all: boolean;
     allowed: number;
 };
 type Row = { id: number; gateway: string; scope: string; status: string; created_at: string };

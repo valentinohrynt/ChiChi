@@ -75,7 +75,7 @@ func (j Process) Handle(ctx context.Context) error {
 			return err
 		}
 		c, ok := s.Gateways[r.GatewayID]
-		if !ok || c.AllowAll || len(c.Allowed) == 0 || c.RouteHash() != r.RouteHash || !c.AllowsMessage(m) {
+		if !ok || !c.InboundSenderPolicyConfigured() || c.RouteHash() != r.RouteHash || !c.AllowsMessage(m) {
 			_, err = Set(ctx, r.EventKey, r.Status, "gateway_unavailable", nil, nil)
 			return err
 		}

@@ -91,6 +91,7 @@ type gatewayView struct {
 	Presence      bool   `json:"presence"`
 	Media         bool   `json:"media"`
 	OutboundAudio bool   `json:"outbound_audio"`
+	AllowAll      bool   `json:"allow_all"`
 	Allowed       int    `json:"allowed"`
 }
 type turn struct {
@@ -137,13 +138,13 @@ func Dashboard(r *web.Request) *web.Response {
 		_, gatewayRevision, _ = services.GatewaySnapshot(r)
 		for id, c := range s.Gateways {
 			if c.Type == "gowa" || c.Type == "gramrift" || c.Type == "telegram" || c.Type == "email" {
-				gatewaySettings = append(gatewaySettings, map[string]any{"id": id, "type": c.Type, "enabled": c.Enabled, "url": c.URL, "account": c.Account, "device": c.Device, "profile": c.Profile, "auth": c.Auth, "username": c.Username, "allowed": c.Allowed, "blocked": c.Blocked, "auto_read": c.AutoRead, "auto_typing": c.AutoTyping, "active_presence": c.ActivePresence, "inbound_media": c.InboundMedia, "inbound_audio": c.InboundAudio, "inbound_video": c.InboundVideo, "outbound_audio": c.OutboundAudio, "operator_actions": c.OperatorActions, "operator_media": c.OperatorMedia, "operator_preview": c.OperatorPreview, "observe_changes": c.ObserveChanges, "observe_receipts": c.ObserveReceipts, "allow_experimental_media": c.ExperimentalMedia, "has_secret": c.Secret != "", "has_password": c.Password != "", "has_token": c.Token != ""})
+				gatewaySettings = append(gatewaySettings, map[string]any{"id": id, "type": c.Type, "enabled": c.Enabled, "url": c.URL, "account": c.Account, "device": c.Device, "profile": c.Profile, "auth": c.Auth, "username": c.Username, "allowed": c.Allowed, "allow_all": c.AllowAll, "blocked": c.Blocked, "auto_read": c.AutoRead, "auto_typing": c.AutoTyping, "active_presence": c.ActivePresence, "inbound_media": c.InboundMedia, "inbound_audio": c.InboundAudio, "inbound_video": c.InboundVideo, "outbound_audio": c.OutboundAudio, "operator_actions": c.OperatorActions, "operator_media": c.OperatorMedia, "operator_preview": c.OperatorPreview, "observe_changes": c.ObserveChanges, "observe_receipts": c.ObserveReceipts, "allow_experimental_media": c.ExperimentalMedia, "has_secret": c.Secret != "", "has_password": c.Password != "", "has_token": c.Token != ""})
 			}
 		}
 	}
 	gateways := []gatewayView{}
 	for id, c := range s.Gateways {
-		gateways = append(gateways, gatewayView{id, c.Type, c.Enabled, c.CanAutoRead(), c.CanAutoTyping(), c.CanActivePresence(), c.InboundMedia, c.SupportsOutboundAudio(), len(c.Allowed)})
+		gateways = append(gateways, gatewayView{id, c.Type, c.Enabled, c.CanAutoRead(), c.CanAutoTyping(), c.CanActivePresence(), c.InboundMedia, c.SupportsOutboundAudio(), c.AllowAll, len(c.Allowed)})
 	}
 	rows, err := db.Select[inbox.Row](r, "select * from chichi_messages where status!='erased' order by id desc limit 30")
 	if err != nil {

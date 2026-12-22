@@ -29,6 +29,7 @@ type AutoPairInput struct {
 	Profile           string   `json:"profile"`
 	WebhookURL        string   `json:"webhook_url"`
 	Allowed           []string `json:"allowed"`
+	AllowAll          *bool    `json:"allow_all"`
 }
 
 type AutoPairResult struct {
@@ -117,8 +118,11 @@ func AutoPairChannel(ctx context.Context, in AutoPairInput) (AutoPairResult, err
 	if len(connection.Allowed) > 1000 || len(connection.Blocked) > 1000 {
 		return AutoPairResult{}, errors.New("Too many sender IDs.")
 	}
+	if in.AllowAll != nil {
+		connection.AllowAll = *in.AllowAll
+	}
 	if !connection.AllowAll && len(connection.Allowed) == 0 {
-		return AutoPairResult{}, errors.New("Add at least one allowed test customer before auto-pairing.")
+		return AutoPairResult{}, errors.New("Add at least one allowed test customer before auto-pairing, or allow all direct customers.")
 	}
 	webhookURL := strings.TrimSpace(in.WebhookURL)
 	if channelType == "gowa" {

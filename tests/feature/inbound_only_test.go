@@ -325,6 +325,20 @@ func TestInboundAllowAllDirectSendersPolicy(t *testing.T) {
 	}
 }
 
+func TestInboundOpenGowaAutoRepliesWithoutAllowlist(t *testing.T) {
+	f := newInboundOnlyFixtureWithPolicy(t, true, true, true, "sync", true)
+	body := inboundOnlyEnvelope("open-auto-reply-1")
+	res := inboundOnlySignedPost(f.client, body)
+	res.AssertStatus(202)
+	row, err := inbox.Load(f.ctx, inboundOnlyEventKey(t, "open-auto-reply-1"))
+	if err != nil || row.Status != "sent" || row.OutgoingID == nil || *row.OutgoingID != "remote-synthetic-1" {
+		t.Fatalf("open auto-reply row: err=%v %#v", err, row)
+	}
+	if f.providerHits.Load() != 1 || f.gatewayHits.Load() != 1 {
+		t.Fatalf("open auto-reply calls provider=%d gateway=%d", f.providerHits.Load(), f.gatewayHits.Load())
+	}
+}
+
 func TestSaveGatewaySupportsGowaAllowAllPolicy(t *testing.T) {
 	client := tests.New(t, adminEnv(nil))
 	ctx := client.Context()
@@ -359,7 +373,7 @@ func TestSaveGatewaySupportsGowaAllowAllPolicy(t *testing.T) {
 	invalid := again["gowa"]
 	invalid.AllowAll = false
 	invalid.Allowed = nil
-	if err := services.SaveGateway(ctx, "gowa", invalid, rev3); err == nil || !strings.Contains(err.Error(), "sandbox allowlist") {
+	if err := services.SaveGateway(ctx, "gowa", invalid, rev3); err == nil || !strings.Contains(err.Error(), "allowlist or allow-all") {
 		t.Fatalf("gowa without sender policy error = %v", err)
 	}
 	unchanged, rev4, err := services.GatewaySnapshot(ctx)

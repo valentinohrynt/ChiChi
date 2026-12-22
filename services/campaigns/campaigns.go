@@ -38,7 +38,7 @@ func Schedule(ctx context.Context)error{
    if !crm.HasCampaignConsent(ctx,target.Scope){return finish("opted_out")}
    c,e:=db.SelectOne[Campaign](ctx,"select id,state,ciphertext,due_at from chichi_campaigns where id=?",target.CampaignID);if e!=nil{return e};if c.State!="approved"{return finish("cancelled")};if now.Sub(c.DueAt)>24*time.Hour{return finish("expired")}
    r,e:=db.SelectOne[inbox.Row](ctx,"select * from chichi_messages where id=? and scope=?",target.MessageID,target.Scope);if e!=nil{return finish("unavailable")}
-   g,exists:=cfg.Gateways[r.GatewayID];if !exists||!g.Enabled||g.AllowAll||len(g.Allowed)==0||g.RouteHash()!=target.RouteHash||r.RouteHash!=target.RouteHash||r.Status!="sent"||r.RemoteChange!=nil||r.OutgoingChange!=nil||now.Sub(r.CreatedAt)>24*time.Hour{return finish("unavailable")}
+   g,exists:=cfg.Gateways[r.GatewayID];if !exists||!g.Enabled||!g.InboundSenderPolicyConfigured()||g.RouteHash()!=target.RouteHash||r.RouteHash!=target.RouteHash||r.Status!="sent"||r.RemoteChange!=nil||r.OutgoingChange!=nil||now.Sub(r.CreatedAt)>24*time.Hour{return finish("unavailable")}
    m,e:=r.Message(ctx);if e!=nil||!g.AllowsMessage(m){return finish("unavailable")}
    n,e:=db.SelectOne[int64](ctx,"select count(*) from chichi_controls where scope=? and paused=?",target.Scope,true);if e!=nil{return e};if n>0{return finish("human_paused")}
    n,e=db.SelectOne[int64](ctx,"select count(*) from chichi_messages where scope=? and status in ('pending','ready','manual_ready','sending','human_pending','delivery_unknown')",target.Scope);if e!=nil{return e};if n>0{return finish("conversation_busy")}

@@ -56,7 +56,7 @@ func onboardingGatewaySettings(r *web.Request) []map[string]any {
 	out := []map[string]any{}
 	for id, c := range services.From(r).Gateways {
 		if c.Type == "gowa" || c.Type == "gramrift" || c.Type == "telegram" || c.Type == "email" {
-			out = append(out, map[string]any{"id": id, "type": c.Type, "enabled": c.Enabled, "url": c.URL, "account": c.Account, "device": c.Device, "profile": c.Profile, "auth": c.Auth, "username": c.Username, "allowed": c.Allowed, "blocked": c.Blocked, "auto_read": c.AutoRead, "auto_typing": c.AutoTyping, "active_presence": c.ActivePresence, "inbound_media": c.InboundMedia, "inbound_audio": c.InboundAudio, "inbound_video": c.InboundVideo, "outbound_audio": c.OutboundAudio, "operator_actions": c.OperatorActions, "operator_media": c.OperatorMedia, "operator_preview": c.OperatorPreview, "observe_changes": c.ObserveChanges, "observe_receipts": c.ObserveReceipts, "allow_experimental_media": c.ExperimentalMedia, "has_secret": c.Secret != ""})
+			out = append(out, map[string]any{"id": id, "type": c.Type, "enabled": c.Enabled, "url": c.URL, "account": c.Account, "device": c.Device, "profile": c.Profile, "auth": c.Auth, "username": c.Username, "allowed": c.Allowed, "allow_all": c.AllowAll, "blocked": c.Blocked, "auto_read": c.AutoRead, "auto_typing": c.AutoTyping, "active_presence": c.ActivePresence, "inbound_media": c.InboundMedia, "inbound_audio": c.InboundAudio, "inbound_video": c.InboundVideo, "outbound_audio": c.OutboundAudio, "operator_actions": c.OperatorActions, "operator_media": c.OperatorMedia, "operator_preview": c.OperatorPreview, "observe_changes": c.ObserveChanges, "observe_receipts": c.ObserveReceipts, "allow_experimental_media": c.ExperimentalMedia, "has_secret": c.Secret != ""})
 		}
 	}
 	return out

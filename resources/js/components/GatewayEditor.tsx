@@ -29,7 +29,7 @@ type Connection = {
     observe_receipts: boolean;
     allow_experimental_media: boolean;
 };
-type View = Omit<Connection, 'password' | 'token' | 'secret' | 'allow_all'> & { id: string; has_secret: boolean; has_password?: boolean; has_token?: boolean };
+type View = Omit<Connection, 'password' | 'token' | 'secret'> & { id: string; has_secret: boolean; has_password?: boolean; has_token?: boolean };
 const blank: Connection = {
     type: 'gowa',
     enabled: false,
@@ -152,7 +152,7 @@ export default function GatewayEditor({
             )}
             {result === 'failed' && (
                 <div role="alert" className="cc-notice error">
-                    Gateway not saved. Check credentials, account ID, allowlist, revision and live mode.
+                    Gateway not saved. Check credentials, account ID, sender policy, revision and live mode.
                 </div>
             )}
             {live || !revision ? (
@@ -299,11 +299,13 @@ export default function GatewayEditor({
                                 value={(c.allowed ?? []).join('\n')}
                                 onChange={(e) => update('allowed', e.target.value.split('\n'))}
                                 placeholder={
-                                    c.type === 'telegram'
-                                        ? 'One numeric Telegram user ID per line'
-                                        : c.type === 'email'
-                                          ? 'One customer email address per line'
-                                          : 'One sender ID per line'
+                                    c.allow_all && (c.type === 'gowa' || c.type === 'gramrift')
+                                        ? 'Optional while allow all is on'
+                                        : c.type === 'telegram'
+                                          ? 'One numeric Telegram user ID per line'
+                                          : c.type === 'email'
+                                            ? 'One customer email address per line'
+                                            : 'One sender ID per line'
                                 }
                             />
                         </label>
@@ -315,6 +317,16 @@ export default function GatewayEditor({
                             />
                         </label>
                     </div>
+                    {(c.type === 'gowa' || c.type === 'gramrift') && (
+                        <label className="cc-check">
+                            <input
+                                type="checkbox"
+                                checked={!c.allow_all}
+                                onChange={(e) => update('allow_all', !e.target.checked)}
+                            />
+                            <span>Require sender allowlist (turn off to reply to every direct customer)</span>
+                        </label>
+                    )}
                     <div className="cc-grid">
                         {flagsFor().map((k) => (
                             <label key={k} className="flex gap-2 items-center text-sm">

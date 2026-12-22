@@ -18,7 +18,7 @@ func(c Config) validatePrivate()error{
 }
 func(c Config) mappedColumns()[]string{if c.Private!=nil{p:=c.Private;return []string{p.IdentityColumn,p.ReferenceColumn,p.StatusColumn}};m:=c.Mapping;return []string{m.SKU,m.Name,m.Category,m.Description,m.Price,m.Stock,m.Currency,m.Kind,m.Image}}
 func(c Config) identity(gateway string,g gateways.Connection,m gateways.Message)(string,bool){
- p:=c.Private;if p==nil||!c.Enabled||!c.Approved||p.Gateway!=gateway||p.Account!=m.Account||p.Channel!=g.Type||!g.AllowsMessage(m)||g.AllowAll||len(g.Allowed)==0{return "",false}
+ p:=c.Private;if p==nil||!c.Enabled||!c.Approved||p.Gateway!=gateway||p.Account!=m.Account||p.Channel!=g.Type||!g.AllowsMessage(m)||!g.InboundSenderPolicyConfigured(){return "",false}
  if g.Type=="gowa"&&phoneJID.MatchString(m.Sender){if p.IdentityFormat=="jid"{return m.Sender,true};if p.IdentityFormat=="digits"{return strings.SplitN(m.Sender,"@",2)[0],true}}
  if g.Type=="gramrift"&&p.IdentityFormat=="digits"&&digits.MatchString(m.Sender){return m.Sender,true};return "",false
 }

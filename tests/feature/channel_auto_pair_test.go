@@ -56,7 +56,7 @@ func TestChannelAutoPairGowaSavesEncryptedConnection(t *testing.T) {
 	res := auth.PostJSON("/admin/channels/auto-pair", map[string]any{
 		"type": "gowa", "gateway_id": "gowa", "revision": revision, "url": server.URL,
 		"username": "admin", "password": "secret", "phone": "085183103920",
-		"webhook_url": "http://host.docker.internal:8082/api/webhooks/gowa", "allowed": []string{"628123"},
+		"webhook_url": "http://host.docker.internal:8082/api/webhooks/gowa", "allowed": []string{}, "allow_all": true,
 	})
 	res.AssertStatus(200)
 	var out services.AutoPairResult
@@ -71,7 +71,7 @@ func TestChannelAutoPairGowaSavesEncryptedConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	connection := saved["gowa"]
-	if connection.Type != "gowa" || !connection.Enabled || connection.Account != "001" || connection.Device != "001" || connection.Auth != "basic" || connection.Password != "secret" || len(connection.Secret) != 64 || connection.Secret != patchedSecret || len(connection.Allowed) != 1 {
+	if connection.Type != "gowa" || !connection.Enabled || connection.Account != "001" || connection.Device != "001" || connection.Auth != "basic" || connection.Password != "secret" || len(connection.Secret) != 64 || connection.Secret != patchedSecret || len(connection.Allowed) != 0 || !connection.AllowAll || !connection.InboundSenderPolicyConfigured() {
 		t.Fatalf("saved GOWA connection mismatch: %#v", connection)
 	}
 	if strings.Contains(res.Body, patchedSecret) || strings.Contains(res.Body, "secret") {
@@ -124,7 +124,7 @@ func TestChannelAutoPairGramRiftSavesEncryptedConnection(t *testing.T) {
 	res := auth.PostJSON("/admin/channels/auto-pair", map[string]any{
 		"type": "gramrift", "gateway_id": "ig-shop", "revision": revision, "url": server.URL,
 		"username": "admin", "password": "secret", "instagram_username": "@manusiain", "profile": "default",
-		"webhook_url": "http://127.0.0.1:8082/api/webhooks/ig-shop", "allowed": []string{"4569246695"},
+		"webhook_url": "http://127.0.0.1:8082/api/webhooks/ig-shop", "allowed": []string{}, "allow_all": true,
 	})
 	res.AssertStatus(200)
 	var out services.AutoPairResult
@@ -136,7 +136,7 @@ func TestChannelAutoPairGramRiftSavesEncryptedConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	connection := saved["ig-shop"]
-	if connection.Type != "gramrift" || !connection.Enabled || connection.Account != "13034746414" || connection.Profile != "default" || connection.Auth != "bearer" || connection.Token != token || connection.Secret != secret || len(connection.Allowed) != 1 {
+	if connection.Type != "gramrift" || !connection.Enabled || connection.Account != "13034746414" || connection.Profile != "default" || connection.Auth != "bearer" || connection.Token != token || connection.Secret != secret || len(connection.Allowed) != 0 || !connection.AllowAll || !connection.InboundSenderPolicyConfigured() {
 		t.Fatalf("saved GramRift connection mismatch: %#v", connection)
 	}
 	if strings.Contains(res.Body, token) || strings.Contains(res.Body, secret) || strings.Contains(res.Body, "password") {
@@ -150,7 +150,7 @@ func TestChannelAutoPairRejectsChangesWhileLive(t *testing.T) {
 	res := auth.PostJSON("/admin/channels/auto-pair", map[string]any{
 		"type": "gowa", "gateway_id": "gowa", "revision": "env", "url": "http://127.0.0.1:1",
 		"username": "admin", "password": "secret", "phone": "628123",
-		"webhook_url": "http://host.docker.internal:8082/api/webhooks/gowa", "allowed": []string{"628123"},
+		"webhook_url": "http://host.docker.internal:8082/api/webhooks/gowa", "allowed": []string{}, "allow_all": true,
 	})
 	res.AssertStatus(200)
 	var out services.AutoPairResult

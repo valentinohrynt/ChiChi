@@ -78,8 +78,8 @@ func SaveGateway(ctx context.Context, id string, c gateways.Connection, revision
 		if c.Type == "email" && !From(ctx).Features.EmailEnabled {
 			return errors.New("Email gateway is disabled by feature flag")
 		}
-		if (c.AllowAll && c.Type != "gowa") || (c.Enabled && !c.InboundSenderPolicyConfigured()) {
-			return errors.New("explicit sandbox allowlist required")
+		if (c.AllowAll && c.Type != "gowa" && c.Type != "gramrift") || (c.Enabled && !c.InboundSenderPolicyConfigured()) {
+			return errors.New("explicit allowlist or allow-all sender policy required")
 		}
 		if e = c.Validate(id); e != nil {
 			return e

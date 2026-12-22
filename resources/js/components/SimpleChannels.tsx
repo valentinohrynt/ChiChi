@@ -6,7 +6,7 @@ import GatewayEditor from './GatewayEditor';
 import { channelName, channelNameForConnection } from '../lib/labels';
 import { PageHead, Panel } from './Workspace';
 
-type Gateway = { id: string; type: string; enabled: boolean; allowed: number };
+type Gateway = { id: string; type: string; enabled: boolean; allow_all: boolean; allowed: number };
 type Connection = ComponentProps<typeof GatewayEditor>['connections'][number];
 type Verification = { gateway_id: string; ok: boolean; checked_at: string; message: string; revision: string };
 type TestResult = {
@@ -39,6 +39,7 @@ type AutoPairForm = {
     profile: string;
     webhook_url: string;
     allowed: string;
+    allow_all: boolean;
 };
 
 type Props = {
@@ -81,6 +82,7 @@ type FormState = {
     token: string;
     secret: string;
     allowed: string;
+    allow_all: boolean;
 };
 
 function csrfHeaders(): Record<string, string> {
@@ -119,6 +121,7 @@ function defaultForm(type: ChannelKey, existing?: Connection, existingId?: strin
         token: '',
         secret: '',
         allowed: (existing?.allowed ?? []).join('\n'),
+        allow_all: existing?.allow_all ?? false,
     };
 }
 
@@ -137,7 +140,7 @@ function connectionPayload(existing: Connection, enabled: boolean) {
         secret: '',
         allowed: existing.allowed,
         blocked: existing.blocked,
-        allow_all: false,
+        allow_all: existing.allow_all ?? false,
         auto_read: existing.auto_read,
         auto_typing: existing.auto_typing,
         active_presence: existing.active_presence,
@@ -193,6 +196,7 @@ export default function SimpleChannels({
         profile: 'default',
         webhook_url: '',
         allowed: '',
+        allow_all: false,
     });
 
     const channelDefs: ChannelDef[] = [
@@ -414,6 +418,7 @@ export default function SimpleChannels({
             profile: selectedDef.key === 'gramrift' ? existing?.profile || 'default' : '',
             webhook_url: '',
             allowed: (existing?.allowed ?? []).join('\n'),
+            allow_all: existing?.allow_all ?? false,
         });
         setPairError('');
         setPairResult(null);
@@ -456,6 +461,10 @@ export default function SimpleChannels({
             .split('\n')
             .map((value) => value.trim())
             .filter(Boolean);
+        if (!pairForm.allow_all && allowed.length === 0) {
+            setPairError('Add at least one allowed test customer, or turn off the sender allowlist.');
+            return;
+        }
         setPairing(true);
         try {
             const res = await fetch('/admin/channels/auto-pair', {
@@ -474,6 +483,7 @@ export default function SimpleChannels({
                     profile: selectedDef.key === 'gramrift' ? pairForm.profile.trim() || 'default' : '',
                     webhook_url: pairForm.webhook_url.trim(),
                     allowed,
+                    allow_all: pairForm.allow_all,
                 }),
             });
             let value: AutoPairResult;
@@ -535,8 +545,9 @@ export default function SimpleChannels({
             .split('\n')
             .map((x) => x.trim())
             .filter(Boolean);
-        if (allowed.length === 0) {
-            setFormError('Add at least one test customer before saving.');
+        const openChannel = selectedDef.key === 'gowa' || selectedDef.key === 'gramrift';
+        if (allowed.length === 0 && !(openChannel && form.allow_all)) {
+            setFormError('Add at least one allowed test customer, or turn off the sender allowlist.');
             return;
         }
         if (form.secret.trim().length < 32) {
@@ -615,7 +626,7 @@ export default function SimpleChannels({
             secret: form.secret,
             allowed,
             blocked: existing?.blocked ?? [],
-            allow_all: false,
+            allow_all: openChannel && form.allow_all,
             auto_read: existing?.auto_read ?? false,
             auto_typing: existing?.auto_typing ?? false,
             active_presence: existing?.active_presence ?? false,
@@ -695,7 +706,8 @@ export default function SimpleChannels({
                     password: 'WhatsApp service password',
                     token: '',
                     secret: 'Security secret (32+ characters)',
-                    allowedPlaceholder: 'One phone number or account ID per line',
+                    allowedLabel: 'Optional test customers (one per line)',
+                    allowedPlaceholder: 'Optional; all direct WhatsApp customers are accepted',
                 };
             case 'gramrift':
                 return {
@@ -706,7 +718,8 @@ export default function SimpleChannels({
                     password: '',
                     token: 'Instagram service key',
                     secret: 'Security secret (32+ characters)',
-                    allowedPlaceholder: 'One Instagram sender ID per line',
+                    allowedLabel: 'Optional test customers (one per line)',
+                    allowedPlaceholder: 'Optional; all Instagram DM customers are accepted',
                 };
             case 'telegram':
                 return {
@@ -717,6 +730,7 @@ export default function SimpleChannels({
                     password: '',
                     token: 'Telegram bot token',
                     secret: 'Security secret (32+ characters)',
+                    allowedLabel: 'Allowed test customers (one per line)',
                     allowedPlaceholder: 'One numeric Telegram user ID per line',
                 };
             case 'email':
@@ -728,6 +742,7 @@ export default function SimpleChannels({
                     password: '',
                     token: 'Email service key',
                     secret: 'Security secret (32+ characters)',
+                    allowedLabel: 'Allowed test customers (one per line)',
                     allowedPlaceholder: 'One customer email address per line',
                 };
             default:
@@ -739,6 +754,7 @@ export default function SimpleChannels({
                     password: '',
                     token: '',
                     secret: '',
+                    allowedLabel: 'Allowed test customers (one per line)',
                     allowedPlaceholder: '',
                 };
         }
@@ -927,8 +943,11 @@ export default function SimpleChannels({
                                                                     </strong>
                                                                     <span>
                                                                         {conn.enabled ? 'Turned on' : 'Paused'} ·{' '}
-                                                                        {conn.allowed.length} approved test customer
-                                                                        {conn.allowed.length === 1 ? '' : 's'}
+                                                                        {(conn.type === 'gowa' || conn.type === 'gramrift') && conn.allow_all
+                                                                            ? 'All direct customers'
+                                                                            : conn.allowed.length +
+                                                                              ' approved test customer' +
+                                                                              (conn.allowed.length === 1 ? '' : 's')}
                                                                     </span>
                                                                     {current && (
                                                                         <span className={v.ok ? '' : 'cc-flag-warn'}>
@@ -1109,6 +1128,15 @@ export default function SimpleChannels({
                                                             />
                                                         </label>
                                                     </div>
+                                                    <label className="cc-check">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={!pairForm.allow_all}
+                                                            onChange={(e) => updatePair('allow_all', !e.target.checked)}
+                                                            disabled={live || pairing}
+                                                        />
+                                                        <span>Require sender allowlist (turn off to reply to every direct customer)</span>
+                                                    </label>
                                                     <label className="cc-field">
                                                         Allowed test customers (one per line)
                                                         <textarea
@@ -1116,9 +1144,11 @@ export default function SimpleChannels({
                                                             value={pairForm.allowed}
                                                             onChange={(e) => updatePair('allowed', e.target.value)}
                                                             placeholder={
-                                                                selectedDef.key === 'gowa'
-                                                                    ? 'One phone number or JID per line'
-                                                                    : 'One Instagram sender ID per line'
+                                                                pairForm.allow_all
+                                                                    ? 'Optional while allow all is on'
+                                                                    : selectedDef.key === 'gowa'
+                                                                      ? 'One phone number or JID per line'
+                                                                      : 'One Instagram sender ID per line'
                                                             }
                                                             disabled={live || pairing}
                                                         />
@@ -1338,18 +1368,35 @@ export default function SimpleChannels({
                                                     Generate security secret
                                                 </button>
                                             </div>
+                                            {(selectedDef.key === 'gowa' || selectedDef.key === 'gramrift') && (
+                                                <label className="cc-check">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={!form.allow_all}
+                                                        onChange={(e) => update('allow_all', !e.target.checked)}
+                                                    />
+                                                    <span>Require sender allowlist (turn off to reply to every direct customer)</span>
+                                                </label>
+                                            )}
                                             <label className="cc-field">
                                                 Test customers (one per line)
                                                 <textarea
                                                     rows={3}
                                                     value={form.allowed}
                                                     onChange={(e) => update('allowed', e.target.value)}
-                                                    placeholder={formCopy.allowedPlaceholder}
+                                                    placeholder={
+                                                        form.allow_all && (selectedDef.key === 'gowa' || selectedDef.key === 'gramrift')
+                                                            ? 'Optional while allow all is on'
+                                                            : formCopy.allowedPlaceholder
+                                                    }
                                                 />
                                             </label>
                                             <p className="cc-hint">
-                                                Only these customers can message during testing. Live customer messaging
-                                                is turned on separately by a technical administrator.
+                                                {selectedDef.key === 'gowa' || selectedDef.key === 'gramrift'
+                                                    ? form.allow_all
+                                                        ? 'All direct customers are answered. Blocked senders remain blocked.'
+                                                        : 'Only listed customers can message. Turn on allow all to reply to every direct customer.'
+                                                    : 'Only these customers can message during testing. Live customer messaging is turned on separately by a technical administrator.'}
                                             </p>
                                             <label className="cc-check">
                                                 <input
@@ -1411,8 +1458,11 @@ export default function SimpleChannels({
                                     <div className="cc-inbox-main">
                                         <strong>{def?.title || channelName(gateway.type)}</strong>
                                         <span>
-                                            {gateway.allowed} approved test customer
-                                            {gateway.allowed === 1 ? '' : 's'}
+                                            {(gateway.type === 'gowa' || gateway.type === 'gramrift') && gateway.allow_all
+                                                ? 'All direct customers'
+                                                : gateway.allowed +
+                                                  ' approved test customer' +
+                                                  (gateway.allowed === 1 ? '' : 's')}
                                             {current
                                                 ? ' · ' +
                                                   (verification.ok

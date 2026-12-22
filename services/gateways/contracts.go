@@ -244,7 +244,7 @@ func (c Connection) allows(sender string) bool {
 			}
 		}
 	}
-	if c.AllowAll {
+	if c.AllowAll && c.SupportsAllowAll() {
 		return true
 	}
 	for _, s := range c.Allowed {
@@ -257,11 +257,17 @@ func (c Connection) allows(sender string) bool {
 	return false
 }
 
+// SupportsAllowAll reports channels where the operator can turn the sender
+// allowlist off and accept all direct customers.
+func (c Connection) SupportsAllowAll() bool {
+	return c.Type == "gowa" || c.Type == "gramrift"
+}
+
 // InboundSenderPolicyConfigured reports whether direct inbound messages have an accepted sender policy.
-// Only WhatsApp supports allow_all; other gateways require an explicit allowlist.
+// WhatsApp and Instagram support either an explicit allowlist or the allow-all toggle; other gateways require an explicit allowlist.
 func (c Connection) InboundSenderPolicyConfigured() bool {
-	if c.AllowAll {
-		return c.Type == "gowa"
+	if c.AllowAll && c.SupportsAllowAll() {
+		return true
 	}
 	return len(c.Allowed) > 0
 }
