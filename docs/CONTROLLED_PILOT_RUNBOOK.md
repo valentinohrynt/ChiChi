@@ -72,6 +72,6 @@ This runbook prepares a **limited, reversible** controlled pilot. It does not au
 - Any live integration fails verification or authorization cannot be evidenced.
 - Missing/failed backup or inability to complete a verified restore test.
 
-## 6. Current Phase 6 authorization status
+## 6. Current authorization status
 
-Phase 6 local/staging hardening and controlled tests are performed with synthetic data and local mock providers/gateways. No authorized live provider or channel sandbox credentials were provided in this environment, and no live customer messages, real payments, bookings, or external transactions were performed. Therefore activation steps requiring live credentials remain **BLOCKED/NOT TESTED** until the prerequisites above are supplied and verified. Keep production `CHICHI_GO_LIVE=false` and existing port `8081` untouched until an authorized pilot owner completes sandbox validation and sign-off.
+Local/staging hardening and controlled tests use synthetic data and local mock providers/gateways. Activation steps requiring live provider or channel sandbox credentials remain **BLOCKED/NOT TESTED** until authorized credentials and ownership are supplied and verified. Keep production `CHICHI_GO_LIVE=false` and existing port `8081` untouched until an authorized pilot owner completes sandbox validation and sign-off.

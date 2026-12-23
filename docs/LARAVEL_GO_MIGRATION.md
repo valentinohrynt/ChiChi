@@ -5,4 +5,4 @@ For an existing Go installation: stop all ChiChi processes; back up original go-
 
 For an old PHP installation: stop all PHP traffic/workers, retain database and APP_KEY. If required, recover the old exporter from the historical commit in a separate checkout. Export with a private transfer key and validate using chichi:import-legacy --file ARCHIVE --key-file KEY, then --apply only to a fresh isolated Go DB. Unresolved archives are rejected; old requests/social/settings/operators/image files may not be restored. See historical source for exact exporter instructions. No PHP runtime is required for new installs.
 
-The source relocation does not establish behavioral parity or production acceptance. See LOCAL_TESTING.md and PLATFORM_STATUS.md.
+The source relocation does not establish behavioral parity or production acceptance. See LOCAL_TESTING.md.

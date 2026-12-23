@@ -156,7 +156,6 @@ credentials remain `.env`-managed.
   `CHICHI_GO_LIVE=true` before accepting visitors. Invalid/missing prerequisites
   fail closed with actionable errors.
 
-See [PHASE4_ARCHITECTURE_DECISIONS.md](PHASE4_ARCHITECTURE_DECISIONS.md),
-[OPERATIONS_EVOLUTION.md](OPERATIONS_EVOLUTION.md) and
+See [OPERATIONS_EVOLUTION.md](OPERATIONS_EVOLUTION.md) and
 [GO_WORKSPACES.md](GO_WORKSPACES.md) for rollout, rollback and isolated
 deployment requirements.

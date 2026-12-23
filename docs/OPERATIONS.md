@@ -24,8 +24,8 @@ Run `chichi list` for framework and registered commands. Application commands in
 - `chichi:backup-create [--output DIR]` (SQLite consistent snapshot + private storage + optional `.env`; archive is confidential)
 - `chichi:backup-restore --archive FILE --target NEW_EMPTY_DIR --confirm-restore RESTORE` (offline only; verifies checksums and SQLite quick_check)
 
-For upgrade: backup `.env`, `APP_KEY`, database and private storage; stop processes, build updated binary, migrate, verify readiness, restart. Unknown delivery must be reconciled externally, not blindly retried. CI/CD is paused; run [LOCAL_TESTING.md](LOCAL_TESTING.md) manually.
+For upgrade: backup `.env`, `APP_KEY`, database and private storage; stop processes, build updated binary, migrate, verify readiness, restart. Unknown delivery must be reconciled externally, not blindly retried. Run [LOCAL_TESTING.md](LOCAL_TESTING.md) checks manually.
 
 Optional queue isolation, AI review/repair and bounded queue-worker restart: see [CORE_PARITY.md](CORE_PARITY.md). All are opt-in; use isolated staging before enabling.
 
-New opt-in platform capabilities, flags and rollback steps: see [OPERATIONS_EVOLUTION.md](OPERATIONS_EVOLUTION.md), [PLATFORM_AUDIT.md](PLATFORM_AUDIT.md), [PHASE4_ARCHITECTURE_DECISIONS.md](PHASE4_ARCHITECTURE_DECISIONS.md) and [PHASE4_VERIFICATION.md](PHASE4_VERIFICATION.md).
+New opt-in platform capabilities, flags and rollback steps: see [OPERATIONS_EVOLUTION.md](OPERATIONS_EVOLUTION.md).

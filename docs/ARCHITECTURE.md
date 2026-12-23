@@ -17,9 +17,9 @@ ChiChi is one Laravel Go application with HTTP, chatbot queue, catalog queue and
 | Channels, speech, payments and booking | services/gateways/, services/webchat/, services/speech/, services/payments/, services/booking/ |
 | Dashboard and frontend | handlers/admin/, resources/js/ |
 
-Workspaces isolate data using independent processes, databases, keys and configuration. External mutation requires explicit approval and ambiguous execution is not blindly retried. See PLATFORM_STATUS.md for boundaries and LOCAL_TESTING.md for acceptance. The former PHP application is retained in Git history only.
+Workspaces isolate data using independent processes, databases, keys and configuration. External mutation requires explicit approval and ambiguous execution is not blindly retried. See LOCAL_TESTING.md for acceptance. The former PHP application is retained in Git history only.
 
-## Phase 3 integration hardening
+## Integration hardening
 
 - Context construction: `services/agent/context` now bounds and trust-frames not only history/customer input but also every tool/retrieval/REST/MCP/database/delegation result, reviewer payload, CRM Copilot context and workflow LLM/classification/structured prompt. Embedded delimiter markers are escaped and truncation preserves complete blocks; raw document results cannot bypass synthesis via `finish`.
 - Provider isolation: workspace-owned `chichi_provider_configs` and `chichi_model_routes` are accessed through workspace-scoped loaders; cross-workspace overwrites, references and admin writes fail closed. Admin console manages the default workspace.
@@ -27,12 +27,9 @@ Workspaces isolate data using independent processes, databases, keys and configu
 - Workflow/admin isolation: workflow execution/debug/approval/cancel require both Studio and durable flags; workflow writes/runs/approvals are workspace-checked; application-aware node status gates publication.
 - Observability: central trace/audit redaction removes credential-shaped values while preserving correlation IDs across inbox, workflow, agent/model/tool/retrieval, booking confirmation and audio delivery.
 
-See [PHASE3_VERIFICATION.md](PHASE3_VERIFICATION.md) for the full verification matrix, database results and remaining limitations.
+## Architecture decisions
 
-## Phase 4 architecture decisions
-
-Three mandatory decisions shape the current implementation; full details are
-in [PHASE4_ARCHITECTURE_DECISIONS.md](PHASE4_ARCHITECTURE_DECISIONS.md).
+Three decisions shape the current implementation.
 
 1. **Google ADK is the sole agent runtime.** `services/agent/adk` builds a real
    ADK `llmagent` and executes it through `runner.Run`; ADK owns the

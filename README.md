@@ -43,7 +43,7 @@ Keep CHICHI_GO_LIVE=false and CHICHI_CAMPAIGNS_ENABLED=false until sandbox accep
 - [Gateway integration](docs/GATEWAYS.md), [GOWA](docs/GOWA.md), [GramRift](docs/GRAMRIFT.md)
 - [Database connections](docs/DATABASE_CONNECTIONS.md), [workspaces](docs/GO_WORKSPACES.md), [plugin SDK](docs/PLUGIN_SDK.md)
 - [Installation](docs/INSTALLATION.md), [configuration](docs/CONFIGURATION.md), [operations](docs/OPERATIONS.md)
-- [Manual acceptance checklist](docs/LOCAL_TESTING.md), [implementation status and limitations](docs/PLATFORM_STATUS.md)
+- [Manual acceptance checklist](docs/LOCAL_TESTING.md)
 
 ## Existing installations
 

@@ -191,7 +191,7 @@ Activation procedure: back up first, keep live messaging off, set only the requi
 
 - Additive migrations were validated on fresh and staged-upgrade databases for SQLite, MySQL 8.4.13 and PostgreSQL 17 (pgvector image) using the `tests/feature` and `database/migrations` suites. The migration test applies baseline migrations, inserts representative legacy rows, applies the new migrations in batches, verifies legacy data preservation/new tables and confirms idempotent replay. The full feature suite also passed against both MySQL 8.4.13 and PostgreSQL 17 in isolated disposable containers. `go test -race` could not run because the environment lacks CGO/gcc; targeted concurrency tests ran without the race detector.
 - Use `CHICHI_TEST_DATABASE_URL` with a disposable server to run the same suites against MySQL/PostgreSQL, e.g. `mysql://root@127.0.0.1:3306/chichi` or `postgres://postgres@127.0.0.1:5432/chichi?sslmode=disable`. Never point tests at production databases.
-- Oracle and SQL Server business connectors and the portable backup command were not live-validated in this environment; verify against disposable servers before production use.
+- Verify Oracle and SQL Server business connectors and the portable backup command against disposable servers before production use.
 
 ## Security and deployment notes
 
